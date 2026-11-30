@@ -29,6 +29,9 @@ import '../04_hr_module/attendance_settings_screen.dart';
 import '../04_hr_module/attendance_master_screen.dart';
 import '../06_finance/finance_screen.dart';
 import '../06_finance/finance_hub_screen.dart';
+import '../06_finance/bank_expenses/quick_bank_expense_tab.dart';
+import '../06_finance/salary_components/salary_components_screen.dart';
+import '../06_finance/salary_payroll/payroll_processing_screen.dart';
 import '../06_finance/salary_templates/salary_templates_screen.dart';
 import '../04_hr_module/hr_category_master_screen.dart';
 /// Dashboard cards are a company-wide overview, so they never send
@@ -137,6 +140,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // Kaunsa tab abhi active hai
   String _selectedMenu = 'Dashboard';
+  final Set<String> _expandedNavGroups = {'HR & Employees', 'Accounts & Finance'};
 
   // Blur-out transition between bottom-nav tabs (mobile only).
   late final AnimationController _tabBlurController;
@@ -1296,15 +1300,131 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   children: [
                     _buildNavItem(Icons.dashboard_outlined, 'Dashboard'),
                     if (_hasAnyHrAccess)
-                      _buildNavItem(Icons.people_alt_outlined, 'HR & Employees'),
+                      _buildExpandableNavGroup(
+                        icon: Icons.people_alt_outlined,
+                        title: 'HR & Employees',
+                        children: [
+                          if (_hasPermission('hr_view_directory'))
+                            _buildSubNavItem(
+                              Icons.badge_outlined,
+                              'Employee Directory',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen())),
+                            ),
+                          if (_hasPermission('attendance_view_logs') || _hasPermission('attendance_import_excel'))
+                            _buildSubNavItem(
+                              Icons.fingerprint_rounded,
+                              'Biometric Import',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen())),
+                            ),
+                          if (_hasPermission('leaves_apply') || _hasPermission('leaves_approve'))
+                            _buildSubNavItem(
+                              Icons.event_busy_rounded,
+                              'Staff Leaves',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaveManagementScreen())),
+                            ),
+                          if (_hasPermission('salary_manage_increment'))
+                            _buildSubNavItem(
+                              Icons.trending_up_rounded,
+                              'Salary Increment',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryIncrementScreen())),
+                            ),
+                          if (_hasPermission('attendance_override')) ...[
+                            _buildSubNavItem(
+                              Icons.tune_rounded,
+                              'Attendance Setting',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceSettingsScreen())),
+                            ),
+                            _buildSubNavItem(
+                              Icons.dataset_rounded,
+                              'Attendance Master',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceMasterScreen())),
+                            ),
+                          ],
+                          if (_hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                            _buildSubNavItem(
+                              Icons.layers_outlined,
+                              'Salary Templates',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryTemplatesScreen())),
+                            ),
+                          if (_hasPermission('hr_manage_staff') || _hasPermission('hr_manage_departments'))
+                            _buildSubNavItem(
+                              Icons.badge_outlined,
+                              'HR Category Master',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HrCategoryMasterScreen())),
+                            ),
+                        ],
+                      ),
                     if (_hasPermission('tasks_view'))
-                      _buildNavItem(Icons.assignment_outlined, 'Projects & Tasks'),
+                      _buildExpandableNavGroup(
+                        icon: Icons.assignment_outlined,
+                        title: 'Projects & Tasks',
+                        children: [
+                          _buildSubNavItem(
+                            Icons.folder_outlined,
+                            'Projects',
+                            isSelected: _selectedMenu == 'Projects & Tasks',
+                            onTap: () => setState(() => _selectedMenu = 'Projects & Tasks'),
+                          ),
+                          if (_hasPermission('tasks_create_self'))
+                            _buildSubNavItem(
+                              Icons.bolt_rounded,
+                              'General Tasks',
+                              isSelected: _selectedMenu == 'General Tasks',
+                              onTap: () => setState(() => _selectedMenu = 'General Tasks'),
+                            ),
+                        ],
+                      ),
                     if (_hasPermission('inventory_view_stock'))
                       _buildNavItem(Icons.inventory_2_outlined, 'Inventory & Stock'),
                     if (_hasPermission('manufacturing_view_bom'))
                       _buildNavItem(Icons.factory_outlined, 'Manufacturing & BOM'),
-                    if (_hasPermission('finance_view_reports'))
-                      _buildNavItem(Icons.account_balance_wallet_outlined, 'Accounts & Finance'),
+                    if (_hasPermission('finance_view_reports') ||
+                        _hasPermission('finance_manage_accounts') ||
+                        _hasPermission('finance_create_voucher'))
+                      _buildExpandableNavGroup(
+                        icon: Icons.account_balance_wallet_outlined,
+                        title: 'Accounts & Finance',
+                        children: [
+                          _buildSubNavItem(
+                            Icons.account_balance_outlined,
+                            'Bank & Expenses',
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => Scaffold(
+                                  backgroundColor: Colors.white,
+                                  appBar: AppBar(
+                                    title: const Text('Bank & Expenses'),
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.black,
+                                    surfaceTintColor: Colors.white,
+                                    elevation: 0,
+                                  ),
+                                  body: QuickBankExpenseTab(
+                                    canAddExpense: _hasPermission('finance_create_voucher'),
+                                    onExpenseAdded: () {},
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          _buildSubNavItem(
+                            Icons.payments_outlined,
+                            'Salary & Payroll',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayrollProcessingScreen())),
+                          ),
+                          _buildSubNavItem(
+                            Icons.layers_outlined,
+                            'Salary Templates',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryTemplatesScreen())),
+                          ),
+                          _buildSubNavItem(
+                            Icons.tune_outlined,
+                            'Salary Components',
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryComponentsScreen())),
+                          ),
+                        ],
+                      ),
                     _buildNavItem(Icons.settings_outlined, 'Settings & Logs'),
                   ],
                 ),
@@ -1358,6 +1478,149 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
             ],
           ),
+    );
+  }
+
+  Widget _buildExpandableNavGroup({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    final isExpanded = _expandedNavGroups.contains(title);
+    final isSelected = _selectedMenu == title ||
+        (title == 'Projects & Tasks' && _selectedMenu == 'General Tasks');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4.0),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() {
+              _selectedMenu = title;
+              if (isExpanded) {
+                _expandedNavGroups.remove(title);
+              } else {
+                _expandedNavGroups.add(title);
+              }
+            }),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? EnterpriseColors.emerald
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+                border: Border.all(
+                  color: isSelected
+                      ? EnterpriseColors.emeraldDeep
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: isSelected
+                        ? Colors.white
+                        : EnterpriseColors.sidebarMuted,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected
+                            ? Colors.white
+                            : EnterpriseColors.sidebarMuted,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (children.isNotEmpty)
+                    Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_right_rounded,
+                      size: 18,
+                      color: isSelected
+                          ? Colors.white
+                          : EnterpriseColors.sidebarMuted,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (isExpanded && children.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 6),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 1.2,
+                  ),
+                ),
+              ),
+              padding: const EdgeInsets.only(left: 10),
+              child: Column(children: children),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSubNavItem(
+    IconData icon,
+    String title, {
+    required VoidCallback onTap,
+    bool isSelected = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2.0),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: isSelected
+                    ? const Color(0xFF34D399)
+                    : EnterpriseColors.sidebarMuted,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    color: isSelected
+                        ? Colors.white
+                        : EnterpriseColors.sidebarMuted,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

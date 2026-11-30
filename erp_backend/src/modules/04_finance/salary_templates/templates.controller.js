@@ -421,7 +421,9 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
     const rawVal = num(ti.value_override || ti.default_value);
     let computed = mode === 'PERCENT_OF_BASIC' ? round2((basic * rawVal) / 100) : round2(rawVal);
     if (code === 'PF_EE' && tpl.pf_applicable) computed = round2(Math.min(basic, 15000) * 0.12);
-    if (code === 'ESI_EE' && tpl.esi_applicable && gross <= 21000) computed = round2(gross * 0.0075);
+    if (code === 'ESI_EE' && tpl.esi_applicable) {
+      computed = rawVal > 0 ? computed : round2(gross * 0.0075);
+    }
     if (code === 'PT' && tpl.pt_applicable) computed = gross > 10000 ? 200 : (gross > 7500 ? 175 : 0);
     if (ti.component_type === 'EARNING' && computed > 0) extraEarnTotal = round2(extraEarnTotal + computed);
     if (computed > 0) extraItems.push([ti.component_id, mode, rawVal, computed]);

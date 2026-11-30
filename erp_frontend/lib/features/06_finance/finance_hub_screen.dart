@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../core/network/session_manager.dart';
-import 'finance_screen.dart';
+// import 'finance_screen.dart';
 import 'bank_expenses/quick_bank_expense_tab.dart';
 import 'salary_templates/salary_templates_screen.dart';
 import 'salary_components/salary_components_screen.dart';
+import 'salary_payroll/payroll_processing_screen.dart';
+
 
 class FinanceHubScreen extends StatefulWidget {
   const FinanceHubScreen({super.key});
@@ -41,11 +43,11 @@ class _FinanceHubScreenState extends State<FinanceHubScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
-  void _comingSoon(String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$title module will be added in the next step.')),
-    );
-  }
+  // void _comingSoon(String title) {
+  //   ScaffoldMessenger.of(context).showSnackBar(
+  //     SnackBar(content: Text('$title module will be added in the next step.')),
+  //   );
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -80,33 +82,33 @@ class _FinanceHubScreenState extends State<FinanceHubScreen> {
         color: Colors.indigo,
         title: 'Salary & Payroll',
         subtitle: 'Auto-calculate payroll from HR salary, attendance, and leaves',
-        badge: 'SOON',
-        onTap: () => _comingSoon('Salary & Payroll'),
+        badge: 'READY',
+        onTap: () => _openPage(const PayrollProcessingScreen()),
       ),
-      _moduleCard(
-        icon: Icons.description_outlined,
-        color: Colors.green,
-        title: 'Client Invoices',
-        subtitle: 'Create client bills and record incoming payments',
-        badge: 'SOON',
-        onTap: () => _comingSoon('Client Invoices'),
-      ),
-      _moduleCard(
-        icon: Icons.local_shipping_outlined,
-        color: Colors.orange,
-        title: 'Vendor Bills',
-        subtitle: 'Track supplier bills and pending payables',
-        badge: 'SOON',
-        onTap: () => _comingSoon('Vendor Bills'),
-      ),
-      _moduleCard(
-        icon: Icons.account_tree_outlined,
-        color: Colors.blueGrey,
-        title: 'Advanced Accounting',
-        subtitle: 'Ledger, Trial Balance, Vouchers & P&L Reports (CA View)',
-        badge: 'FULL',
-        onTap: () => _openPage(const FinanceScreen()),
-      ),
+      // _moduleCard(
+      //   icon: Icons.description_outlined,
+      //   color: Colors.green,
+      //   title: 'Client Invoices',
+      //   subtitle: 'Create client bills and record incoming payments',
+      //   badge: 'SOON',
+      //   onTap: () => _comingSoon('Client Invoices'),
+      // ),
+      // _moduleCard(
+      //   icon: Icons.local_shipping_outlined,
+      //   color: Colors.orange,
+      //   title: 'Vendor Bills',
+      //   subtitle: 'Track supplier bills and pending payables',
+      //   badge: 'SOON',
+      //   onTap: () => _comingSoon('Vendor Bills'),
+      // ),
+      // _moduleCard(
+      //   icon: Icons.account_tree_outlined,
+      //   color: Colors.blueGrey,
+      //   title: 'Advanced Accounting',
+      //   subtitle: 'Ledger, Trial Balance, Vouchers & P&L Reports (CA View)',
+      //   badge: 'FULL',
+      //   onTap: () => _openPage(const FinanceScreen()),
+      // ),
       _moduleCard(
         icon: Icons.layers_outlined,
         color: Colors.cyan,

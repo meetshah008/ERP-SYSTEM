@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../../core/theme/theme_controller.dart';
+import 'attendance_master_screen.dart';
 
 class AttendanceSettingsScreen extends StatefulWidget {
   const AttendanceSettingsScreen({super.key});
@@ -175,24 +176,44 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
 
         final isMobile = MediaQuery.sizeOf(context).width < 650;
 
-        return Scaffold(
-          backgroundColor: bg,
-          appBar: AppBar(
-            title: Text(
-              'Attendance Setting & Rules',
-              style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: isMobile ? 15.5 : 17),
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            backgroundColor: bg,
+            appBar: AppBar(
+              title: Text(
+                'Attendance Setting & Rules',
+                style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: isMobile ? 15.5 : 17),
+              ),
+              backgroundColor: cardBg,
+              foregroundColor: textTitle,
+              elevation: 0,
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(49),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TabBar(
+                      labelColor: EnterpriseColors.emerald,
+                      unselectedLabelColor: textSub,
+                      indicatorColor: EnterpriseColors.emerald,
+                      indicatorWeight: 2.5,
+                      labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                      tabs: const [
+                        Tab(text: 'Attendance Rules'),
+                        Tab(text: 'Attendance Master'),
+                      ],
+                    ),
+                    Divider(height: 1, color: borderColor),
+                  ],
+                ),
+              ),
             ),
-            backgroundColor: cardBg,
-            foregroundColor: textTitle,
-            elevation: 0,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(height: 1, color: borderColor),
-            ),
-          ),
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator(color: EnterpriseColors.emerald))
-              : SingleChildScrollView(
+            body: TabBarView(
+              children: [
+                _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: EnterpriseColors.emerald))
+                    : SingleChildScrollView(
                   padding: EdgeInsets.all(isMobile ? 14 : 24),
                   child: Center(
                     child: ConstrainedBox(
@@ -458,6 +479,10 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                     ),
                   ),
                 ),
+                const AttendanceMasterScreen(embedded: true),
+              ],
+            ),
+          ),
         );
       },
     );

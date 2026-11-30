@@ -7,7 +7,8 @@ import '../../core/theme/enterprise_theme.dart';
 import '../../core/theme/theme_controller.dart';
 
 class AttendanceMasterScreen extends StatefulWidget {
-  const AttendanceMasterScreen({super.key});
+  final bool embedded;
+  const AttendanceMasterScreen({super.key, this.embedded = false});
 
   @override
   State<AttendanceMasterScreen> createState() => _AttendanceMasterScreenState();
@@ -221,24 +222,9 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
 
         final isMobile = MediaQuery.sizeOf(context).width < 650;
 
-        return Scaffold(
-          backgroundColor: bg,
-          appBar: AppBar(
-            title: Text(
-              'Attendance Master • Holiday Calendar',
-              style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: isMobile ? 15.5 : 17),
-            ),
-            backgroundColor: cardBg,
-            foregroundColor: textTitle,
-            elevation: 0,
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(height: 1, color: borderColor),
-            ),
-          ),
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator(color: EnterpriseColors.emerald))
-              : SingleChildScrollView(
+        final bodyContent = _isLoading
+            ? const Center(child: CircularProgressIndicator(color: EnterpriseColors.emerald))
+            : SingleChildScrollView(
                   padding: EdgeInsets.all(isMobile ? 14 : 24),
                   child: Center(
                     child: ConstrainedBox(
@@ -506,7 +492,28 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                       ),
                     ),
                   ),
-                ),
+                );
+
+        if (widget.embedded) {
+          return Container(color: bg, child: bodyContent);
+        }
+
+        return Scaffold(
+          backgroundColor: bg,
+          appBar: AppBar(
+            title: Text(
+              'Attendance Master • Holiday Calendar',
+              style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: isMobile ? 15.5 : 17),
+            ),
+            backgroundColor: cardBg,
+            foregroundColor: textTitle,
+            elevation: 0,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: borderColor),
+            ),
+          ),
+          body: bodyContent,
         );
       },
     );

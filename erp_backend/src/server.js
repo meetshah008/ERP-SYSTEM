@@ -35,6 +35,9 @@ app.use('/api/payroll/components', salaryComponentRoutes);
 const salaryTemplateRoutes = require('./modules/04_finance/salary_templates/templates.routes');
 app.use('/api/payroll', salaryTemplateRoutes);
 
+const payrollProcessingRoutes = require('./modules/04_finance/salary_payroll/payroll.routes');
+app.use('/api/payroll/processing', payrollProcessingRoutes);
+
 // Health Check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'UP', message: 'Manufacturing ERP Backend Server is running smoothly!' });

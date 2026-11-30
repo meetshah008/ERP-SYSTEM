@@ -107,8 +107,23 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     const coreCodes = {'BASIC', 'HRA', 'CONV', 'SPECIAL', 'PF_EE', 'ESI_EE', 'PT'};
     double extraEarn = 0;
     double extraDed = 0;
+    dynamic linkedPf;
+    dynamic linkedEsi;
+    dynamic linkedPt;
     for (final comp in linkedComponents) {
       final code = '${comp['code'] ?? ''}'.toUpperCase();
+      if (code == 'PF_EE') {
+        linkedPf = comp;
+        continue;
+      }
+      if (code == 'ESI_EE') {
+        linkedEsi = comp;
+        continue;
+      }
+      if (code == 'PT') {
+        linkedPt = comp;
+        continue;
+      }
       if (coreCodes.contains(code)) continue;
       final type = '${comp['component_type'] ?? ''}';
       final amt = _componentAmount(comp, basic);
@@ -120,9 +135,21 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     }
 
     final special = (gross - basic - hra - conv - customSum - extraEarn).clamp(0.0, gross);
-    final pfCut = pf ? (basic.clamp(0.0, 15000.0) * 0.12) : 0.0;
-    final esiCut = (esi && gross <= 21000.0) ? (gross * 0.0075) : 0.0;
-    final ptCut = pt ? (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)) : 0.0;
+    final pfCut = linkedPf != null
+        ? (_componentAmount(linkedPf, basic) > 0
+            ? _componentAmount(linkedPf, basic)
+            : (basic.clamp(0.0, 15000.0) * 0.12))
+        : (pf ? (basic.clamp(0.0, 15000.0) * 0.12) : 0.0);
+    final esiCut = linkedEsi != null
+        ? (_componentAmount(linkedEsi, gross) > 0
+            ? _componentAmount(linkedEsi, gross)
+            : (gross * 0.0075))
+        : (esi ? (gross * 0.0075) : 0.0);
+    final ptCut = linkedPt != null
+        ? (_componentAmount(linkedPt, basic) > 0
+            ? _componentAmount(linkedPt, basic)
+            : (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)))
+        : (pt ? (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)) : 0.0);
     final net = (gross - pfCut - esiCut - ptCut - extraDed).clamp(0.0, gross);
     return {
       'gross': gross,
@@ -484,9 +511,10 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
             hraPct: _num(tpl['hra_percent']),
             convFixed: _num(tpl['conveyance_fixed']),
             customAllowances: customAllowances,
-            pf: false,
-            esi: false,
-            pt: false,
+            pf: tpl['pf_applicable'] == 1,
+            esi: tpl['esi_applicable'] == 1,
+            pt: tpl['pt_applicable'] == 1,
+            linkedComponents: (tpl['items'] as List?) ?? const [],
           );
           return AlertDialog(
             title: Text('Confirm Template: "${tpl['template_name']}"'),
