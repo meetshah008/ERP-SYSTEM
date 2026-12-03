@@ -209,7 +209,7 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
     return ValueListenableBuilder<bool>(
       valueListenable: ThemeController.isDarkMode,
       builder: (context, isDark, _) {
-        final bg = isDark ? const Color(0xFF0B1120) : EnterpriseColors.canvas;
+        final bg = isDark ? const Color(0xFF0B1120) : Colors.white;
         final cardBg = isDark ? const Color(0xFF111827) : EnterpriseColors.surface;
         final borderColor = isDark ? Colors.white12 : EnterpriseColors.border;
         final textTitle = isDark ? Colors.white : EnterpriseColors.textPrimary;
@@ -232,36 +232,15 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // 1. TOP KPI STRIP (Responsive: stacked on mobile, side-by-side on desktop)
-                          if (isMobile) ...[
-                            _kpiCard(
-                              title: 'Total Holidays ($_selectedYear)',
-                              value: '${list.length}',
-                              sub: '$publicCount Public/National • $optionalCount Optional',
-                              icon: Icons.event_available_rounded,
-                              color: EnterpriseColors.emerald,
-                              cardBg: cardBg,
-                              borderColor: borderColor,
-                              textTitle: textTitle,
-                              textSub: textSub,
-                            ),
-                            const SizedBox(height: 10),
-                            _kpiCard(
-                              title: 'Next Upcoming Holiday',
-                              value: upcoming != null ? '${upcoming['holiday_name']}' : 'None Scheduled',
-                              sub: upcoming != null ? '${upcoming['holiday_date']} (${upcoming['holiday_type']})' : 'Add or load preset holidays below',
-                              icon: Icons.celebration_rounded,
-                              color: const Color(0xFF0EA5E9),
-                              cardBg: cardBg,
-                              borderColor: borderColor,
-                              textTitle: textTitle,
-                              textSub: textSub,
-                            ),
-                          ] else
-                            Row(
+                          // 1 & 2. UNIFIED KPI + ACTION BAR CARD
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: EnterpriseTheme.card(color: cardBg, borderColor: borderColor, radius: EnterpriseRadius.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: _kpiCard(
+                                if (isMobile) ...[
+                                  _kpiCard(
                                     title: 'Total Holidays ($_selectedYear)',
                                     value: '${list.length}',
                                     sub: '$publicCount Public/National • $optionalCount Optional',
@@ -271,11 +250,10 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                     borderColor: borderColor,
                                     textTitle: textTitle,
                                     textSub: textSub,
+                                    flat: true,
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: _kpiCard(
+                                  Divider(height: 22, color: borderColor),
+                                  _kpiCard(
                                     title: 'Next Upcoming Holiday',
                                     value: upcoming != null ? '${upcoming['holiday_name']}' : 'None Scheduled',
                                     sub: upcoming != null ? '${upcoming['holiday_date']} (${upcoming['holiday_type']})' : 'Add or load preset holidays below',
@@ -285,116 +263,200 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                     borderColor: borderColor,
                                     textTitle: textTitle,
                                     textSub: textSub,
+                                    flat: true,
                                   ),
-                                ),
-                              ],
-                            ),
-                          const SizedBox(height: 18),
+                                ] else
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _kpiCard(
+                                            title: 'Total Holidays ($_selectedYear)',
+                                            value: '${list.length}',
+                                            sub: '$publicCount Public/National • $optionalCount Optional',
+                                            icon: Icons.event_available_rounded,
+                                            color: EnterpriseColors.emerald,
+                                            cardBg: cardBg,
+                                            borderColor: borderColor,
+                                            textTitle: textTitle,
+                                            textSub: textSub,
+                                            flat: true,
+                                          ),
+                                        ),
+                                        VerticalDivider(width: 28, thickness: 1, color: borderColor),
+                                        Expanded(
+                                          child: _kpiCard(
+                                            title: 'Next Upcoming Holiday',
+                                            value: upcoming != null ? '${upcoming['holiday_name']}' : 'None Scheduled',
+                                            sub: upcoming != null ? '${upcoming['holiday_date']} (${upcoming['holiday_type']})' : 'Add or load preset holidays below',
+                                            icon: Icons.celebration_rounded,
+                                            color: const Color(0xFF0EA5E9),
+                                            cardBg: cardBg,
+                                            borderColor: borderColor,
+                                            textTitle: textTitle,
+                                            textSub: textSub,
+                                            flat: true,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                Divider(height: 28, color: borderColor),
+                                Builder(
+                                  builder: (context) {
+                                    final searchField = TextField(
+                                      controller: _searchCtrl,
+                                      onChanged: (_) => setState(() {}),
+                                      style: TextStyle(color: textTitle, fontSize: 13.5),
+                                      decoration: InputDecoration(
+                                        hintText: 'Search holiday or date...',
+                                        hintStyle: TextStyle(color: textSub, fontSize: 13),
+                                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
+                                        isDense: true,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+                                          borderSide: BorderSide(color: borderColor),
+                                        ),
+                                      ),
+                                    );
 
-                          // 2. ACTION BAR (BULK IMPORT + PRESET LOADER + SINGLE ADD)
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: EnterpriseTheme.card(color: cardBg, borderColor: borderColor, radius: EnterpriseRadius.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 10,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    SizedBox(
-                                      width: isMobile ? double.infinity : 240,
-                                      child: TextField(
-                                        controller: _searchCtrl,
-                                        onChanged: (_) => setState(() {}),
-                                        style: TextStyle(color: textTitle, fontSize: 13.5),
-                                        decoration: InputDecoration(
-                                          hintText: 'Search holiday or date...',
-                                          hintStyle: TextStyle(color: textSub, fontSize: 13),
-                                          prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
-                                          isDense: true,
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                            borderSide: BorderSide(color: borderColor),
-                                          ),
+                                    final yearDropdown = DropdownButtonFormField<String>(
+                                      value: _selectedYear,
+                                      dropdownColor: cardBg,
+                                      style: TextStyle(color: textTitle, fontSize: 13),
+                                      decoration: InputDecoration(
+                                        labelText: 'Year',
+                                        isDense: true,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+                                          borderSide: BorderSide(color: borderColor),
                                         ),
                                       ),
-                                    ),
-                                    SizedBox(
-                                      width: 120,
-                                      child: DropdownButtonFormField<String>(
-                                        value: _selectedYear,
-                                        dropdownColor: cardBg,
-                                        style: TextStyle(color: textTitle, fontSize: 13),
-                                        decoration: InputDecoration(
-                                          labelText: 'Year',
-                                          isDense: true,
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                            borderSide: BorderSide(color: borderColor),
-                                          ),
+                                      items: [
+                                        ...List.generate(
+                                          (DateTime.now().year + 2 - 2024).clamp(1, 50),
+                                          (i) => (2024 + i).toString(),
                                         ),
-                                        items: ['2025', '2026', '2027', 'All']
-                                            .map((y) => DropdownMenuItem(value: y, child: Text(y)))
-                                            .toList(),
-                                        onChanged: (v) => setState(() => _selectedYear = v ?? '2026'),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 170,
-                                      child: DropdownButtonFormField<String>(
-                                        value: _selectedTypeFilter,
-                                        dropdownColor: cardBg,
-                                        style: TextStyle(color: textTitle, fontSize: 13),
-                                        decoration: InputDecoration(
-                                          labelText: 'Type',
-                                          isDense: true,
-                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
-                                          enabledBorder: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                            borderSide: BorderSide(color: borderColor),
-                                          ),
+                                        'All',
+                                      ]
+                                          .map((y) => DropdownMenuItem(value: y, child: Text(y)))
+                                          .toList(),
+                                      onChanged: (v) => setState(() => _selectedYear = v ?? DateTime.now().year.toString()),
+                                    );
+
+                                    final typeDropdown = DropdownButtonFormField<String>(
+                                      value: _selectedTypeFilter,
+                                      isExpanded: true,
+                                      dropdownColor: cardBg,
+                                      style: TextStyle(color: textTitle, fontSize: 13),
+                                      decoration: InputDecoration(
+                                        labelText: 'Type',
+                                        isDense: true,
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+                                          borderSide: BorderSide(color: borderColor),
                                         ),
-                                        items: ['All', 'National Holiday', 'Public Holiday', 'Optional Holiday']
-                                            .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                                            .toList(),
-                                        onChanged: (v) => setState(() => _selectedTypeFilter = v ?? 'All'),
                                       ),
-                                    ),
-                                    ElevatedButton.icon(
+                                      items: ['All', 'National Holiday', 'Public Holiday', 'Optional Holiday']
+                                          .map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis)))
+                                          .toList(),
+                                      onChanged: (v) => setState(() => _selectedTypeFilter = v ?? 'All'),
+                                    );
+
+                                    final loadBtn = ElevatedButton.icon(
                                       onPressed: _isImporting ? null : () => _openPresetDialog(cardBg, borderColor, textTitle, textSub),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: const Color(0xFF6366F1),
                                         foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: 12),
                                       ),
-                                      icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                                      label: const Text('Load India Holidays'),
-                                    ),
-                                    OutlinedButton.icon(
+                                      icon: Icon(Icons.auto_awesome_rounded, size: isMobile ? 15 : 17),
+                                      label: isMobile
+                                          ? const FittedBox(fit: BoxFit.scaleDown, child: Text('Load India Holidays'))
+                                          : const Text('Load India Holidays'),
+                                    );
+
+                                    final importBtn = OutlinedButton.icon(
                                       onPressed: _isImporting ? null : () => _openExcelGuideDialog(cardBg, borderColor, textTitle, textSub),
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: textTitle,
                                         side: BorderSide(color: borderColor),
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: 12),
                                       ),
-                                      icon: const Icon(Icons.upload_file_rounded, size: 17),
-                                      label: const Text('Import Excel / CSV'),
-                                    ),
-                                    ElevatedButton.icon(
-                                      onPressed: _isImporting ? null : () => _openAddHolidayDialog(cardBg, borderColor, textTitle, textSub),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: EnterpriseColors.emerald,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                      ),
-                                      icon: const Icon(Icons.add_rounded, size: 18),
-                                      label: const Text('Add Holiday'),
-                                    ),
-                                  ],
+                                      icon: Icon(Icons.upload_file_rounded, size: isMobile ? 15 : 17),
+                                      label: isMobile
+                                          ? const FittedBox(fit: BoxFit.scaleDown, child: Text('Import Excel / CSV'))
+                                          : const Text('Import Excel / CSV'),
+                                    );
+
+                                    if (isMobile) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          searchField,
+                                          const SizedBox(height: 14),
+                                          Row(
+                                            children: [
+                                              Expanded(flex: 2, child: yearDropdown),
+                                              const SizedBox(width: 10),
+                                              Expanded(flex: 3, child: typeDropdown),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Row(
+                                            children: [
+                                              Expanded(child: loadBtn),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: importBtn),
+                                              const SizedBox(width: 8),
+                                              Tooltip(
+                                                message: 'Add Holiday',
+                                                child: SizedBox(
+                                                  width: 44,
+                                                  height: 40,
+                                                  child: ElevatedButton(
+                                                    onPressed: _isImporting ? null : () => _openAddHolidayDialog(cardBg, borderColor, textTitle, textSub),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: EnterpriseColors.emerald,
+                                                      foregroundColor: Colors.white,
+                                                      padding: EdgeInsets.zero,
+                                                    ),
+                                                    child: const Icon(Icons.add_rounded, size: 22),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      );
+                                    }
+
+                                    return Wrap(
+                                      spacing: 10,
+                                      runSpacing: 10,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        SizedBox(width: 240, child: searchField),
+                                        SizedBox(width: 120, child: yearDropdown),
+                                        SizedBox(width: 170, child: typeDropdown),
+                                        loadBtn,
+                                        importBtn,
+                                        ElevatedButton.icon(
+                                          onPressed: _isImporting ? null : () => _openAddHolidayDialog(cardBg, borderColor, textTitle, textSub),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: EnterpriseColors.emerald,
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                          ),
+                                          icon: const Icon(Icons.add_rounded, size: 18),
+                                          label: const Text('Add Holiday'),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
@@ -529,10 +591,11 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
     required Color borderColor,
     required Color textTitle,
     required Color textSub,
+    bool flat = false,
   }) {
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: EnterpriseTheme.card(color: cardBg, borderColor: borderColor, radius: EnterpriseRadius.lg),
+      padding: flat ? const EdgeInsets.symmetric(horizontal: 4, vertical: 4) : const EdgeInsets.all(18),
+      decoration: flat ? null : EnterpriseTheme.card(color: cardBg, borderColor: borderColor, radius: EnterpriseRadius.lg),
       child: Row(
         children: [
           Container(

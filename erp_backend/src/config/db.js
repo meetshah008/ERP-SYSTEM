@@ -730,7 +730,7 @@ async function testConnection() {
                } catch (_) {}
              }
 
-              // HR Category Master table & EMPLOYEE link
+              /* HR Category Master table & EMPLOYEE link (disabled)
               await connection.query(`
                 CREATE TABLE IF NOT EXISTS hr_categories (
                   category_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -759,6 +759,7 @@ async function testConnection() {
                   }
                 }
               }
+              */
 
                 await connection.query(`
                   CREATE TABLE IF NOT EXISTS salary_template_items (
@@ -773,12 +774,14 @@ async function testConnection() {
                     INDEX idx_sti_tpl (template_id)
                   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 `);
+                /* HR Category columns (disabled)
                 try {
                   await connection.query('ALTER TABLE hr_categories ADD COLUMN default_template_id INT NULL AFTER description');
                 } catch (_) {}
                 try {
                   await connection.query('ALTER TABLE hr_categories ADD COLUMN default_gross DECIMAL(15,2) NULL AFTER default_template_id');
                 } catch (_) {}
+                */
 
     console.log('✅ Master Database tables & columns verified!');
     connection.release();

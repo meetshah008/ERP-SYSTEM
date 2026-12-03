@@ -5,6 +5,7 @@ import '../../core/network/session_manager.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/botanical_background.dart';
 import 'department_details_screen.dart';
+import 'employee_details_screen.dart';
 import '../../core/network/api_client.dart';
 
 class DepartmentsScreen extends StatefulWidget {
@@ -19,8 +20,20 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   bool _canManageDepartments = false;
   List<dynamic> _departments = [];
   List<dynamic> _employees = [];
+  int? _selectedDepartmentId;
+  final GlobalKey _deptDropdownKey = GlobalKey();
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
+
+  Map<String, dynamic>? get _selectedDepartment {
+    if (_selectedDepartmentId == null) return null;
+    for (final d in _departments) {
+      if (d is Map && int.tryParse('${d['department_id'] ?? ''}') == _selectedDepartmentId) {
+        return Map<String, dynamic>.from(d);
+      }
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -628,14 +641,15 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
             .reduce((a, b) => a > b ? a : b);
 
     return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: SafeArea(
+      backgroundColor: Colors.white,
+      body: SafeArea(
           child: LayoutBuilder(
             builder: (context, viewport) {
               final isWide = viewport.maxWidth >= 760;
               final isExtraWide = viewport.maxWidth >= 1280;
               final horizontal = isWide ? 24.0 : 16.0;
+
+              final selectedDept = _selectedDepartment;
 
               return CustomScrollView(
                 slivers: [
@@ -652,6 +666,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                         isWide: isWide,
                         textTitle: textTitle,
                         textSub: textSub,
+                        selectedDept: selectedDept,
                       ),
                     ),
                   ),
@@ -726,89 +741,26 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                     ),
                   ),
 
-                  // ================= SEARCH & ACTIONS =================
+                  // ================= SELECT DEPARTMENT BAR =================
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding:
-                          EdgeInsets.fromLTRB(horizontal, 16, horizontal, 0),
+                      padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 0),
                       child: Row(
                         children: [
                           Expanded(
-                            child: Container(
-                              height: 46,
-                              decoration: BoxDecoration(
-                                color: cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: cardBorder),
-                              ),
-                              child: TextField(
-                                controller: _searchCtrl,
-                                onChanged: (val) =>
-                                    setState(() => _searchQuery = val),
-                                style:
-                                    TextStyle(color: textTitle, fontSize: 13),
-                                decoration: InputDecoration(
-                                  hintText:
-                                      'Search unit by name or assigned staff...',
-                                  hintStyle: TextStyle(
-                                    color: textSub.withValues(alpha: 0.6),
-                                    fontSize: 12.5,
-                                  ),
-                                  prefixIcon: Icon(Icons.search_rounded,
-                                      color: accent, size: 20),
-                                  suffixIcon: _searchQuery.isNotEmpty
-                                      ? IconButton(
-                                          tooltip: 'Clear search',
-                                          icon: Icon(Icons.close_rounded,
-                                              color: textSub, size: 17),
-                                          onPressed: () {
-                                            _searchCtrl.clear();
-                                            setState(() => _searchQuery = '');
-                                          },
-                                        )
-                                      : null,
-                                  border: InputBorder.none,
-                                  contentPadding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                ),
-                              ),
+                            child: _buildDepartmentSelectorBar(
+                              selectedDept: selectedDept,
+                              cardBorder: cardBorder,
+                              textTitle: textTitle,
+                              textSub: textSub,
                             ),
                           ),
-                          if (isWide) ...[
-                            const SizedBox(width: 10),
-                            Container(
-                              height: 46,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                              decoration: BoxDecoration(
-                                color: cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: cardBorder),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.grid_view_rounded,
-                                      size: 15, color: accent),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    '${filtered.length} shown',
-                                    style: TextStyle(
-                                      color: textSub,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                           const SizedBox(width: 10),
                           _buildHeaderIcon(
                             icon: Icons.refresh_rounded,
                             color: textSub,
                             isDark: isDark,
-                            size: 46,
+                            size: 42,
                             tooltip: 'Refresh',
                             onTap: _fetchData,
                           ),
@@ -817,104 +769,62 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                     ),
                   ),
 
-                  // ================= SECTION HEADER =================
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding:
-                          EdgeInsets.fromLTRB(horizontal, 20, horizontal, 10),
-                      child: Row(
-                        children: [
-                          Text(
-                            'Business Units',
-                            style: TextStyle(
-                              color: textTitle,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '${_departments.length}',
-                              style: TextStyle(
-                                color: accent,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          if (isWide)
-                            Text(
-                              'Tap a unit to open its workspace',
-                              style: TextStyle(
-                                color: textSub.withValues(alpha: 0.8),
-                                fontSize: 11.5,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // ================= DEPARTMENT GRID =================
+                  // ================= SELECTED DEPARTMENT DETAILS OR PROMPT =================
                   if (_isLoading)
                     const SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 80),
                         child: Center(
-                          child: CircularProgressIndicator(
-                              color: Color(0xFF059669)),
+                          child: CircularProgressIndicator(color: Color(0xFF059669)),
                         ),
                       ),
                     )
-                  else if (filtered.isEmpty)
+                  else if (selectedDept != null)
                     SliverToBoxAdapter(
-                      child: _buildEmptyState(
-                        isDark: isDark,
-                        textTitle: textTitle,
-                        textSub: textSub,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(horizontal, 16, horizontal, 28),
+                        child: _buildSelectedDepartmentDetails(
+                          dept: selectedDept,
+                          cardBg: cardBg,
+                          cardBorder: cardBorder,
+                          textTitle: textTitle,
+                          textSub: textSub,
+                          accent: accent,
+                        ),
                       ),
                     )
                   else
-                    SliverPadding(
-                      padding:
-                          EdgeInsets.fromLTRB(horizontal, 0, horizontal, 28),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: isExtraWide
-                              ? 3
-                              : (viewport.maxWidth >= 820 ? 2 : 1),
-                          mainAxisExtent: 236,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 16,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final dept = filtered[index];
-                            final deptName =
-                                (dept['name'] ?? 'Department').toString();
-                            return _buildDepartmentCard(
-                              dept: dept,
-                              deptName: deptName,
-                              deptEmployees: _membersOf(dept),
-                              maxMembers: maxMembers,
-                              cardBg: cardBg,
-                              cardBorder: cardBorder,
-                              textTitle: textTitle,
-                              textSub: textSub,
-                              isDark: isDark,
-                            );
-                          },
-                          childCount: filtered.length,
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(horizontal, 20, horizontal, 28),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: cardBorder),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.account_tree_outlined, size: 32, color: textSub),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Select a department above',
+                                style: TextStyle(
+                                  color: textTitle,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Choose a department from the dropdown to view its details and assign staff.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: textSub, fontSize: 12.5),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -923,6 +833,627 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
             },
           ),
         ),
+    );
+  }
+
+  Future<void> _openDepartmentPicker(Color textTitle, Color textSub, Color cardBorder) async {
+    final box = _deptDropdownKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final offset = box.localToGlobal(Offset.zero);
+    final size = box.size;
+    final screenSize = MediaQuery.sizeOf(context);
+    final left = offset.dx.clamp(12.0, (screenSize.width - 312).clamp(12.0, double.infinity));
+    final top = offset.dy + size.height + 6;
+    String query = '';
+
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (ctx, _, __) {
+        return StatefulBuilder(
+          builder: (ctx, setDropState) {
+            final q = query.trim().toLowerCase();
+            final filtered = _departments.where((d) {
+              if (q.isEmpty) return true;
+              final id = '${d['department_id'] ?? ''}';
+              final name = (d['name'] ?? '').toString().toLowerCase();
+              return name.contains(q) || 'unit $id'.contains(q);
+            }).toList();
+
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: top,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: 300,
+                      constraints: const BoxConstraints(maxHeight: 340),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: cardBorder),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1F0F172A),
+                            blurRadius: 20,
+                            offset: Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+                            child: Container(
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: cardBorder),
+                              ),
+                              child: TextField(
+                                autofocus: true,
+                                onChanged: (v) => setDropState(() => query = v),
+                                style: TextStyle(color: textTitle, fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Search department...',
+                                  hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 12),
+                                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSub),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          Flexible(
+                            child: filtered.isEmpty
+                                ? Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Text(
+                                      'No matching departments',
+                                      style: TextStyle(color: textSub, fontSize: 12.5),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    shrinkWrap: true,
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    itemCount: filtered.length,
+                                    itemBuilder: (_, i) {
+                                      final d = Map<String, dynamic>.from(filtered[i] as Map);
+                                      final id = int.tryParse('${d['department_id'] ?? ''}') ?? 0;
+                                      final name = (d['name'] ?? 'Department').toString();
+                                      final count = _membersOf(d).length;
+                                      final isSel = id == _selectedDepartmentId;
+                                      return InkWell(
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          setState(() {
+                                            _selectedDepartmentId = id;
+                                            _searchQuery = '';
+                                            _searchCtrl.clear();
+                                          });
+                                        },
+                                        child: Container(
+                                          color: isSel
+                                              ? const Color(0xFFECFDF5)
+                                              : Colors.transparent,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 11,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  'UNIT $id · $name',
+                                                  style: TextStyle(
+                                                    fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                                                    color: isSel ? const Color(0xFF059669) : textTitle,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(
+                                                '$count staff',
+                                                style: TextStyle(color: textSub, fontSize: 11.5),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _removeMemberFromDept(Map<String, dynamic> dept, dynamic emp) async {
+    if (!_canManageDepartments) return;
+    final empId = int.tryParse('${emp['employee_id'] ?? ''}');
+    final empName = (emp['full_name'] ?? 'Staff').toString();
+    final deptName = (dept['name'] ?? 'Department').toString();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Remove from Department', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        content: Text('Are you sure you want to remove "$empName" from $deptName?'),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final updatedIds = _membersOf(dept)
+          .map((e) => int.tryParse('${e['employee_id'] ?? ''}') ?? 0)
+          .where((id) => id > 0 && id != empId)
+          .toList();
+
+      try {
+        final res = await ApiClient.put(
+          Uri.parse('${ApiClient.apiHost}/api/hr/departments/${dept['department_id']}'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'name': deptName,
+            'member_ids': updatedIds,
+          }),
+        );
+        if (res.statusCode == 200 && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Removed $empName from $deptName'), backgroundColor: const Color(0xFF059669)),
+          );
+          _fetchData();
+        }
+      } catch (_) {}
+    }
+  }
+
+  Widget _buildDepartmentSelectorBar({
+    required Map<String, dynamic>? selectedDept,
+    required Color cardBorder,
+    required Color textTitle,
+    required Color textSub,
+  }) {
+    final isSelected = selectedDept != null;
+    final label = isSelected
+        ? 'UNIT ${selectedDept['department_id']} · ${selectedDept['name'] ?? 'Department'}'
+        : 'Select department';
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        InkWell(
+          key: _deptDropdownKey,
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openDepartmentPicker(textTitle, textSub, cardBorder),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected ? const Color(0xFF059669) : cardBorder,
+                width: isSelected ? 1.3 : 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: isSelected ? textTitle : textSub,
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: textSub),
+              ],
+            ),
+          ),
+        ),
+        if (isSelected)
+          OutlinedButton.icon(
+            onPressed: () {
+              setState(() {
+                _selectedDepartmentId = null;
+                _searchQuery = '';
+                _searchCtrl.clear();
+              });
+            },
+            icon: Icon(Icons.close_rounded, size: 15, color: textSub),
+            label: Text(
+              'Reset',
+              style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              side: BorderSide(color: cardBorder),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSelectedDepartmentDetails({
+    required Map<String, dynamic> dept,
+    required Color cardBg,
+    required Color cardBorder,
+    required Color textTitle,
+    required Color textSub,
+    required Color accent,
+  }) {
+    final deptId = dept['department_id'];
+    final deptName = (dept['name'] ?? 'Department').toString();
+    final members = _membersOf(dept);
+    final q = _searchQuery.trim().toLowerCase();
+    final filteredMembers = q.isEmpty
+        ? members
+        : members.where((e) {
+            final name = (e['full_name'] ?? '').toString().toLowerCase();
+            final code = (e['emp_code'] ?? '').toString().toLowerCase();
+            final desig = (e['designation'] ?? '').toString().toLowerCase();
+            return name.contains(q) || code.contains(q) || desig.contains(q);
+          }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Department Summary Card (matching Project details card)
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back to all units',
+                    onPressed: () => setState(() => _selectedDepartmentId = null),
+                    icon: Icon(Icons.arrow_back_rounded, size: 20, color: textTitle),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'UNIT $deptId',
+                      style: const TextStyle(
+                        color: Color(0xFF059669),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      deptName,
+                      style: TextStyle(
+                        color: textTitle,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${members.length} Active Staff',
+                      style: const TextStyle(
+                        color: Color(0xFF059669),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  _detailInfoPill(Icons.groups_rounded, 'Team Size: ${members.length}'),
+                  _detailInfoPill(Icons.verified_user_outlined, 'Status: Active Unit'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // Team Members Section Header & Search
+        Row(
+          children: [
+            Text(
+              'Team Members (${members.length})',
+              style: TextStyle(
+                color: accent,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            // if (_canManageDepartments)
+            //   TextButton.icon(
+            //     onPressed: () => _openAddEditDeptDialog(dept),
+            //     icon: const Icon(Icons.group_add_rounded, size: 17),
+            //     label: const Text('Allocate Staff Members', style: TextStyle(fontWeight: FontWeight.w700)),
+            //     style: TextButton.styleFrom(foregroundColor: const Color(0xFF059669)),
+            //   ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cardBorder),
+          ),
+          child: TextField(
+            controller: _searchCtrl,
+            onChanged: (val) => setState(() => _searchQuery = val),
+            style: TextStyle(color: textTitle, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Search team members...',
+              hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 12.5),
+              prefixIcon: Icon(Icons.search_rounded, color: textSub, size: 18),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 11),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        if (filteredMembers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.people_outline_rounded, size: 30, color: textSub),
+                const SizedBox(height: 8),
+                Text(
+                  members.isEmpty ? 'No staff assigned to $deptName yet' : 'No matching members',
+                  style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                if (_canManageDepartments && members.isEmpty) ...[
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    onPressed: () => _openAddEditDeptDialog(dept),
+                    icon: const Icon(Icons.group_add_rounded, size: 17),
+                    label: const Text('Assign Staff'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF059669),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          Column(
+            children: filteredMembers.map((raw) {
+              final emp = raw is Map ? raw : <String, dynamic>{};
+              final empId = emp['employee_id'];
+              final name = (emp['full_name'] ?? 'Staff Member').toString().trim();
+              final initial = name.isNotEmpty ? name[0].toUpperCase() : 'S';
+              final code = (emp['emp_code'] ?? '').toString().trim();
+              final desig = (emp['designation'] ?? 'Staff').toString().trim();
+              final role = (emp['role_name'] ?? 'Employee').toString().trim();
+              final status = (emp['status'] ?? 'ACTIVE').toString().trim().toUpperCase();
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: const Color(0xFFDFF3EA),
+                      child: Text(
+                        initial,
+                        style: const TextStyle(color: Color(0xFF059669), fontWeight: FontWeight.w700, fontSize: 14),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              Text(
+                                name,
+                                style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.w700),
+                              ),
+                              if (code.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE0F2FE),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '#$code',
+                                    style: const TextStyle(
+                                      color: Color(0xFF0284C7),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDCFCE7),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  status,
+                                  style: const TextStyle(
+                                    color: Color(0xFF059669),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.work_outline_rounded, size: 13, color: textSub),
+                                  const SizedBox(width: 4),
+                                  Text(desig, style: TextStyle(color: textSub, fontSize: 12)),
+                                ],
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.shield_outlined, size: 13, color: textSub),
+                                  const SizedBox(width: 4),
+                                  Text(role, style: TextStyle(color: textSub, fontSize: 12)),
+                                ],
+                              ),
+                              if (empId != null)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.badge_outlined, size: 13, color: textSub),
+                                    const SizedBox(width: 4),
+                                    Text('ID: $empId', style: TextStyle(color: textSub, fontSize: 12)),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    TextButton.icon(
+                      onPressed: empId == null
+                          ? null
+                          : () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => EmployeeDetailsScreen(employeeId: empId),
+                                ),
+                              ).then((_) => _fetchData());
+                            },
+                      icon: const Icon(Icons.person_outline_rounded, size: 16),
+                      label: const Text('View Profile', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+                      style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFFF1F5F9),
+                        foregroundColor: textTitle,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    if (_canManageDepartments) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Remove from $deptName',
+                        icon: const Icon(Icons.person_remove_outlined, size: 19, color: Color(0xFFE5483B)),
+                        onPressed: () => _removeMemberFromDept(dept, emp),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
+  Widget _detailInfoPill(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: const Color(0xFF059669)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+          ),
+        ],
       ),
     );
   }
@@ -933,6 +1464,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     required bool isWide,
     required Color textTitle,
     required Color textSub,
+    Map<String, dynamic>? selectedDept,
   }) {
     return Container(
       padding: EdgeInsets.all(isWide ? 20 : 16),
@@ -965,13 +1497,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       ),
       child: Row(
         children: [
-          _buildHeaderIcon(
-            icon: Icons.arrow_back_rounded,
-            color: textTitle,
-            isDark: isDark,
-            onTap: () => Navigator.pop(context),
-          ),
-          SizedBox(width: isWide ? 16 : 12),
+          if (Navigator.canPop(context)) ...[
+            _buildHeaderIcon(
+              icon: Icons.arrow_back_rounded,
+              color: textTitle,
+              isDark: isDark,
+              onTap: () {
+                if (Navigator.canPop(context)) Navigator.pop(context);
+              },
+            ),
+            SizedBox(width: isWide ? 16 : 12),
+          ],
           Container(
             width: isWide ? 50 : 44,
             height: isWide ? 50 : 44,
@@ -1025,7 +1561,34 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
           ),
           if (_canManageDepartments) ...[
             const SizedBox(width: 12),
-            if (isWide)
+            if (isWide) ...[
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF0F766E),
+                  side: const BorderSide(color: Color(0xFF0F766E), width: 1.2),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                ),
+                icon: const Icon(Icons.group_add_rounded, size: 18),
+                label: const Text(
+                  'Assign Staff',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                ),
+                onPressed: () {
+                  if (selectedDept != null) {
+                    _openAddEditDeptDialog(selectedDept);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Please select a department first to assign staff.'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(width: 10),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF059669),
@@ -1044,8 +1607,40 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                       TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
                 onPressed: () => _openAddEditDeptDialog(null),
-              )
-            else
+              ),
+            ] else ...[
+              Tooltip(
+                message: 'Assign Staff',
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(13),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(13),
+                    onTap: () {
+                      if (selectedDept != null) {
+                        _openAddEditDeptDialog(selectedDept);
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please select a department first to assign staff.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: const Color(0xFF0F766E)),
+                      ),
+                      child: const Icon(Icons.group_add_rounded, color: Color(0xFF0F766E), size: 20),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Tooltip(
                 message: 'New Department',
                 child: Material(
@@ -1063,6 +1658,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                   ),
                 ),
               ),
+            ],
           ],
         ],
       ),

@@ -44,7 +44,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
     });
     try {
       final res = await ApiClient.get(
-        Uri.parse('${ApiClient.apiHost}/api/payroll/components'),
+        Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company'),
       );
       final body = jsonDecode(res.body);
       if (res.statusCode == 200 && body['success'] == true) {

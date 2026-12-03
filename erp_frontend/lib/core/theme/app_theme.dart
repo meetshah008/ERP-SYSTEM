@@ -30,7 +30,6 @@ class AppTheme {
   static const Color lightBody = Color(0xFF475569);
 
   static ThemeData light() => _base(Brightness.light);
-  static ThemeData dark() => _base(Brightness.dark);
 
   static ThemeData _base(Brightness brightness) {
     final isDark = brightness == Brightness.dark;

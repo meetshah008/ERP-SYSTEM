@@ -76,9 +76,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   Future<void> _initScreen() async {
     setState(() => _isLoading = true);
     await _checkUserPermissions();
-    final targetLength = widget.selfProfileOnly
-        ? 2
-        : (_canManageStaff ? 5 : 4);
+    final targetLength = widget.selfProfileOnly ? 2 : (_canManageStaff ? 5 : 4);
     _tabController = TabController(length: targetLength, vsync: this);
     await _fetchFullProfile(setLoadingState: false);
     if (mounted) {
@@ -89,7 +87,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
 
   Future<void> _checkUserPermissions() async {
     final session = await SessionManager.getUserSession();
-    final roleStr = (session['role'] ?? session['role_name'] ?? '').toString().toLowerCase();
+    final roleStr = (session['role'] ?? session['role_name'] ?? '')
+        .toString()
+        .toLowerCase();
     final isSuper = roleStr.contains('admin') || roleStr.contains('executive');
     _isSuperAdmin = isSuper;
     final allowed =
@@ -193,7 +193,11 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     if (mounted) setState(() => _isLoadingAttendance = false);
   }
 
-  String _formatWorkDuration(dynamic minutes, [String? inTime, String? outTime]) {
+  String _formatWorkDuration(
+    dynamic minutes, [
+    String? inTime,
+    String? outTime,
+  ]) {
     final m = int.tryParse(minutes?.toString() ?? '0') ?? 0;
     if (m > 0) {
       final hours = m ~/ 60;
@@ -202,7 +206,10 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     }
 
     // Agar database se minutes 0 aaye, toh In Time aur Out Time se khud calculate karega
-    if (inTime != null && outTime != null && inTime != '--:--' && outTime != '--:--') {
+    if (inTime != null &&
+        outTime != null &&
+        inTime != '--:--' &&
+        outTime != '--:--') {
       try {
         final inParts = inTime.split(':');
         final outParts = outTime.split(':');
@@ -329,7 +336,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.05)
-                          : const Color(0xFFF8FAFC),
+                          : const Color(0xFFFFFFFF),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: cardBorder),
                     ),
@@ -383,7 +390,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                 filled: true,
                                 fillColor: isDark
                                     ? Colors.white.withValues(alpha: 0.05)
-                                    : const Color(0xFFF8FAFC),
+                                    : const Color(0xFFFFFFFF),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide(color: cardBorder),
@@ -423,7 +430,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                 filled: true,
                                 fillColor: isDark
                                     ? Colors.white.withValues(alpha: 0.05)
-                                    : const Color(0xFFF8FAFC),
+                                    : const Color(0xFFFFFFFF),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide: BorderSide(color: cardBorder),
@@ -515,12 +522,16 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   // 2. Save Permissions & Roles
   Future<void> _savePermissions() async {
     final session = await SessionManager.getUserSession();
-    final roleStr = (session['role'] ?? session['role_name'] ?? '').toString().toLowerCase();
+    final roleStr = (session['role'] ?? session['role_name'] ?? '')
+        .toString()
+        .toLowerCase();
     final isSuper = roleStr.contains('admin') || roleStr.contains('executive');
     if (!isSuper && !_isSuperAdmin) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Access Denied: Only Super Admin can modify system permissions!'),
+          content: Text(
+            'Access Denied: Only Super Admin can modify system permissions!',
+          ),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -537,7 +548,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           'permissions': _permissions,
           'user_active': _userActive,
           'role_name': _selectedRole,
-          'caller_role': session['role'] ?? session['role_name'] ?? 'Super Admin',
+          'caller_role':
+              session['role'] ?? session['role_name'] ?? 'Super Admin',
         }),
       );
 
@@ -647,7 +659,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.03)
-                            : const Color(0xFFF8FAFC),
+                            : const Color(0xFFFFFFFF),
                         border: Border(bottom: BorderSide(color: borderColor)),
                       ),
                       child: Row(
@@ -819,7 +831,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.02)
-                            : const Color(0xFFF8FAFC),
+                            : const Color(0xFFFFFFFF),
                         border: Border(top: BorderSide(color: borderColor)),
                       ),
                       child: Row(
@@ -1006,7 +1018,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.03)
-                            : const Color(0xFFF8FAFC),
+                            : const Color(0xFFFFFFFF),
                         border: Border(bottom: BorderSide(color: borderColor)),
                       ),
                       child: Row(
@@ -1223,7 +1235,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.02)
-                            : const Color(0xFFF8FAFC),
+                            : const Color(0xFFFFFFFF),
                         border: Border(top: BorderSide(color: borderColor)),
                       ),
                       child: Row(
@@ -1284,8 +1296,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                           'Content-Type': 'application/json',
                                         },
                                         body: jsonEncode({
-                                          'new_password':
-                                              newPassCtrl.text.trim(),
+                                          'new_password': newPassCtrl.text
+                                              .trim(),
                                         }),
                                       );
                                       final json = jsonDecode(res.body);
@@ -1298,8 +1310,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                         ).showSnackBar(
                                           SnackBar(
                                             content: Text(
-                                              json['message'] ??
-                                                  'Password updated successfully!',
+                                              json['message'] ?? 'Password updated successfully!',
                                             ),
                                             backgroundColor: const Color(
                                               0xFF059669,
@@ -1373,9 +1384,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     final isDark = ThemeController.isDarkMode.value;
     final isMobile = MediaQuery.of(context).size.width < 768;
 
-    final cardBg = isDark
-        ? const Color(0xFF1E293B)
-        : Colors.white;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final cardBorder = isDark
@@ -1402,7 +1411,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     // ==========================================
     if (isMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        key: const ValueKey('emp_details_mobile_scaffold'),
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
         body: SafeArea(
           child: _isLoading
               ? const Center(
@@ -1411,469 +1421,252 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               : NestedScrollView(
                   headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
                     return [
-                      // 1. TOP HEADER & HERO & QUICK ACTIONS
                       SliverToBoxAdapter(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // 1.1 TOP BAR (iOS/Android Native Style)
+                            // 1.1 TOP BAR (Clean White Minimal Style)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0).withValues(alpha: 0.6),
-                                  ),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: () => Navigator.pop(context),
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF1E293B)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: cardBorder),
+                                ),
+                                child: Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  size: 14,
+                                  color: textTitle,
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  InkWell(
-                                    onTap: () => Navigator.pop(context),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                                            blurRadius: 4,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ],
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Employee profile',
+                              style: TextStyle(
+                                color: textTitle,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // 1.2 QUICK ACTION COMMAND BAR
+                      if (_canManageStaff)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: isDark
+                                          ? const Color(0xFF1E293B)
+                                          : Colors.white,
+                                      foregroundColor: textTitle,
+                                      side: BorderSide(color: cardBorder),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
-                                      child: Icon(
-                                        Icons.arrow_back_ios_new_rounded,
-                                        size: 15,
-                                        color: textTitle,
+                                      elevation: 0,
+                                    ),
+                                    onPressed: _openEditDetailsDialog,
+                                    child: const Text(
+                                      'Edit details',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          'Employee Profile',
-                                          style: TextStyle(
-                                            color: textTitle,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF059669),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      elevation: 0,
+                                    ),
+                                    onPressed: _isSavingPermissions
+                                        ? null
+                                        : _savePermissions,
+                                    child: _isSavingPermissions
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Text(
+                                            'Save permissions',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      // 1.3 CARDLESS STAFF IDENTITY
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              radius: 26,
+                              backgroundColor: const Color(0xFF059669)
+                                  .withValues(alpha: 0.12),
+                              child: Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: Color(0xFF059669),
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Text(
+                                  name,
+                                  style: TextStyle(
+                                    color: textTitle,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    status == 'active' ? 'Active' : statusText,
+                                    style: TextStyle(
+                                      color: statusColor,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF8B5CF6)
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    emp['role_name'] ?? 'Employee',
+                                    style: const TextStyle(
+                                      color: Color(0xFF7C3AED),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 14,
+                              runSpacing: 6,
+                              children: [
+                                Text(
+                                  emp['designation'] ?? 'Staff',
+                                  style: TextStyle(
+                                    color: textSub,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                Text(
+                                  emp['department_name'] ?? 'Operations',
+                                  style: TextStyle(
+                                    color: textSub,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                RichText(
+                                  text: TextSpan(
+                                    style: TextStyle(
+                                      color: textSub,
+                                      fontSize: 12.5,
+                                    ),
+                                    children: [
+                                      const TextSpan(text: 'Machine ID '),
+                                      TextSpan(
+                                        text:
+                                            '${emp['biometric_emp_code'] ?? 'N/A'}',
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                        const SizedBox(height: 1),
-                                        Row(
-                                          children: [
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                color: emp['biometric_emp_code'] != null
-                                                    ? const Color(0xFF10B981)
-                                                    : const Color(0xFFF59E0B),
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              emp['biometric_emp_code'] != null
-                                                  ? 'Biometric Sync: Online'
-                                                  : 'Biometric: Unlinked',
-                                              style: TextStyle(
-                                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                RichText(
+                                  text: TextSpan(
+                                    style: TextStyle(
+                                      color: textSub,
+                                      fontSize: 12.5,
+                                    ),
+                                    children: [
+                                      const TextSpan(text: 'Joined '),
+                                      TextSpan(
+                                        text:
+                                            '${emp['join_date']?.toString().split("T")[0] ?? "N/A"}',
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontWeight: FontWeight.w600,
                                         ),
+                                      ),
                                       ],
                                     ),
                                   ),
-                                  InkWell(
-                                    onTap: _openEditDetailsDialog,
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                                            blurRadius: 4,
-                                            offset: const Offset(0, 1),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Icon(
-                                        Icons.edit_outlined,
-                                        size: 16,
-                                        color: textTitle,
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
-                            ),
-
-                            // 1.2 QUICK ACTION COMMAND BAR
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                              child: Row(
-                                children: [
-                                  if (_canManageStaff)
-                                    Expanded(
-                                      child: SizedBox(
-                                        height: 38,
-                                        child: OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                            foregroundColor: textTitle,
-                                            side: BorderSide(
-                                              color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(12),
-                                            ),
-                                            elevation: 0,
-                                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          ),
-                                          icon: Icon(
-                                            Icons.edit_note_rounded,
-                                            size: 16,
-                                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                          ),
-                                          label: const Text(
-                                            'Edit Details',
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                          ),
-                                          onPressed: _openEditDetailsDialog,
-                                        ),
-                                      ),
-                                    ),
-                                  if (_canManageStaff) const SizedBox(width: 10),
-                                  if (_canManageStaff)
-                                    Expanded(
-                                      child: SizedBox(
-                                        height: 38,
-                                        child: ElevatedButton.icon(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: const Color(0xFF059669),
-                                            foregroundColor: Colors.white,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(12),
-                                            ),
-                                            elevation: 0,
-                                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          ),
-                                          icon: _isSavingPermissions
-                                              ? const SizedBox(
-                                                  width: 13,
-                                                  height: 13,
-                                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                                )
-                                              : const Icon(Icons.shield_outlined, size: 15),
-                                          label: const Text(
-                                            'Save Permissions',
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                          ),
-                                          onPressed: _isSavingPermissions ? null : _savePermissions,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-
-                            // 1.3 STAFF IDENTITY HERO CARD (Clean White Native Card)
-                            Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      // Avatar with presence badge
-                                      Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          Container(
-                                            width: 52,
-                                            height: 52,
-                                            decoration: BoxDecoration(
-                                              gradient: const LinearGradient(
-                                                colors: [Color(0xFFD1FAE5), Color(0xFFA7F3D0)],
-                                                begin: Alignment.topLeft,
-                                                end: Alignment.bottomRight,
-                                              ),
-                                              borderRadius: BorderRadius.circular(16),
-                                              border: Border.all(
-                                                color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                                                width: 1.5,
-                                              ),
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                initial,
-                                                style: const TextStyle(
-                                                  color: Color(0xFF065F46),
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          Positioned(
-                                            right: -2,
-                                            bottom: -2,
-                                            child: Container(
-                                              width: 12,
-                                              height: 12,
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFF10B981),
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                                  width: 2,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Wrap(
-                                              crossAxisAlignment: WrapCrossAlignment.center,
-                                              spacing: 6,
-                                              runSpacing: 4,
-                                              children: [
-                                                Text(
-                                                  name,
-                                                  style: TextStyle(
-                                                    color: textTitle,
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                                                    borderRadius: BorderRadius.circular(6),
-                                                    border: Border.all(
-                                                      color: isDark ? const Color(0xFF475569) : const Color(0xFFE2E8F0),
-                                                    ),
-                                                  ),
-                                                  child: Text(
-                                                    '#${emp['emp_code'] ?? '01'}',
-                                                    style: TextStyle(
-                                                      color: textTitle,
-                                                      fontSize: 10,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                    color: statusColor.withValues(alpha: 0.12),
-                                                    borderRadius: BorderRadius.circular(20),
-                                                    border: Border.all(color: statusColor.withValues(alpha: 0.25)),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      Container(
-                                                        width: 5,
-                                                        height: 5,
-                                                        decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        statusText,
-                                                        style: TextStyle(
-                                                          color: statusColor,
-                                                          fontSize: 9.5,
-                                                          fontWeight: FontWeight.bold,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(0xFFEEF2FF),
-                                                    borderRadius: BorderRadius.circular(20),
-                                                    border: Border.all(color: const Color(0xFFC7D2FE)),
-                                                  ),
-                                                  child: Text(
-                                                    emp['role_name'] ?? emp['designation'] ?? 'Operator',
-                                                    style: const TextStyle(
-                                                      color: Color(0xFF4338CA),
-                                                      fontSize: 9.5,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 5),
-                                            Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.business_outlined,
-                                                  size: 13,
-                                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Expanded(
-                                                  child: Text(
-                                                    emp['department_name'] ?? 'Manufacturing Operations',
-                                                    style: TextStyle(
-                                                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                                      fontSize: 11.5,
-                                                    ),
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Divider(height: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9)),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              Icons.fingerprint,
-                                              size: 14,
-                                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'Bio ID: ',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                              ),
-                                            ),
-                                            Flexible(
-                                              child: Text(
-                                                '${emp['biometric_emp_code'] ?? "N/A"}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: textTitle,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              Icons.calendar_today_outlined,
-                                              size: 13,
-                                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'Joined: ',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                              ),
-                                            ),
-                                            Flexible(
-                                              child: Text(
-                                                '${emp['join_date']?.toString().split("T")[0] ?? "N/A"}',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: textTitle,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.place_outlined,
-                                        size: 14,
-                                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Unit: ',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Text(
-                                          '${emp['branch_name'] ?? "Main Plant"} • ${emp['department_name'] ?? "Assembly Sector A"}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: textTitle,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 ],
                               ),
                             ),
@@ -1882,106 +1675,52 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                         ),
                       ),
 
-                      // 2. STICKY SEGMENTED TAB BAR
+                      // 2. STICKY UNDERLINE TAB BAR
                       SliverPersistentHeader(
                         pinned: true,
                         delegate: _SliverTabBarDelegate(
                           Container(
-                            height: 42,
+                            height: 46,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                            color: isDark
+                                ? const Color(0xFF0F172A)
+                                : Colors.white,
                             child: TabBar(
                               controller: _tabController,
                               isScrollable: true,
                               tabAlignment: TabAlignment.start,
-                              indicatorSize: TabBarIndicatorSize.tab,
-                              indicator: BoxDecoration(
-                                color: const Color(0xFF059669),
-                                borderRadius: BorderRadius.circular(12),
+                              indicatorColor: const Color(0xFF059669),
+                              indicatorWeight: 2.2,
+                              indicatorSize: TabBarIndicatorSize.label,
+                              dividerColor: cardBorder,
+                              dividerHeight: 1,
+                              labelColor: textTitle,
+                              unselectedLabelColor: textSub,
+                              labelPadding: const EdgeInsets.only(right: 22),
+                              labelStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                               ),
-                              labelColor: Colors.white,
-                              unselectedLabelColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                              dividerColor: Colors.transparent,
-                              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                              unselectedLabelStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
                               tabs: [
-                                const Tab(
-                                  height: 36,
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 10),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.grid_view_rounded, size: 14),
-                                        SizedBox(width: 6),
-                                        Text('Overview & KPIs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const Tab(
-                                  height: 36,
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 10),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.badge_outlined, size: 14),
-                                        SizedBox(width: 6),
-                                        Text('Personal & Job', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                                const Tab(text: 'Overview'),
+                                const Tab(text: 'Personal and job'),
                                 if (_canManageStaff)
-                                  const Tab(
-                                    height: 36,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(horizontal: 10),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.shield_outlined, size: 14),
-                                          SizedBox(width: 6),
-                                          Text('Permissions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  const Tab(text: 'Access and permissions'),
                                 if (!widget.selfProfileOnly) ...[
-                                  const Tab(
-                                    height: 36,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(horizontal: 10),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.history_rounded, size: 14),
-                                          SizedBox(width: 6),
-                                          Text('Attendance Logs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const Tab(
-                                    height: 36,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(horizontal: 10),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.account_balance_wallet_outlined, size: 14),
-                                          SizedBox(width: 6),
-                                          Text('Payroll', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  const Tab(text: 'Attendance and leaves'),
+                                  const Tab(text: 'Salary and payroll'),
                                 ],
                               ],
                             ),
                           ),
-                          height: 48,
-                          backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                          height: 46,
+                          backgroundColor: isDark
+                              ? const Color(0xFF0F172A)
+                              : Colors.white,
                         ),
                       ),
                     ];
@@ -1991,13 +1730,43 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     child: TabBarView(
                       controller: _tabController,
                       children: [
-                        _buildTab1Overview(cardBg, cardBorder, textTitle, textSub, isDark),
-                        _buildTab2Employment(cardBg, cardBorder, textTitle, textSub, isDark),
+                        _buildTab1Overview(
+                          cardBg,
+                          cardBorder,
+                          textTitle,
+                          textSub,
+                          isDark,
+                        ),
+                        _buildTab2Employment(
+                          cardBg,
+                          cardBorder,
+                          textTitle,
+                          textSub,
+                          isDark,
+                        ),
                         if (_canManageStaff)
-                          _buildTab3Permissions(cardBg, cardBorder, textTitle, textSub, isDark),
+                          _buildTab3Permissions(
+                            cardBg,
+                            cardBorder,
+                            textTitle,
+                            textSub,
+                            isDark,
+                          ),
                         if (!widget.selfProfileOnly) ...[
-                          _buildTab4AttendanceLeaves(cardBg, cardBorder, textTitle, textSub, isDark),
-                          _buildTab5Payroll(cardBg, cardBorder, textTitle, textSub, isDark),
+                          _buildTab4AttendanceLeaves(
+                            cardBg,
+                            cardBorder,
+                            textTitle,
+                            textSub,
+                            isDark,
+                          ),
+                          _buildTab5Payroll(
+                            cardBg,
+                            cardBorder,
+                            textTitle,
+                            textSub,
+                            isDark,
+                          ),
                         ],
                       ],
                     ),
@@ -2010,377 +1779,370 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     // ==========================================
     // 💻 DESKTOP LAYOUT (Preserved Full-Width Botanical Layout)
     // ==========================================
-    return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: SafeArea(
-          child: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF059669)),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 1. TOP HEADER BAR
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.arrow_back_rounded),
-                                color: textTitle,
-                                onPressed: () => Navigator.pop(context),
+    final mainBody = SafeArea(
+      child: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF059669)),
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. TOP HEADER BAR
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          if (Navigator.canPop(context)) ...[
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back_rounded),
+                              color: textTitle,
+                              onPressed: () {
+                                if (Navigator.canPop(context)) Navigator.pop(context);
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Employee Profile & Lifecycle',
+                                  style: TextStyle(
+                                    color: textTitle,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'Live biometric logs, compensation, contract & permissions',
+                                  style: TextStyle(
+                                    color: textSub,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_canManageStaff)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: textTitle,
+                                side: BorderSide(color: cardBorder),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text(
+                                'Edit Details',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              onPressed: _openEditDetailsDialog,
+                            ),
+                          if (_canManageStaff) ...[
+                            const SizedBox(width: 10),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF059669),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                elevation: 0,
+                              ),
+                              icon: _isSavingPermissions
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.security_update_good_rounded,
+                                      size: 16,
+                                    ),
+                              label: const Text(
+                                'Save Permissions',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              onPressed: _isSavingPermissions
+                                  ? null
+                                  : _savePermissions,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // 2. HERO PROFILE HEADER (NO CARD)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 34,
+                            backgroundColor: const Color(0xFF059669)
+                                .withValues(alpha: 0.15),
+                            child: Text(
+                              initial,
+                              style: const TextStyle(
+                                color: Color(0xFF10B981),
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
                                     Text(
-                                      'Employee Profile & Lifecycle',
+                                      name,
                                       style: TextStyle(
                                         color: textTitle,
-                                        fontSize: 18,
+                                        fontSize: 20,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    Text(
-                                      'Live biometric logs, compensation, contract & permissions',
-                                      style: TextStyle(
-                                        color: textSub,
-                                        fontSize: 12,
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (_canManageStaff)
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: textTitle,
-                                    side: BorderSide(color: cardBorder),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.edit_outlined, size: 16),
-                                  label: const Text(
-                                    'Edit Details',
-                                    style: TextStyle(fontWeight: FontWeight.w600),
-                                  ),
-                                  onPressed: _openEditDetailsDialog,
-                                ),
-                              if (_canManageStaff) ...[
-                                const SizedBox(width: 10),
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF059669),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  icon: _isSavingPermissions
-                                      ? const SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.security_update_good_rounded,
-                                          size: 16,
-                                        ),
-                                  label: const Text(
-                                    'Save Permissions',
-                                    style: TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                  onPressed: _isSavingPermissions
-                                      ? null
-                                      : _savePermissions,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-
-                        // 2. HERO PROFILE CARD
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 20),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                              child: Container(
-                                padding: const EdgeInsets.all(20),
-                                decoration: BoxDecoration(
-                                  color: cardBg,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: cardBorder, width: 1.2),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: isDark ? 0.3 : 0.05,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF0284C7)
+                                            .withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(6),
                                       ),
-                                      blurRadius: 20,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 34,
-                                      backgroundColor: const Color(
-                                        0xFF059669,
-                                      ).withValues(alpha: 0.15),
                                       child: Text(
-                                        initial,
+                                        emp['emp_code'] ?? 'EMP',
                                         style: const TextStyle(
-                                          color: Color(0xFF10B981),
-                                          fontSize: 26,
+                                          color: Color(0xFF0284C7),
+                                          fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 18),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Text(
-                                                name,
-                                                style: TextStyle(
-                                                  color: textTitle,
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 3,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFF0284C7,
-                                                  ).withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  emp['emp_code'] ?? 'EMP',
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF0284C7),
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 3,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withValues(
-                                                    alpha: 0.15,
-                                                  ),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  border: Border.all(
-                                                    color: statusColor.withValues(
-                                                      alpha: 0.3,
-                                                    ),
-                                                  ),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Container(
-                                                      width: 6,
-                                                      height: 6,
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor,
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 5),
-                                                    Text(
-                                                      statusText,
-                                                      style: TextStyle(
-                                                        color: statusColor,
-                                                        fontSize: 11,
-                                                        fontWeight: FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 3,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFF8B5CF6,
-                                                  ).withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  emp['role_name'] ?? 'Employee',
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF8B5CF6),
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: statusColor.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: statusColor.withValues(
+                                            alpha: 0.3,
                                           ),
-                                          const SizedBox(height: 10),
-                                          Row(
-                                            children: [
-                                              _buildHeroMeta(
-                                                Icons.badge_outlined,
-                                                emp['designation'] ?? 'Staff',
-                                                textSub,
-                                              ),
-                                              const SizedBox(width: 18),
-                                              _buildHeroMeta(
-                                                Icons.apartment_rounded,
-                                                emp['department_name'] ?? 'Operations',
-                                                textSub,
-                                              ),
-                                              const SizedBox(width: 18),
-                                              _buildHeroMeta(
-                                                Icons.fingerprint,
-                                                'Machine ID: ${emp['biometric_emp_code'] ?? 'Not Linked'}',
-                                                textSub,
-                                              ),
-                                              const SizedBox(width: 18),
-                                              _buildHeroMeta(
-                                                Icons.calendar_today_outlined,
-                                                'Joined: ${emp['join_date']?.toString().split('T')[0] ?? 'N/A'}',
-                                                textSub,
-                                              ),
-                                            ],
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: BoxDecoration(
+                                              color: statusColor,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            statusText,
+                                            style: TextStyle(
+                                              color: statusColor,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF8B5CF6)
+                                            .withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        emp['role_name'] ?? 'Employee',
+                                        style: const TextStyle(
+                                          color: Color(0xFF8B5CF6),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 3. SEGMENTED TAB BAR (DESKTOP FULL WIDTH)
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 20),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.05)
-                                : const Color(0xFFE2E8F0).withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: cardBorder),
-                          ),
-                          child: TabBar(
-                            controller: _tabController,
-                            indicator: BoxDecoration(
-                              color: const Color(0xFF059669),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            labelColor: Colors.white,
-                            unselectedLabelColor: textSub,
-                            indicatorSize: TabBarIndicatorSize.tab,
-                            dividerColor: Colors.transparent,
-                            tabs: [
-                              const Tab(
-                                icon: Icon(Icons.analytics_outlined, size: 16),
-                                text: 'Overview & Metrics',
-                              ),
-                              const Tab(
-                                icon: Icon(Icons.badge_outlined, size: 16),
-                                text: 'Personal & Job Profile',
-                              ),
-                              if (_canManageStaff)
-                                const Tab(
-                                  icon: Icon(Icons.security_rounded, size: 16),
-                                  text: 'Access & Permissions',
-                                ),
-                              if (!widget.selfProfileOnly) ...[
-                                const Tab(
-                                  icon: Icon(Icons.history_rounded, size: 16),
-                                  text: 'Attendance & Leaves',
-                                ),
-                                const Tab(
-                                  icon: Icon(Icons.account_balance_wallet_outlined, size: 16),
-                                  text: 'Salary & Payroll',
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    _buildHeroMeta(
+                                      Icons.badge_outlined,
+                                      emp['designation'] ?? 'Staff',
+                                      textSub,
+                                    ),
+                                    const SizedBox(width: 18),
+                                    _buildHeroMeta(
+                                      Icons.apartment_rounded,
+                                      emp['department_name'] ?? 'Operations',
+                                      textSub,
+                                    ),
+                                    const SizedBox(width: 18),
+                                    _buildHeroMeta(
+                                      Icons.fingerprint,
+                                      'Machine ID: ${emp['biometric_emp_code'] ?? 'Not Linked'}',
+                                      textSub,
+                                    ),
+                                    const SizedBox(width: 18),
+                                    _buildHeroMeta(
+                                      Icons.calendar_today_outlined,
+                                      'Joined: ${emp['join_date']?.toString().split('T')[0] ?? 'N/A'}',
+                                      textSub,
+                                    ),
+                                  ],
                                 ),
                               ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 3. CLEAN UNDERLINE TAB BAR (DESKTOP)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: TabBar(
+                        controller: _tabController,
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        indicatorColor: const Color(0xFF059669),
+                        indicatorWeight: 2.2,
+                        indicatorSize: TabBarIndicatorSize.label,
+                        dividerColor: cardBorder,
+                        dividerHeight: 1,
+                        labelColor: textTitle,
+                        unselectedLabelColor: textSub,
+                        labelPadding: const EdgeInsets.only(right: 28),
+                        labelStyle: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        unselectedLabelStyle: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        tabs: [
+                          const Tab(text: 'Overview'),
+                          const Tab(text: 'Personal and job'),
+                          if (_canManageStaff)
+                            const Tab(text: 'Access and permissions'),
+                          if (!widget.selfProfileOnly) ...[
+                            const Tab(text: 'Attendance and leaves'),
+                            const Tab(text: 'Salary and payroll'),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // 4. TAB CONTENTS (DESKTOP)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: TabBarView(
+                          controller: _tabController,
+                          children: [
+                            _buildTab1Overview(
+                              cardBg,
+                              cardBorder,
+                              textTitle,
+                              textSub,
+                              isDark,
+                            ),
+                            _buildTab2Employment(
+                              cardBg,
+                              cardBorder,
+                              textTitle,
+                              textSub,
+                              isDark,
+                            ),
+
+                            if (_canManageStaff)
+                              _buildTab3Permissions(
+                                cardBg,
+                                cardBorder,
+                                textTitle,
+                                textSub,
+                                isDark,
+                              ),
+                            if (!widget.selfProfileOnly) ...[
+                              _buildTab4AttendanceLeaves(
+                                cardBg,
+                                cardBorder,
+                                textTitle,
+                                textSub,
+                                isDark,
+                              ),
+                              _buildTab5Payroll(
+                                cardBg,
+                                cardBorder,
+                                textTitle,
+                                textSub,
+                                isDark,
+                              ),
                             ],
-                          ),
+                          ],
                         ),
-                        const SizedBox(height: 14),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
 
-                        // 4. TAB CONTENTS (DESKTOP)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: TabBarView(
-                              controller: _tabController,
-                              children: [
-                                _buildTab1Overview(
-                                  cardBg,
-                                  cardBorder,
-                                  textTitle,
-                                  textSub,
-                                  isDark,
-                                ),
-                                _buildTab2Employment(
-                                  cardBg,
-                                  cardBorder,
-                                  textTitle,
-                                  textSub,
-                                  isDark,
-                                ),
-                               
-                                if (_canManageStaff)
-                                  _buildTab3Permissions(cardBg, cardBorder, textTitle, textSub, isDark),
-                                if (!widget.selfProfileOnly) ...[
-                                  _buildTab4AttendanceLeaves(cardBg, cardBorder, textTitle, textSub, isDark),
-                                  _buildTab5Payroll(cardBg, cardBorder, textTitle, textSub, isDark),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-        ),
-      ),
+    return Scaffold(
+      backgroundColor: isDark ? null : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainBody,
+            )
+          : mainBody,
     );
   }
 
@@ -2394,7 +2156,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   ) {
     final perf = _data['performance'] ?? {};
     final emp = _data['employee'] ?? {};
-
 
     final totalShifts =
         int.tryParse(perf['total_shifts']?.toString() ?? '0') ?? 0;
@@ -2413,11 +2174,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           builder: (context, constraints) {
             final isMobile = constraints.maxWidth < 650;
 
+            final attPct = double.tryParse(attRate?.toString() ?? '');
+            final puncPct = double.tryParse(puncRate?.toString() ?? '');
+
             final card1 = _buildMetricCard(
-              title: 'Shift Attendance',
-              value: attRate != null ? '$attRate%' : 'No Logs Yet',
+              title: 'Shift attendance',
+              value: attRate != null ? '$attRate%' : 'No logs yet',
               subtitle: totalShifts > 0
-                  ? '$totalShifts Shifts Logged'
+                  ? '$totalShifts shifts logged'
                   : '0 machine shifts',
               icon: Icons.access_time_rounded,
               color: const Color(0xFF059669),
@@ -2425,66 +2189,85 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               cardBorder: cardBorder,
               textTitle: textTitle,
               textSub: textSub,
+              showIcon: false,
+              progressValue: attPct != null ? (attPct / 100.0).clamp(0.0, 1.0) : 0.0,
             );
 
             final card2 = _buildMetricCard(
-              title: 'Punctuality Rate',
+              title: 'Punctuality',
               value: puncRate != null ? '$puncRate%' : '--',
               subtitle: puncRate != null
-                  ? 'On-time Check-ins'
+                  ? 'On-time check-ins'
                   : 'No punch records',
               icon: Icons.alarm_on_rounded,
-              color: const Color(0xFF0284C7),
+              color: const Color(0xFF2563EB),
               cardBg: cardBg,
               cardBorder: cardBorder,
               textTitle: textTitle,
               textSub: textSub,
+              showIcon: false,
+              progressValue: puncPct != null ? (puncPct / 100.0).clamp(0.0, 1.0) : 0.0,
             );
 
             final card3 = _buildMetricCard(
-              title: 'Approved Leaves',
-              value: '$approvedLeaves Days',
-              subtitle: 'On record this year',
+              title: 'Approved leaves',
+              value: '$approvedLeaves days',
+              subtitle: 'This year',
               icon: Icons.event_note_rounded,
               color: const Color(0xFFD97706),
               cardBg: cardBg,
               cardBorder: cardBorder,
               textTitle: textTitle,
               textSub: textSub,
+              showIcon: false,
             );
 
             final card4 = _buildMetricCard(
-              title: 'Overtime Logged',
-              value: '${overtime}h',
-              subtitle: 'Extra shifts sum',
+              title: 'Overtime',
+              value: '${overtime % 1 == 0 ? overtime.toInt() : overtime}h',
+              subtitle: 'Extra shifts total',
               icon: Icons.more_time_rounded,
               color: const Color(0xFF8B5CF6),
               cardBg: cardBg,
               cardBorder: cardBorder,
               textTitle: textTitle,
               textSub: textSub,
+              showIcon: false,
             );
 
             if (isMobile) {
               return Column(
                 children: [
-                  Row(children: [card1, const SizedBox(width: 10), card2]),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [card1, const SizedBox(width: 10), card2],
+                    ),
+                  ),
                   const SizedBox(height: 10),
-                  Row(children: [card3, const SizedBox(width: 10), card4]),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [card3, const SizedBox(width: 10), card4],
+                    ),
+                  ),
                 ],
               );
             }
 
-            return Row(
-              children: [
-                card1,
-                const SizedBox(width: 12),
-                card2,
-                const SizedBox(width: 12),
-                card3,
-                const SizedBox(width: 12),
-                card4,
-              ],
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  card1,
+                  const SizedBox(width: 12),
+                  card2,
+                  const SizedBox(width: 12),
+                  card3,
+                  const SizedBox(width: 12),
+                  card4,
+                ],
+              ),
             );
           },
         ),
@@ -2496,31 +2279,21 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             final isMobile = constraints.maxWidth < 700;
 
             final cardWorkforce = _buildFrostedSectionCard(
-              title: 'Workforce & Machine Identity',
+              title: 'Work and machine details',
               icon: Icons.vpn_key_outlined,
               cardBg: cardBg,
               cardBorder: cardBorder,
               textTitle: textTitle,
+              cleanHeader: true,
               children: [
                 _buildDetailRow(
-                  'Employee Code',
-                  emp['emp_code'] ?? '01',
+                  'Employee code',
+                  '${emp['emp_code'] ?? "01"}',
                   textTitle,
                   textSub,
-                  customValue: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      '${emp['emp_code'] ?? "01"}',
-                      style: TextStyle(color: textTitle, fontSize: 11, fontWeight: FontWeight.bold),
-                    ),
-                  ),
                 ),
                 _buildDetailRow(
-                  'Biometric Machine ID',
+                  'Biometric machine ID',
                   emp['biometric_emp_code'] ?? 'Not Linked',
                   textTitle,
                   textSub,
@@ -2529,25 +2302,39 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     children: [
                       Text(
                         '${emp['biometric_emp_code'] ?? "1001"}',
-                        style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: textTitle,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
+                          color: const Color(0xFF10B981)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          emp['biometric_emp_code'] != null ? 'Synced' : 'Offline',
-                          style: const TextStyle(color: Color(0xFF059669), fontSize: 10, fontWeight: FontWeight.bold),
+                          emp['biometric_emp_code'] != null
+                              ? 'Synced'
+                              : 'Offline',
+                          style: const TextStyle(
+                            color: Color(0xFF059669),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 _buildDetailRow(
-                  'Branch / Unit',
+                  'Branch',
                   emp['branch_name'] ?? 'Main Plant / Headquarter',
                   textTitle,
                   textSub,
@@ -2559,74 +2346,93 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   textSub,
                 ),
                 _buildDetailRow(
-                  'Shift Assignment',
-                  'Shift A (06:00 - 14:30)',
+                  'Shift',
+                  'Shift A, 06:00 to 14:30',
                   textTitle,
                   textSub,
                   customValue: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
-                      'Shift A (06:00 - 14:30)',
-                      style: TextStyle(color: Color(0xFF047857), fontSize: 11, fontWeight: FontWeight.w600),
+                      'Shift A, 06:00 to 14:30',
+                      style: TextStyle(
+                        color: Color(0xFF047857),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
                 _buildDetailRow(
-                  'Date of Joining',
-                  emp['join_date']?.toString().split('T')[0] ?? '2026-10-12',
+                  'Date of joining',
+                  emp['join_date']?.toString().split('T')[0] ?? 'N/A',
                   textTitle,
                   textSub,
                 ),
               ],
             );
 
-            final clLeft = int.tryParse(emp['leave_balance_casual']?.toString() ?? '12') ?? 12;
-            final slLeft = int.tryParse(emp['leave_balance_sick']?.toString() ?? '8') ?? 8;
-            final elLeft = int.tryParse(emp['leave_balance_paid']?.toString() ?? '15') ?? 15;
+            final clLeft =
+                int.tryParse(emp['leave_balance_casual']?.toString() ?? '12') ??
+                12;
+            final slLeft =
+                int.tryParse(emp['leave_balance_sick']?.toString() ?? '8') ?? 8;
+            final elLeft =
+                int.tryParse(emp['leave_balance_paid']?.toString() ?? '15') ??
+                15;
 
             final cardSchedule = _buildFrostedSectionCard(
-              title: 'Schedule & Leave Quotas',
+              title: 'Leave balance',
               icon: Icons.calendar_month_outlined,
               cardBg: cardBg,
               cardBorder: cardBorder,
               textTitle: textTitle,
+              cleanHeader: true,
               trailing: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
+                  color: isDark
+                      ? const Color(0xFF334155)
+                      : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   emp['employment_type'] ?? 'Permanent',
-                  style: TextStyle(color: textSub, fontSize: 10, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: textSub,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               children: [
                 _buildLeaveQuotaProgressBar(
-                  title: 'Casual Leave (CL)',
+                  title: 'Casual leave',
                   current: clLeft,
                   total: 14,
-                  color: const Color(0xFF10B981),
+                  color: const Color(0xFF059669),
                   textTitle: textTitle,
                   textSub: textSub,
                 ),
                 _buildLeaveQuotaProgressBar(
-                  title: 'Medical / Sick Leave (SL)',
+                  title: 'Sick leave',
                   current: slLeft,
                   total: 10,
-                  color: const Color(0xFF14B8A6),
+                  color: const Color(0xFF2563EB),
                   textTitle: textTitle,
                   textSub: textSub,
                 ),
                 _buildLeaveQuotaProgressBar(
-                  title: 'Earned Leave (EL)',
+                  title: 'Earned leave',
                   current: elLeft,
                   total: 15,
-                  color: const Color(0xFF6366F1),
+                  color: const Color(0xFF7C3AED),
                   textTitle: textTitle,
                   textSub: textSub,
                 ),
@@ -2643,13 +2449,15 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               );
             }
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: cardWorkforce),
-                const SizedBox(width: 16),
-                Expanded(child: cardSchedule),
-              ],
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cardWorkforce),
+                  const SizedBox(width: 16),
+                  Expanded(child: cardSchedule),
+                ],
+              ),
             );
           },
         ),
@@ -2673,8 +2481,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     );
     final double perDayDeduction =
         (customDeduction != null && customDeduction > 0)
-            ? customDeduction
-            : (baseSalary > 0 ? (baseSalary / 30.0) : 0.0);
+        ? customDeduction
+        : (baseSalary > 0 ? (baseSalary / 30.0) : 0.0);
 
     return ListView(
       padding: const EdgeInsets.only(top: 14, bottom: 24),
@@ -2891,25 +2699,26 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               );
             }
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            return Column(
               children: [
-                Expanded(
-                  child: Column(
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      cardEmployment,
-                      const SizedBox(height: 16),
-                      cardAddress,
+                      Expanded(child: cardEmployment),
+                      const SizedBox(width: 16),
+                      Expanded(child: cardPersonal),
                     ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
+                const SizedBox(height: 16),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      cardPersonal,
-                      const SizedBox(height: 16),
-                      cardLeaves,
+                      Expanded(child: cardAddress),
+                      const SizedBox(width: 16),
+                      Expanded(child: cardLeaves),
                     ],
                   ),
                 ),
@@ -3125,11 +2934,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   children: [
                     Row(
                       children: [
-                        Icon(
-                          Icons.security_rounded,
-                          size: 16,
-                          color: textSub,
-                        ),
+                        Icon(Icons.security_rounded, size: 16, color: textSub),
                         const SizedBox(width: 8),
                         Text(
                           'Assigned Role',
@@ -3143,20 +2948,22 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: (emp['role_name'] == 'Super Admin'
-                                ? const Color(0xFF8B5CF6)
-                                : emp['role_name'] == 'Module Manager'
+                        color:
+                            (emp['role_name'] == 'Super Admin'
+                                    ? const Color(0xFF8B5CF6)
+                                    : emp['role_name'] == 'Module Manager'
                                     ? const Color(0xFF3B82F6)
                                     : const Color(0xFF059669))
-                            .withValues(alpha: 0.12),
+                                .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: (emp['role_name'] == 'Super Admin'
-                                  ? const Color(0xFF8B5CF6)
-                                  : emp['role_name'] == 'Module Manager'
+                          color:
+                              (emp['role_name'] == 'Super Admin'
+                                      ? const Color(0xFF8B5CF6)
+                                      : emp['role_name'] == 'Module Manager'
                                       ? const Color(0xFF3B82F6)
                                       : const Color(0xFF059669))
-                              .withValues(alpha: 0.3),
+                                  .withValues(alpha: 0.3),
                         ),
                       ),
                       child: Row(
@@ -3166,14 +2973,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                             emp['role_name'] == 'Super Admin'
                                 ? Icons.admin_panel_settings_rounded
                                 : emp['role_name'] == 'Module Manager'
-                                    ? Icons.manage_accounts_rounded
-                                    : Icons.badge_outlined,
+                                ? Icons.manage_accounts_rounded
+                                : Icons.badge_outlined,
                             size: 13,
                             color: emp['role_name'] == 'Super Admin'
                                 ? const Color(0xFF8B5CF6)
                                 : emp['role_name'] == 'Module Manager'
-                                    ? const Color(0xFF3B82F6)
-                                    : const Color(0xFF059669),
+                                ? const Color(0xFF3B82F6)
+                                : const Color(0xFF059669),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -3182,8 +2989,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                               color: emp['role_name'] == 'Super Admin'
                                   ? const Color(0xFF8B5CF6)
                                   : emp['role_name'] == 'Module Manager'
-                                      ? const Color(0xFF3B82F6)
-                                      : const Color(0xFF059669),
+                                  ? const Color(0xFF3B82F6)
+                                  : const Color(0xFF059669),
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -3223,9 +3030,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                               decoration: BoxDecoration(
                                 color: _userActive
                                     ? const Color(0xFF059669)
-                                        .withValues(alpha: 0.12)
+                                          .withValues(alpha: 0.12)
                                     : const Color(0xFFEF4444)
-                                        .withValues(alpha: 0.12),
+                                          .withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
                                   color: _userActive
@@ -3259,7 +3066,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   ),
                   Switch(
                     value: _userActive,
-                    activeColor: const Color(0xFF059669),
+                    activeThumbColor: Colors.white,
+                    activeTrackColor: const Color(0xFF059669),
                     onChanged: _canManageStaff
                         ? (v) => setState(() => _userActive = v)
                         : null,
@@ -3323,10 +3131,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                         ),
                         elevation: 0,
                       ),
-                      icon: const Icon(
-                        Icons.lock_reset_rounded,
-                        size: 14,
-                      ),
+                      icon: const Icon(Icons.lock_reset_rounded, size: 14),
                       label: const Text(
                         'Reset Password',
                         style: TextStyle(
@@ -3334,8 +3139,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      onPressed:
-                          _canManageStaff ? _openResetPasswordDialog : null,
+                      onPressed: _canManageStaff
+                          ? _openResetPasswordDialog
+                          : null,
                     ),
                   ],
                 ),
@@ -3358,235 +3164,298 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             ),
             const SizedBox(height: 14),
 
-            _buildPermissionCategory('👥 HR & Workforce Management', textTitle),
+            _buildPermissionCategory('👥 Staff & HR', textTitle),
             _buildPermissionSwitch(
               'hr_view_directory',
-              'View Employee Directory',
-              'Browse workforce roster',
+              'View Staff List',
+              'See all employees in the company directory',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'hr_manage_staff',
-              'Onboard & Terminate Staff',
-              'Add or modify employee lifecycle',
+              'Add & Edit Staff',
+              'Add new employees, update details or mark exit',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'hr_manage_departments',
               'Manage Departments',
-              'Create or edit company units',
+              'Create or edit company departments',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'hr_view_lifecycle',
-              'View Staff Profile & Lifecycle',
-              'Access detailed contracts, personal docs & work metrics',
-              textTitle,
-              textSub,
-            ),
-
-            const Divider(height: 24),
-            _buildPermissionCategory(
-              '🕒 Biometric & Attendance System',
-              textTitle,
-            ),
-            _buildPermissionSwitch(
-              'attendance_view_logs',
-              'View Punch Logs & Daily Records',
-              'See machine scans & timestamps',
+              'View Full Staff Profile',
+              'See employee documents, salary & work history',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
-              'attendance_import_excel',
-              'Upload Biometric Excel Sheets',
-              'Upload machine log dump files',
+              'salary_templates_manage',
+              'Manage Salary Templates',
+              'Create salary templates and assign staff',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
-              'attendance_override',
-              'Manual Attendance Override',
-              'Edit or fix missed punches',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'attendance_biometric_manage',
-              'Advanced Biometric Tools',
-              'Device mapping, terminal inspection & raw dump tools',
-              textTitle,
-              textSub,
-            ),
-
-            const Divider(height: 24),
-            _buildPermissionCategory('📅 Leave Management System', textTitle),
-            _buildPermissionSwitch(
-              'leaves_apply',
-              'Apply For Leaves',
-              'Submit personal leave requests',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'leaves_approve',
-              'Approve / Reject Staff Leaves',
-              'Department head leave approval',
-              textTitle,
-              textSub,
-            ),
-
-            const Divider(height: 24),
-            _buildPermissionCategory('📋 Projects & Work Orders', textTitle),
-            _buildPermissionSwitch(
-              'tasks_view',
-              'View Projects & Kanban Tasks',
-              'Access project board and task details',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'projects_create',
-              'Create New Projects',
-              'Initiate and set up new project workspaces',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'projects_edit',
-              'Edit Projects & Settings',
-              'Modify project details, deadline & members',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'projects_delete',
-              'Delete Projects',
-              'Permanently remove project workspaces',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'tasks_create_assign',
-              'Create Tasks & Assign Members',
-              'Distribute workloads to team',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'tasks_create_self',
-              'Create Self Personal Tasks',
-              'Create private tasks inside projects visible only to self & leader',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'tasks_edit',
-              'Edit Tasks',
-              'Update task title, description & priority',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'tasks_delete',
-              'Delete Tasks',
-              'Permanently remove tasks',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'tasks_log_timesheet',
-              'Log Work Timesheets',
-              'Submit hourly task progress logs',
-              textTitle,
-              textSub,
-            ),
-
-            const Divider(height: 24),
-            _buildPermissionCategory(
-              '🏭 Inventory & Floor Operations',
-              textTitle,
-            ),
-            _buildPermissionSwitch(
-              'inventory_view_stock',
-              'View Stock Levels',
-              'Inspect inventory quantities',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'inventory_manage_material',
-              'Issue & Indent Materials',
-              'Material dispatch for production',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'manufacturing_view_bom',
-              'View Bill of Materials (BOM)',
-              'Access manufacturing recipes',
-              textTitle,
-              textSub,
-            ),
-            _buildPermissionSwitch(
-              'manufacturing_work_orders',
-              'Manage Floor Work Orders',
-              'Control plant batch processing',
-              textTitle,
-              textSub,
-            ),
-
-            const Divider(height: 24),
-            _buildPermissionCategory('💼 Finance & Audit Logs', textTitle),
-            _buildPermissionSwitch(
-              'finance_view_reports',
-              'View Plant Financial Reports',
-              'Access company invoicing & payroll',
+              'salary_components_manage',
+              'Manage Salary Components',
+              'Add or edit earnings and deductions (PF, ESI, HRA)',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'salary_manage_increment',
-              'Manage Salary Increments & Appraisals',
-              'Process percentage/fixed hikes & promotion reviews',
+              'Manage Salary Increments',
+              'Give salary hikes and update staff pay',
+              textTitle,
+              textSub,
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory(
+              '🕒 Attendance & Biometric',
+              textTitle,
+            ),
+            _buildPermissionSwitch(
+              'attendance_view_logs',
+              'View Daily Attendance',
+              'See check-in, check-out and daily punch logs',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'attendance_import_excel',
+              'Import Attendance Excel',
+              'Upload biometric machine Excel sheets',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'attendance_override',
+              'Fix Attendance',
+              'Edit missed punches and manual attendance',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'attendance_settings_manage',
+              'Attendance Settings',
+              'Change shift timing, late rules & holidays',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'attendance_biometric_manage',
+              'Biometric Device Setup',
+              'Connect biometric machine and sync staff IDs',
+              textTitle,
+              textSub,
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory('📅 Leaves', textTitle),
+            _buildPermissionSwitch(
+              'leaves_apply',
+              'Apply for Leave',
+              'Send your own leave requests',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'leaves_approve',
+              'Approve / Reject Leaves',
+              'Accept or reject staff leave requests',
+              textTitle,
+              textSub,
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory('📋 Projects & Tasks', textTitle),
+            _buildPermissionSwitch(
+              'tasks_view',
+              'View Projects & Tasks',
+              'Open projects, view assigned tasks & log work hours',
+              textTitle,
+              textSub,
+              syncedKeys: ['tasks_view', 'tasks_log_timesheet'],
+            ),
+            _buildPermissionSwitch(
+              'projects_create',
+              'Manage Projects',
+              'Create, edit and delete projects',
+              textTitle,
+              textSub,
+              syncedKeys: ['projects_create', 'projects_edit', 'projects_delete'],
+            ),
+            _buildPermissionSwitch(
+              'tasks_create_assign',
+              'Create & Assign Tasks',
+              'Create new tasks and assign them to team members',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'tasks_edit',
+              'Manage Tasks',
+              'Edit and delete existing tasks',
+              textTitle,
+              textSub,
+              syncedKeys: ['tasks_edit', 'tasks_delete'],
+            ),
+            _buildPermissionSwitch(
+              'tasks_create_self',
+              'Personal Tasks',
+              'Create own personal or general tasks',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'tasks_approve',
+              'Review & Approve Tasks',
+              'Review submitted tasks and approve or reject them',
+              textTitle,
+              textSub,
+              syncedKeys: ['tasks_review', 'tasks_approve'],
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory(
+              '🏭 Inventory & Production',
+              textTitle,
+            ),
+            _buildPermissionSwitch(
+              'inventory_view_stock',
+              'View Stock',
+              'See available items and stock quantities',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'inventory_manage_material',
+              'Issue & Add Materials',
+              'Add new stock and issue materials to floor',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'manufacturing_view_bom',
+              'View Product Formulas (BOM)',
+              'See raw material list for making products',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'manufacturing_work_orders',
+              'Manage Work Orders',
+              'Start and track factory production batches',
+              textTitle,
+              textSub,
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory('💰 Accounts & Payroll', textTitle),
+            _buildPermissionSwitch(
+              'finance_view_reports',
+              'View Account Reports',
+              'See profit/loss, ledger and finance summary',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_manage_accounts',
+              'Manage Accounts & Ledgers',
+              'Create and edit bank, cash & ledger accounts',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_create_voucher',
+              'Create Vouchers',
+              'Add payment, receipt and journal entries',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_manage_bills',
+              'Manage Purchase Bills',
+              'Add and update supplier bills',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_manage_invoices',
+              'Manage Sales Invoices',
+              'Create and send customer invoices',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_record_payment',
+              'Record Payments',
+              'Enter money received or paid entries',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'finance_close_fy',
+              'Close Financial Year',
+              'Lock accounts at the end of the financial year',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'salary_rules_view',
+              'View Salary Rules & Rates',
+              'View statutory PF, ESI, PT, TDS, Gratuity & Bonus rules',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'payroll_view',
-              'View Payroll & Payslips',
-              'View monthly payroll runs, calculations & employee payslips',
+              'View Payroll',
+              'See monthly salary calculations and staff payslips',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'payroll_manage',
-              'Process & Calculate Payroll',
-              'Create payroll runs, adjust bonus/arrears & recalculate',
+              'Calculate & Edit Payroll',
+              'Create monthly payroll and adjust bonus or deductions',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'payroll_approve',
-              'Approve / Reopen Payroll',
-              'Approve monthly payroll runs and post accounting accrual',
+              'Approve Payroll',
+              'Final approve or reopen monthly payroll',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'payroll_pay',
-              'Record Salary Payments',
-              'Disburse salaries via Bank/Cash/UPI and post payment vouchers',
+              'Pay Salaries',
+              'Mark salaries paid via Bank, Cash or UPI',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
+              'payslip_view_self',
+              'View Own Payslip',
+              'See and download your own monthly salary slip',
+              textTitle,
+              textSub,
+            ),
+
+            const Divider(height: 24),
+            _buildPermissionCategory('🔒 System & Logs', textTitle),
+            _buildPermissionSwitch(
               'system_audit_logs',
-              'System Security & Audit Logs',
-              'Inspect admin actions and system events',
+              'View Activity Logs',
+              'See who changed what in the system',
               textTitle,
               textSub,
             ),
@@ -3624,27 +3493,42 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     fontSize: 13,
                   ),
                 ),
-                onPressed: (_isSavingPermissions || !_isSuperAdmin) ? null : _savePermissions,
+                onPressed: (_isSavingPermissions || !_isSuperAdmin)
+                    ? null
+                    : _savePermissions,
               ),
             ),
             if (!_isSuperAdmin) ...[
               const SizedBox(height: 12),
               Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.amber.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.lock_outline_rounded, size: 16, color: Colors.amber),
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
                       SizedBox(width: 6),
                       Text(
                         'Only Super Admin can modify system permissions',
-                        style: TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: Colors.amber,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -3731,11 +3615,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
 
     int totalWorkMins = 0;
     for (final a in _employeeAttendanceList) {
-      final inTime = a['check_in_time'] ??
+      final inTime =
+          a['check_in_time'] ??
           (a['check_in'] != null
               ? a['check_in'].toString().split('T').last.substring(0, 8)
               : null);
-      final outTime = a['check_out_time'] ??
+      final outTime =
+          a['check_out_time'] ??
           (a['check_out'] != null
               ? a['check_out'].toString().split('T').last.substring(0, 8)
               : null);
@@ -3836,64 +3722,56 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               );
             }
 
-            return Column(
+            return Row(
               children: [
-                Row(
-                  children: [
-                    _buildLeaveQuotaCard(
-                      'Casual Leave',
-                      '${emp['leave_balance_casual'] ?? 12} Days',
-                      const Color(0xFF0284C7),
-                      cardBg,
-                      cardBorder,
-                      textTitle,
-                      textSub,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildLeaveQuotaCard(
-                      'Sick Leave',
-                      '${emp['leave_balance_sick'] ?? 8} Days',
-                      const Color(0xFFD97706),
-                      cardBg,
-                      cardBorder,
-                      textTitle,
-                      textSub,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildLeaveQuotaCard(
-                      'Paid / Annual',
-                      '${emp['leave_balance_paid'] ?? 15} Days',
-                      const Color(0xFF059669),
-                      cardBg,
-                      cardBorder,
-                      textTitle,
-                      textSub,
-                    ),
-                  ],
+                _buildLeaveQuotaCard(
+                  'Casual leave',
+                  '${emp['leave_balance_casual'] ?? 12} days',
+                  const Color(0xFF1D4ED8),
+                  cardBg,
+                  cardBorder,
+                  textTitle,
+                  textSub,
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _buildLeaveQuotaCard(
-                      'Unpaid Leaves Taken (LWP)',
-                      '${emp['unpaid_leaves_taken'] ?? 0} / ${emp['unpaid_leave_limit'] ?? 10} Days',
-                      const Color(0xFFEA580C),
-                      cardBg,
-                      cardBorder,
-                      textTitle,
-                      textSub,
-                    ),
-                    const SizedBox(width: 8),
-                    _buildLeaveQuotaCard(
-                      'Total Salary Deduction',
-                      '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
-                      const Color(0xFFDC2626),
-                      cardBg,
-                      cardBorder,
-                      textTitle,
-                      textSub,
-                    ),
-                  ],
+                const SizedBox(width: 12),
+                _buildLeaveQuotaCard(
+                  'Sick leave',
+                  '${emp['leave_balance_sick'] ?? 8} days',
+                  const Color(0xFFB45309),
+                  cardBg,
+                  cardBorder,
+                  textTitle,
+                  textSub,
+                ),
+                const SizedBox(width: 12),
+                _buildLeaveQuotaCard(
+                  'Paid / annual',
+                  '${emp['leave_balance_paid'] ?? 15} days',
+                  const Color(0xFF059669),
+                  cardBg,
+                  cardBorder,
+                  textTitle,
+                  textSub,
+                ),
+                const SizedBox(width: 12),
+                _buildLeaveQuotaCard(
+                  'Unpaid leave taken',
+                  '${emp['unpaid_leaves_taken'] ?? 0} / ${emp['unpaid_leave_limit'] ?? 10} days',
+                  const Color(0xFFB45309),
+                  cardBg,
+                  cardBorder,
+                  textTitle,
+                  textSub,
+                ),
+                const SizedBox(width: 12),
+                _buildLeaveQuotaCard(
+                  'Salary deduction',
+                  '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
+                  const Color(0xFFDC2626),
+                  cardBg,
+                  cardBorder,
+                  textTitle,
+                  textSub,
                 ),
               ],
             );
@@ -3909,207 +3787,262 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           cardBorder: cardBorder,
           textTitle: textTitle,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: cardBorder),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _attMonth,
-                      dropdownColor: isDark
-                          ? const Color(0xFF0F172A)
-                          : Colors.white,
-                      style: TextStyle(color: textTitle, fontSize: 12),
-                      items: [
-                        const DropdownMenuItem(
-                          value: 0,
-                          child: Text('All Months'),
-                        ),
-                        ...List.generate(12, (i) => i + 1).map((m) {
-                          return DropdownMenuItem(
-                            value: m,
-                            child: Text(_attMonthNames[m - 1]),
-                          );
-                        }),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _attMonth = val;
-                            _attCustomRange = null;
-                          });
-                          _fetchEmployeeAttendance();
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: cardBorder),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _attYear,
-                      dropdownColor: isDark
-                          ? const Color(0xFF0F172A)
-                          : Colors.white,
-                      style: TextStyle(color: textTitle, fontSize: 12),
-                      items: [2024, 2025, 2026, 2027]
-                          .map(
-                            (y) =>
-                                DropdownMenuItem(value: y, child: Text('$y')),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _attYear = val;
-                            _attCustomRange = null;
-                          });
-                          _fetchEmployeeAttendance();
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _attCustomRange != null
-                        ? const Color(0xFF059669)
-                        : textTitle,
-                    side: BorderSide(
-                      color: _attCustomRange != null
-                          ? const Color(0xFF059669)
-                          : cardBorder,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                  ),
-                  icon: Icon(
-                    Icons.date_range_rounded,
-                    size: 15,
-                    color: _attCustomRange != null
-                        ? const Color(0xFF059669)
-                        : textTitle,
-                  ),
-                  label: Text(
-                    _attCustomRange == null
-                        ? 'Custom Date'
-                        : '${_attCustomRange!.start.day}/${_attCustomRange!.start.month} - ${_attCustomRange!.end.day}/${_attCustomRange!.end.month}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  onPressed: () async {
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2030),
-                      initialDateRange: _attCustomRange,
-                    );
-                    if (picked != null) {
-                      setState(() => _attCustomRange = picked);
-                      _fetchEmployeeAttendance();
-                    }
-                  },
-                ),
-                if (_attCustomRange != null)
-                  IconButton(
-                    tooltip: 'Reset Custom Range',
-                    icon: const Icon(Icons.close_rounded, size: 16),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () {
-                      setState(() => _attCustomRange = null);
-                      _fetchEmployeeAttendance();
-                    },
-                  ),
-                IconButton(
-                  tooltip: 'Refresh Attendance',
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: _fetchEmployeeAttendance,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
             LayoutBuilder(
               builder: (context, constraints) {
+                final filterControls = <Widget>[
+                  Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: cardBorder),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: _attMonth,
+                        isDense: true,
+                        dropdownColor: isDark
+                            ? const Color(0xFF0F172A)
+                            : Colors.white,
+                        style: TextStyle(color: textTitle, fontSize: 12),
+                        items: [
+                          const DropdownMenuItem(
+                            value: 0,
+                            child: Text('All Months'),
+                          ),
+                          ...List.generate(12, (i) => i + 1).map((m) {
+                            return DropdownMenuItem(
+                              value: m,
+                              child: Text(_attMonthNames[m - 1]),
+                            );
+                          }),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _attMonth = val;
+                              _attCustomRange = null;
+                            });
+                            _fetchEmployeeAttendance();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: cardBorder),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: _attYear,
+                        isDense: true,
+                        dropdownColor: isDark
+                            ? const Color(0xFF0F172A)
+                            : Colors.white,
+                        style: TextStyle(color: textTitle, fontSize: 12),
+                        items: (() {
+                          final maxY = DateTime.now().year + 1;
+                          final years = <int>{
+                            for (int y = 2024; y <= maxY; y++) y,
+                            _attYear,
+                          }.toList()..sort();
+                          return years
+                              .map(
+                                (y) => DropdownMenuItem(value: y, child: Text('$y')),
+                              )
+                              .toList();
+                        })(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() {
+                              _attYear = val;
+                              _attCustomRange = null;
+                            });
+                            _fetchEmployeeAttendance();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 36,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _attCustomRange != null
+                            ? const Color(0xFF059669)
+                            : textTitle,
+                        side: BorderSide(
+                          color: _attCustomRange != null
+                              ? const Color(0xFF059669)
+                              : cardBorder,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 0,
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.date_range_rounded,
+                        size: 15,
+                        color: _attCustomRange != null
+                            ? const Color(0xFF059669)
+                            : textTitle,
+                      ),
+                      label: Text(
+                        _attCustomRange == null
+                            ? 'Custom Date'
+                            : '${_attCustomRange!.start.day}/${_attCustomRange!.start.month} - ${_attCustomRange!.end.day}/${_attCustomRange!.end.month}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2030),
+                          initialDateRange: _attCustomRange,
+                        );
+                        if (picked != null) {
+                          setState(() => _attCustomRange = picked);
+                          _fetchEmployeeAttendance();
+                        }
+                      },
+                    ),
+                  ),
+                  if (_attCustomRange != null)
+                    IconButton(
+                      tooltip: 'Reset Custom Range',
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        setState(() => _attCustomRange = null);
+                        _fetchEmployeeAttendance();
+                      },
+                    ),
+                  IconButton(
+                    tooltip: 'Refresh Attendance',
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: _fetchEmployeeAttendance,
+                  ),
+                ];
+
                 if (constraints.maxWidth < 650) {
-                  return const SizedBox(height: 4);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: filterControls,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  );
                 }
+
+                final statPills = <Widget>[
+                  _buildAttStatPill(
+                    'Total Logs',
+                    totalLogs,
+                    const Color(0xFF0284C7),
+                    cardBg,
+                    cardBorder,
+                    textSub,
+                  ),
+                  _buildAttStatPill(
+                    'Present',
+                    totalPresent,
+                    const Color(0xFF059669),
+                    cardBg,
+                    cardBorder,
+                    textSub,
+                  ),
+                  _buildAttStatPill(
+                    'Late',
+                    totalLate,
+                    const Color(0xFFF59E0B),
+                    cardBg,
+                    cardBorder,
+                    textSub,
+                  ),
+                  _buildAttStatPill(
+                    'Half-Day',
+                    totalHalfDay,
+                    const Color(0xFF8B5CF6),
+                    cardBg,
+                    cardBorder,
+                    textSub,
+                  ),
+                  _buildAttStatPill(
+                    'Absent',
+                    totalAbsent,
+                    Colors.redAccent,
+                    cardBg,
+                    cardBorder,
+                    textSub,
+                  ),
+                ];
+
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _buildAttStatPill(
-                          'Total Logs',
-                          totalLogs,
-                          const Color(0xFF0284C7),
-                          cardBg,
-                          cardBorder,
-                          textSub,
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: constraints.maxWidth,
                         ),
-                        _buildAttStatPill(
-                          'Present',
-                          totalPresent,
-                          const Color(0xFF059669),
-                          cardBg,
-                          cardBorder,
-                          textSub,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (
+                                  int i = 0;
+                                  i < filterControls.length;
+                                  i++
+                                ) ...[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  filterControls[i],
+                                ],
+                              ],
+                            ),
+                            const SizedBox(width: 12),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (int i = 0; i < statPills.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  statPills[i],
+                                ],
+                              ],
+                            ),
+                          ],
                         ),
-                        _buildAttStatPill(
-                          'Late',
-                          totalLate,
-                          const Color(0xFFF59E0B),
-                          cardBg,
-                          cardBorder,
-                          textSub,
-                        ),
-                        _buildAttStatPill(
-                          'Half-Day',
-                          totalHalfDay,
-                          const Color(0xFF8B5CF6),
-                          cardBg,
-                          cardBorder,
-                          textSub,
-                        ),
-                        _buildAttStatPill(
-                          'Absent',
-                          totalAbsent,
-                          Colors.redAccent,
-                          cardBg,
-                          cardBorder,
-                          textSub,
-                        ),
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 14),
-                    Divider(height: 1, color: cardBorder.withValues(alpha: 0.5)),
+                    Divider(
+                      height: 1,
+                      color: cardBorder.withValues(alpha: 0.5),
+                    ),
                     const SizedBox(height: 10),
                   ],
                 );
@@ -4196,14 +4129,18 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     child: Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        border: Border.all(color: cardBorder.withValues(alpha: 0.6)),
+                        border: Border.all(
+                          color: cardBorder.withValues(alpha: 0.6),
+                        ),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
-                            minWidth: constraints.maxWidth > 750 ? constraints.maxWidth : 750,
+                            minWidth: constraints.maxWidth > 750
+                                ? constraints.maxWidth
+                                : 750,
                           ),
                           child: Table(
                             border: TableBorder(
@@ -4216,17 +4153,18 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                 width: 1,
                               ),
                             ),
-                            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                            defaultVerticalAlignment:
+                                TableCellVerticalAlignment.middle,
                             columnWidths: const {
-                              0: FlexColumnWidth(0.5),   // #
-                              1: FlexColumnWidth(1.4),   // Work Date
-                              2: FlexColumnWidth(0.8),   // Day
-                              3: FlexColumnWidth(1.2),   // Check In
-                              4: FlexColumnWidth(1.2),   // Check Out
-                              5: FlexColumnWidth(1.1),   // Duration
-                              6: FlexColumnWidth(1.0),   // Overtime
-                              7: FlexColumnWidth(1.2),   // Status
-                              8: FlexColumnWidth(0.8),   // Action
+                              0: FlexColumnWidth(0.5), // #
+                              1: FlexColumnWidth(1.4), // Work Date
+                              2: FlexColumnWidth(0.8), // Day
+                              3: FlexColumnWidth(1.2), // Check In
+                              4: FlexColumnWidth(1.2), // Check Out
+                              5: FlexColumnWidth(1.1), // Duration
+                              6: FlexColumnWidth(1.0), // Overtime
+                              7: FlexColumnWidth(1.2), // Status
+                              8: FlexColumnWidth(0.8), // Action
                             },
                             children: [
                               // 1. TABLE HEADER ROW
@@ -4237,140 +4175,255 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                       : const Color(0xFFF1F5F9),
                                 ),
                                 children: [
-                                  _buildTableHeaderCell('#', isDark, align: TextAlign.center),
+                                  _buildTableHeaderCell(
+                                    '#',
+                                    isDark,
+                                    align: TextAlign.center,
+                                  ),
                                   _buildTableHeaderCell('Work Date', isDark),
                                   _buildTableHeaderCell('Day', isDark),
                                   _buildTableHeaderCell('Check In', isDark),
                                   _buildTableHeaderCell('Check Out', isDark),
                                   _buildTableHeaderCell('Duration', isDark),
                                   _buildTableHeaderCell('Overtime', isDark),
-                                  _buildTableHeaderCell('Status', isDark, align: TextAlign.center),
-                                  _buildTableHeaderCell('Action', isDark, align: TextAlign.center),
+                                  _buildTableHeaderCell(
+                                    'Status',
+                                    isDark,
+                                    align: TextAlign.center,
+                                  ),
+                                  _buildTableHeaderCell(
+                                    'Action',
+                                    isDark,
+                                    align: TextAlign.center,
+                                  ),
                                 ],
                               ),
 
                               // 2. DATA ROWS
-                              ..._employeeAttendanceList.asMap().entries.map((entry) {
+                              ..._employeeAttendanceList.asMap().entries.map((
+                                entry,
+                              ) {
                                 final idx = entry.key + 1;
                                 final a = entry.value;
 
-                                final rawDate = a['work_date']?.toString().split('T')[0] ?? '';
+                                final rawDate =
+                                    a['work_date']?.toString().split('T')[0] ??
+                                    '';
                                 String dayName = '--';
                                 if (rawDate.isNotEmpty) {
                                   try {
                                     final parsedDate = DateTime.parse(rawDate);
-                                    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                                    const weekdays = [
+                                      'Mon',
+                                      'Tue',
+                                      'Wed',
+                                      'Thu',
+                                      'Fri',
+                                      'Sat',
+                                      'Sun',
+                                    ];
                                     dayName = weekdays[parsedDate.weekday - 1];
                                   } catch (_) {}
                                 }
 
-                                final inTime = a['check_in_time'] ??
+                                final inTime =
+                                    a['check_in_time'] ??
                                     (a['check_in'] != null
-                                        ? a['check_in'].toString().split('T').last.substring(0, 8)
+                                        ? a['check_in']
+                                              .toString()
+                                              .split('T')
+                                              .last
+                                              .substring(0, 8)
                                         : '--:--');
 
-                                final outTime = a['check_out_time'] ??
+                                final outTime =
+                                    a['check_out_time'] ??
                                     (a['check_out'] != null
-                                        ? a['check_out'].toString().split('T').last.substring(0, 8)
+                                        ? a['check_out']
+                                              .toString()
+                                              .split('T')
+                                              .last
+                                              .substring(0, 8)
                                         : '--:--');
 
                                 final duration = _formatWorkDuration(
-                                  a['work_minutes'] ?? a['work_duration_minutes'],
+                                  a['work_minutes'] ??
+                                      a['work_duration_minutes'],
                                   inTime,
                                   outTime,
                                 );
 
                                 final status = a['status'] ?? 'Present';
-                                final overtime = (a['overtime_hours'] != null &&
-                                    double.tryParse(a['overtime_hours'].toString()) != null &&
-                                    double.parse(a['overtime_hours'].toString()) > 0)
+                                final overtime =
+                                    (a['overtime_hours'] != null &&
+                                        double.tryParse(
+                                              a['overtime_hours'].toString(),
+                                            ) !=
+                                            null &&
+                                        double.parse(
+                                              a['overtime_hours'].toString(),
+                                            ) >
+                                            0)
                                     ? '+${a['overtime_hours']}h'
                                     : '--';
 
                                 Color statusColor = const Color(0xFF059669);
-                                if (status == 'Late') statusColor = const Color(0xFFF59E0B);
-                                if (status == 'Half-Day') statusColor = const Color(0xFF8B5CF6);
-                                if (status == 'Absent') statusColor = Colors.redAccent;
+                                if (status == 'Late')
+                                  statusColor = const Color(0xFFF59E0B);
+                                if (status == 'Half-Day')
+                                  statusColor = const Color(0xFF8B5CF6);
+                                if (status == 'Absent')
+                                  statusColor = Colors.redAccent;
 
                                 final isEven = entry.key % 2 == 0;
                                 final rowBg = isEven
-                                    ? (isDark ? Colors.white.withValues(alpha: 0.015) : Colors.white)
-                                    : (isDark ? Colors.white.withValues(alpha: 0.035) : const Color(0xFFF8FAFC));
+                                    ? (isDark
+                                          ? Colors.white.withValues(
+                                              alpha: 0.015,
+                                            )
+                                          : Colors.white)
+                                    : (isDark
+                                          ? Colors.white.withValues(
+                                              alpha: 0.035,
+                                            )
+                                          : const Color(0xFFFFFFFF));
 
                                 return TableRow(
                                   decoration: BoxDecoration(color: rowBg),
                                   children: [
                                     // #
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         '$idx',
                                         textAlign: TextAlign.center,
-                                        style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                        style: TextStyle(
+                                          color: textSub,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
                                     // Date
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         rawDate,
-                                        style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                     // Day
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         dayName,
-                                        style: TextStyle(color: textSub, fontSize: 11.5),
+                                        style: TextStyle(
+                                          color: textSub,
+                                          fontSize: 11.5,
+                                        ),
                                       ),
                                     ),
                                     // In Time
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         inTime,
-                                        style: TextStyle(color: textTitle, fontSize: 12, fontFamily: 'monospace'),
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontSize: 12,
+                                          fontFamily: 'monospace',
+                                        ),
                                       ),
                                     ),
                                     // Out Time
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         outTime,
-                                        style: TextStyle(color: textTitle, fontSize: 12, fontFamily: 'monospace'),
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontSize: 12,
+                                          fontFamily: 'monospace',
+                                        ),
                                       ),
                                     ),
                                     // Duration
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         duration,
-                                        style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
+                                        style: TextStyle(
+                                          color: textTitle,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                     // Overtime
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 10,
+                                      ),
                                       child: Text(
                                         overtime,
                                         style: TextStyle(
-                                          color: overtime != '--' ? const Color(0xFF059669) : textSub,
+                                          color: overtime != '--'
+                                              ? const Color(0xFF059669)
+                                              : textSub,
                                           fontSize: 11.5,
-                                          fontWeight: overtime != '--' ? FontWeight.bold : FontWeight.normal,
+                                          fontWeight: overtime != '--'
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
                                         ),
                                       ),
                                     ),
                                     // Status Badge
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
                                       child: Center(
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 3,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: statusColor.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                                            color: statusColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                            border: Border.all(
+                                              color: statusColor.withValues(
+                                                alpha: 0.3,
+                                              ),
+                                            ),
                                           ),
                                           child: Text(
                                             status,
@@ -4387,13 +4440,20 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                     Center(
                                       child: _canOverrideAttendance
                                           ? IconButton(
-                                        icon: const Icon(Icons.edit_outlined, size: 15),
-                                        color: const Color(0xFF059669),
-                                        tooltip: 'Override Attendance',
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                        onPressed: () => _openEditAttendanceDialog(a),
-                                      )
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 15,
+                                              ),
+                                              color: const Color(0xFF059669),
+                                              tooltip: 'Override Attendance',
+                                              padding: EdgeInsets.zero,
+                                              constraints: const BoxConstraints(
+                                                minWidth: 28,
+                                                minHeight: 28,
+                                              ),
+                                              onPressed: () =>
+                                                  _openEditAttendanceDialog(a),
+                                            )
                                           : const SizedBox.shrink(),
                                     ),
                                   ],
@@ -4518,8 +4578,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     );
   }
 
-
-
   // ================= 💰 TAB 5: SALARY & DYNAMIC ATTENDANCE PAYROLL =================
   Widget _buildTab5Payroll(
     Color cardBg,
@@ -4533,14 +4591,17 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
 
     final double baseSalary =
         double.tryParse(emp['salary_base']?.toString() ?? '0') ?? 0.0;
-    final customDeduction =
-        double.tryParse(emp['unpaid_leave_per_day_deduction']?.toString() ?? '');
-    final double perDayDeduction = (customDeduction != null && customDeduction > 0)
+    final customDeduction = double.tryParse(
+      emp['unpaid_leave_per_day_deduction']?.toString() ?? '',
+    );
+    final double perDayDeduction =
+        (customDeduction != null && customDeduction > 0)
         ? customDeduction
         : (baseSalary > 0 ? (baseSalary / 30.0) : 0.0);
 
-    final double hourlyRate =
-        perDayDeduction > 0 ? (perDayDeduction / 8.0) : 0.0;
+    final double hourlyRate = perDayDeduction > 0
+        ? (perDayDeduction / 8.0)
+        : 0.0;
 
     final int totalShifts =
         int.tryParse(perf['total_shifts']?.toString() ?? '0') ?? 0;
@@ -4554,13 +4615,16 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     final int approvedLeaves =
         int.tryParse(perf['approved_leave_days']?.toString() ?? '0') ?? 0;
 
-    final int absentDays =
-        (totalShifts > presentShifts) ? (totalShifts - presentShifts) : 0;
+    final int absentDays = (totalShifts > presentShifts)
+        ? (totalShifts - presentShifts)
+        : 0;
     final double totalDeduction = absentDays * perDayDeduction;
     final double overtimeEarning = totalOvertime * hourlyRate;
     final double grossEarning = baseSalary + overtimeEarning;
-    final double netPayable =
-        (grossEarning - totalDeduction).clamp(0.0, double.infinity);
+    final double netPayable = (grossEarning - totalDeduction).clamp(
+      0.0,
+      double.infinity,
+    );
 
     return ListView(
       padding: const EdgeInsets.only(top: 14, bottom: 24),
@@ -4788,13 +4852,15 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               );
             }
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: cardStructure),
-                const SizedBox(width: 16),
-                Expanded(child: cardDeductions),
-              ],
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cardStructure),
+                  const SizedBox(width: 16),
+                  Expanded(child: cardDeductions),
+                ],
+              ),
             );
           },
         ),
@@ -4829,7 +4895,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF059669).withValues(alpha: 0.15),
+                              color: const Color(0xFF059669)
+                                  .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
@@ -4863,18 +4930,27 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                         ],
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF059669).withValues(alpha: 0.15),
+                          color: const Color(0xFF059669)
+                              .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: const Color(0xFF059669).withValues(alpha: 0.3),
+                            color: const Color(0xFF059669)
+                                .withValues(alpha: 0.3),
                           ),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.check_circle_outline, size: 13, color: Color(0xFF059669)),
+                            Icon(
+                              Icons.check_circle_outline,
+                              size: 13,
+                              color: Color(0xFF059669),
+                            ),
                             SizedBox(width: 5),
                             Text(
                               'Auto-Computed Payout',
@@ -4895,7 +4971,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.03)
-                          : const Color(0xFFF8FAFC),
+                          : const Color(0xFFFFFFFF),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: cardBorder),
                     ),
@@ -4967,21 +5043,25 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     required Color cardBorder,
     required Color textTitle,
     required Color textSub,
+    bool showIcon = true,
+    double? progressValue,
   }) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(showIcon ? 16 : 12),
           border: Border.all(color: cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: showIcon
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4994,21 +5074,22 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     title,
                     style: TextStyle(
                       color: textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontSize: showIcon ? 11 : 12,
+                      fontWeight: showIcon ? FontWeight.w600 : FontWeight.w500,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+                if (showIcon)
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, color: color, size: 15),
                   ),
-                  child: Icon(icon, color: color, size: 15),
-                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -5016,20 +5097,36 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               value,
               style: TextStyle(
                 color: textTitle,
-                fontSize: 18,
+                fontSize: showIcon ? 18 : 20,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               subtitle,
-              style: TextStyle(color: textSub, fontSize: 10.5, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                color: textSub,
+                fontSize: showIcon ? 10.5 : 11.5,
+                fontWeight: FontWeight.w400,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
+            if (progressValue != null) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progressValue,
+                  minHeight: 4,
+                  backgroundColor: cardBorder.withValues(alpha: 0.7),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -5044,20 +5141,23 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     required Color textTitle,
     required List<Widget> children,
     Widget? trailing,
+    bool cleanHeader = false,
   }) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(cleanHeader ? 14 : 18),
         border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        boxShadow: cleanHeader
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -5068,23 +5168,29 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               Expanded(
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF059669).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                    if (!cleanHeader) ...[
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF059669).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: const Color(0xFF059669),
+                          size: 16,
+                        ),
                       ),
-                      child: Icon(icon, color: const Color(0xFF059669), size: 16),
-                    ),
-                    const SizedBox(width: 10),
+                      const SizedBox(width: 10),
+                    ],
                     Expanded(
                       child: Text(
-                        title.toUpperCase(),
+                        cleanHeader ? title : title.toUpperCase(),
                         style: TextStyle(
                           color: textTitle,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
+                          fontSize: cleanHeader ? 15 : 12.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: cleanHeader ? -0.2 : 0.5,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -5123,7 +5229,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(label, style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: TextStyle(
+              color: textSub,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           const SizedBox(width: 10),
           if (customValue != null)
             customValue
@@ -5161,17 +5274,28 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.w500)),
+              Text(
+                title,
+                style: TextStyle(
+                  color: textSub,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
               RichText(
                 text: TextSpan(
                   children: [
                     TextSpan(
                       text: '$current / $total ',
-                      style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: textTitle,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     TextSpan(
-                      text: 'Days Left',
-                      style: TextStyle(color: textSub, fontSize: 10.5),
+                      text: 'days left',
+                      style: TextStyle(color: textSub, fontSize: 11),
                     ),
                   ],
                 ),
@@ -5223,9 +5347,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     String title,
     String subtitle,
     Color textTitle,
-    Color textSub,
-  ) {
-    final isAllowed = _permissions[key] ?? true;
+    Color textSub, {
+    List<String>? syncedKeys,
+  }) {
+    final keysToToggle = syncedKeys ?? [key];
+    final isAllowed = syncedKeys != null
+        ? keysToToggle.any((k) => _permissions[k] ?? false)
+        : (_permissions[key] ?? true);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
@@ -5252,11 +5380,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           ),
           Switch(
             value: isAllowed,
-            activeColor: const Color(0xFF059669),
+            activeThumbColor: Colors.white,
+            activeTrackColor: const Color(0xFF059669),
             onChanged: _isSuperAdmin
                 ? (val) {
                     setState(() {
-                      _permissions[key] = val;
+                      for (final k in keysToToggle) {
+                        _permissions[k] = val;
+                      }
                     });
                   }
                 : null,
@@ -5279,7 +5410,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark ? color.withValues(alpha: 0.08) : color.withValues(alpha: 0.05),
+        color: isDark
+            ? color.withValues(alpha: 0.08)
+            : color.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
@@ -5356,13 +5489,17 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   }) {
     final periodName = _attCustomRange != null
         ? '${_attCustomRange!.start.day}/${_attCustomRange!.start.month} - ${_attCustomRange!.end.day}/${_attCustomRange!.end.month} $_attYear'
-        : (_attMonth == 0 ? 'Full Year $_attYear' : '${_attMonthNames[_attMonth - 1]} $_attYear');
+        : (_attMonth == 0
+              ? 'Full Year $_attYear'
+              : '${_attMonthNames[_attMonth - 1]} $_attYear');
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A).withValues(alpha: 0.6) : const Color(0xFFF8FAFC),
+        color: isDark
+            ? const Color(0xFF0F172A).withValues(alpha: 0.6)
+            : const Color(0xFFFFFFFF),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: cardBorder.withValues(alpha: 0.8)),
       ),
@@ -5377,7 +5514,11 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   color: const Color(0xFF059669).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.event_available_rounded, size: 16, color: Color(0xFF059669)),
+                child: const Icon(
+                  Icons.event_available_rounded,
+                  size: 16,
+                  color: Color(0xFF059669),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -5404,7 +5545,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                 decoration: BoxDecoration(
                   color: const Color(0xFF059669).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF059669).withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: const Color(0xFF059669).withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Text(
                   '$totalPresent Days In',
@@ -5483,13 +5626,19 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.white,
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.25)
+                  : Colors.white,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: cardBorder.withValues(alpha: 0.55)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.timer_outlined, size: 16, color: Color(0xFF2563EB)),
+                const Icon(
+                  Icons.timer_outlined,
+                  size: 16,
+                  color: Color(0xFF2563EB),
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Total Working Hours: ',
@@ -5506,7 +5655,11 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                 const Spacer(),
                 Text(
                   '$totalLogs Logs',
-                  style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: textSub,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -5518,14 +5671,21 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF059669),
-                side: BorderSide(color: const Color(0xFF059669).withValues(alpha: 0.45)),
+                side: BorderSide(
+                  color: const Color(0xFF059669).withValues(alpha: 0.45),
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               icon: const Icon(Icons.receipt_long_rounded, size: 16),
               label: Text(
                 'View Daily Punch History ($totalLogs Records)',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               onPressed: () => _openMobileAttendanceBottomSheet(
                 context,
@@ -5563,7 +5723,9 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             return Container(
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
                 border: Border.all(color: cardBorder),
               ),
               child: Column(
@@ -5581,7 +5743,11 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                     child: Row(
                       children: [
-                        const Icon(Icons.history_rounded, size: 18, color: Color(0xFF059669)),
+                        const Icon(
+                          Icons.history_rounded,
+                          size: 18,
+                          color: Color(0xFF059669),
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'Daily Punch Logs (${_employeeAttendanceList.length})',
@@ -5610,24 +5776,43 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
                       itemBuilder: (c, index) {
                         final a = _employeeAttendanceList[index];
-                        final rawDate = a['work_date']?.toString().split('T')[0] ?? '';
+                        final rawDate =
+                            a['work_date']?.toString().split('T')[0] ?? '';
                         String dayName = '--';
                         if (rawDate.isNotEmpty) {
                           try {
                             final parsedDate = DateTime.parse(rawDate);
-                            const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+                            const weekdays = [
+                              'Monday',
+                              'Tuesday',
+                              'Wednesday',
+                              'Thursday',
+                              'Friday',
+                              'Saturday',
+                              'Sunday',
+                            ];
                             dayName = weekdays[parsedDate.weekday - 1];
                           } catch (_) {}
                         }
 
-                        final inTime = a['check_in_time'] ??
+                        final inTime =
+                            a['check_in_time'] ??
                             (a['check_in'] != null
-                                ? a['check_in'].toString().split('T').last.substring(0, 8)
+                                ? a['check_in']
+                                      .toString()
+                                      .split('T')
+                                      .last
+                                      .substring(0, 8)
                                 : '--:--');
 
-                        final outTime = a['check_out_time'] ??
+                        final outTime =
+                            a['check_out_time'] ??
                             (a['check_out'] != null
-                                ? a['check_out'].toString().split('T').last.substring(0, 8)
+                                ? a['check_out']
+                                      .toString()
+                                      .split('T')
+                                      .last
+                                      .substring(0, 8)
                                 : '--:--');
 
                         final duration = _formatWorkDuration(
@@ -5637,58 +5822,102 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                         );
 
                         final status = a['status'] ?? 'Present';
-                        final overtime = (a['overtime_hours'] != null &&
-                            double.tryParse(a['overtime_hours'].toString()) != null &&
-                            double.parse(a['overtime_hours'].toString()) > 0)
+                        final overtime =
+                            (a['overtime_hours'] != null &&
+                                double.tryParse(
+                                      a['overtime_hours'].toString(),
+                                    ) !=
+                                    null &&
+                                double.parse(a['overtime_hours'].toString()) >
+                                    0)
                             ? '+${a['overtime_hours']}h'
                             : null;
 
                         Color statusColor = const Color(0xFF059669);
-                        if (status == 'Late') statusColor = const Color(0xFFF59E0B);
-                        if (status == 'Half-Day') statusColor = const Color(0xFF8B5CF6);
+                        if (status == 'Late')
+                          statusColor = const Color(0xFFF59E0B);
+                        if (status == 'Half-Day')
+                          statusColor = const Color(0xFF8B5CF6);
                         if (status == 'Absent') statusColor = Colors.redAccent;
 
                         return Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: isDark ? Colors.white.withValues(alpha: 0.035) : const Color(0xFFF8FAFC),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.035)
+                                : const Color(0xFFFFFFFF),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: cardBorder.withValues(alpha: 0.7)),
+                            border: Border.all(
+                              color: cardBorder.withValues(alpha: 0.7),
+                            ),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.calendar_today_rounded, size: 14, color: Color(0xFF059669)),
+                                  const Icon(
+                                    Icons.calendar_today_rounded,
+                                    size: 14,
+                                    color: Color(0xFF059669),
+                                  ),
                                   const SizedBox(width: 6),
                                   Text(
                                     rawDate,
-                                    style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.bold),
+                                    style: TextStyle(
+                                      color: textTitle,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   const SizedBox(width: 6),
-                                  Text('($dayName)', style: TextStyle(color: textSub, fontSize: 11.5)),
+                                  Text(
+                                    '($dayName)',
+                                    style: TextStyle(
+                                      color: textSub,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
                                   const Spacer(),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 3,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: statusColor.withValues(alpha: 0.12),
+                                      color: statusColor.withValues(
+                                        alpha: 0.12,
+                                      ),
                                       borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                                      border: Border.all(
+                                        color: statusColor.withValues(
+                                          alpha: 0.3,
+                                        ),
+                                      ),
                                     ),
                                     child: Text(
                                       status,
-                                      style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                        color: statusColor,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                   if (_canOverrideAttendance) ...[
                                     const SizedBox(width: 4),
                                     IconButton(
-                                      icon: const Icon(Icons.edit_outlined, size: 16),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                      ),
                                       color: const Color(0xFF059669),
                                       tooltip: 'Override Attendance',
                                       padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                                      constraints: const BoxConstraints(
+                                        minWidth: 26,
+                                        minHeight: 26,
+                                      ),
                                       onPressed: () {
                                         Navigator.pop(ctx);
                                         _openEditAttendanceDialog(a);
@@ -5699,23 +5928,73 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                               ),
                               const SizedBox(height: 10),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.white,
+                                  color: isDark
+                                      ? Colors.black.withValues(alpha: 0.25)
+                                      : Colors.white,
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: cardBorder.withValues(alpha: 0.45)),
+                                  border: Border.all(
+                                    color: cardBorder.withValues(alpha: 0.45),
+                                  ),
                                 ),
                                 child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
                                   children: [
-                                    _buildMobileAttMetric('In Time', inTime, Icons.login_rounded, const Color(0xFF059669), textTitle, textSub),
-                                    Container(width: 1, height: 24, color: cardBorder.withValues(alpha: 0.35)),
-                                    _buildMobileAttMetric('Out Time', outTime, Icons.logout_rounded, const Color(0xFFD97706), textTitle, textSub),
-                                    Container(width: 1, height: 24, color: cardBorder.withValues(alpha: 0.35)),
-                                    _buildMobileAttMetric('Duration', duration, Icons.timer_outlined, const Color(0xFF2563EB), textTitle, textSub),
+                                    _buildMobileAttMetric(
+                                      'In Time',
+                                      inTime,
+                                      Icons.login_rounded,
+                                      const Color(0xFF059669),
+                                      textTitle,
+                                      textSub,
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 24,
+                                      color: cardBorder.withValues(alpha: 0.35),
+                                    ),
+                                    _buildMobileAttMetric(
+                                      'Out Time',
+                                      outTime,
+                                      Icons.logout_rounded,
+                                      const Color(0xFFD97706),
+                                      textTitle,
+                                      textSub,
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 24,
+                                      color: cardBorder.withValues(alpha: 0.35),
+                                    ),
+                                    _buildMobileAttMetric(
+                                      'Duration',
+                                      duration,
+                                      Icons.timer_outlined,
+                                      const Color(0xFF2563EB),
+                                      textTitle,
+                                      textSub,
+                                    ),
                                     if (overtime != null) ...[
-                                      Container(width: 1, height: 24, color: cardBorder.withValues(alpha: 0.35)),
-                                      _buildMobileAttMetric('Overtime', overtime, Icons.add_circle_outline_rounded, const Color(0xFF10B981), textTitle, textSub),
+                                      Container(
+                                        width: 1,
+                                        height: 24,
+                                        color: cardBorder.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                      ),
+                                      _buildMobileAttMetric(
+                                        'Overtime',
+                                        overtime,
+                                        Icons.add_circle_outline_rounded,
+                                        const Color(0xFF10B981),
+                                        textTitle,
+                                        textSub,
+                                      ),
                                     ],
                                   ],
                                 ),
@@ -5751,7 +6030,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           children: [
             Icon(icon, size: 11, color: iconColor),
             const SizedBox(width: 3),
-            Text(label, style: TextStyle(color: textSub, fontSize: 10, fontWeight: FontWeight.w500)),
+            Text(
+              label,
+              style: TextStyle(
+                color: textSub,
+                fontSize: 10,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 3),
@@ -5779,27 +6065,32 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   ) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
+          color: cardBg,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
+          border: Border.all(color: cardBorder),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               type,
-              style: TextStyle(color: textSub, fontSize: 11),
+              style: TextStyle(
+                color: textSub,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 6),
             Text(
               quota,
               style: TextStyle(
                 color: color,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -5929,7 +6220,11 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   }
 }
 
-Widget _buildTableHeaderCell(String text, bool isDark, {TextAlign align = TextAlign.start}) {
+Widget _buildTableHeaderCell(
+  String text,
+  bool isDark, {
+  TextAlign align = TextAlign.start,
+}) {
   return Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
     child: Text(

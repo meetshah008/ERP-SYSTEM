@@ -33,6 +33,15 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   // ================= 1. COMPANY DETAILS =================
   int? _selectedDepartmentId;
   String _selectedRole = 'Employee';
+  final TextEditingController _customRoleController = TextEditingController();
+  final Map<String, bool> _customRolePermissions = {
+    'hr_view_directory': true,
+    'leaves_apply': true,
+    'tasks_view': true,
+    'tasks_create_self': true,
+    'tasks_log_timesheet': true,
+    'payslip_view_self': true,
+  };
   String _selectedManagerModule = 'hr';
   String _selectedEmploymentType = 'Permanent';
   String _selectedWeeklyOff = 'Sunday';
@@ -69,8 +78,9 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   List<dynamic> _salaryTemplates = [];
   int? _selectedTemplateId;
   bool _loadingTemplates = false;
-  List<dynamic> _hrCategories = [];
-  int? _selectedHrCategoryId;
+  // HR Category disabled
+  // List<dynamic> _hrCategories = [];
+  // int? _selectedHrCategoryId;
 
   // ================= 5. LOGIN ACCOUNT DETAILS (STEP 5) =================
   bool _enableLoginAccount = false;
@@ -92,7 +102,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
 
     _recalcDeduction(30);
     _fetchSalaryTemplates();
-    _fetchHrCategories();
+    // _fetchHrCategories(); // HR Category disabled
 
     // Auto-update deduction on salary change
     _salaryBaseController.addListener(() {
@@ -100,6 +110,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     });
   }
 
+  /* HR Category disabled
   Future<void> _fetchHrCategories() async {
     try {
       final res = await ApiClient.get(
@@ -115,6 +126,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       }
     } catch (_) {}
   }
+  */
 
   Future<void> _fetchSalaryTemplates() async {
     setState(() => _loadingTemplates = true);
@@ -282,6 +294,17 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       return;
     }
 
+    if (_selectedRole == 'Custom Role' && _customRoleController.text.trim().isEmpty) {
+      setState(() => _activeTabIndex = 1);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a Custom Role Name in Company Details!'),
+          backgroundColor: Colors.orangeAccent,
+        ),
+      );
+      return;
+    }
+
     // 2. Validate Personal Details
     final fullName = _fullNameController.text.trim();
     if (!RegExp(r"^[a-zA-Z][a-zA-Z\s.\-']{1,59}$").hasMatch(fullName)) {
@@ -361,12 +384,15 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         }
       }
 
+      final effectiveRole = _selectedRole == 'Custom Role'
+          ? _customRoleController.text.trim()
+          : _selectedRole;
       final payload = {
         // 1. Company
         'company_id': 1,
         'branch_id': effBranchId,
         'department_id': _selectedDepartmentId,
-        'role': _selectedRole,
+        'role': effectiveRole,
         'emp_code': _empCodeController.text.trim().toUpperCase(),
         'biometric_emp_code': _biometricCodeController.text
             .trim()
@@ -381,7 +407,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         'salary_grade': _selectedSalaryGrade,
         'salary_base': double.tryParse(_salaryBaseController.text.trim()) ??
             35000.0,
-        'hr_category_id': _selectedHrCategoryId,
+        // 'hr_category_id': _selectedHrCategoryId, // HR Category disabled
 
         // 2. Personal & Identity
         'full_name': _fullNameController.text.trim(),
@@ -429,9 +455,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             : null,
         'login_password': _enableLoginAccount ? _loginPasswordController.text
             .trim() : null,
-        'login_role': _enableLoginAccount ? _selectedRole : null,
+        'login_role': _enableLoginAccount ? effectiveRole : null,
         'login_status': _enableLoginAccount ? _selectedLoginStatus : null,
         'manager_module': _selectedRole == 'Module Manager' ? _selectedManagerModule : null,
+        if (_selectedRole == 'Custom Role') 'custom_permissions': _customRolePermissions,
       };
 
       final res = await ApiClient.post(
@@ -519,10 +546,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           // 1. Top Bar Header
           _buildTopBar(headerBg, textColor, subtextColor, isDark, isMobile),
 
-          // 2. Interactive Navigation Options Bar (4 Steps)
-          _buildTopOptionsBar(isDark, isMobile),
-
-          // 3. Tab Content View
+          // 2. Scrollable Steps + Tab Content View
           Expanded(
             child: _isLoadingDepartments
                 ? const Center(
@@ -541,6 +565,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Interactive Navigation Options Bar (scrolls with form)
+                        _buildTopOptionsBar(isDark, isMobile),
+                        const SizedBox(height: 16),
+
                         // Tab Content View (IndexedStack preserves state & allows full validation)
                         IndexedStack(
                           index: _activeTabIndex,
@@ -604,15 +632,14 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     );
 
     return Scaffold(
-      backgroundColor: isMobile
-          ? (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC))
-          : null,
-      body: isMobile
-          ? mainContent
-          : BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: mainContent,
-      ),
+      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainContent,
+            )
+          : mainContent,
     );
   }
 
@@ -1059,9 +1086,11 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: Row(
-            children: [
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               Expanded(
                 child: _buildOptionTabItem(
                   index: 0,
@@ -1117,6 +1146,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -1455,6 +1485,272 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     );
   }
 
+  Future<void> _showSearchableDepartmentPicker(bool isDark) async {
+    String query = '';
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final q = query.trim().toLowerCase();
+          final filtered = _departments.where((d) {
+            final name = '${d['name'] ?? ''}'.toLowerCase();
+            return q.isEmpty || name.contains(q);
+          }).toList();
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+            surfaceTintColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text(
+              'Select Department',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            content: SizedBox(
+              width: 380,
+              height: 360,
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    decoration: _inputDecoration('Search department...', Icons.search, isDark),
+                    style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 13),
+                    onChanged: (v) => setS(() => query = v),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? const Center(child: Text('No matching departments found.'))
+                        : ListView.separated(
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            itemBuilder: (_, i) {
+                              final d = filtered[i];
+                              final id = d['department_id'] as int;
+                              final selected = id == _selectedDepartmentId;
+                              return ListTile(
+                                dense: true,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                selected: selected,
+                                selectedTileColor: const Color(0xFFECFDF5),
+                                title: Text(
+                                  d['name'] ?? 'Dept $id',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                    color: selected
+                                        ? const Color(0xFF0F766E)
+                                        : (isDark ? Colors.white : const Color(0xFF0F172A)),
+                                  ),
+                                ),
+                                trailing: selected
+                                    ? const Icon(Icons.check_circle, size: 18, color: Color(0xFF0F766E))
+                                    : null,
+                                onTap: () {
+                                  setState(() => _selectedDepartmentId = id);
+                                  Navigator.pop(ctx);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showCustomRolePermissionsDialog(bool isDark) async {
+    final tempPerms = Map<String, bool>.from(_customRolePermissions);
+    final groups = <String, List<Map<String, dynamic>>>{
+      'Staff & HR': [
+        {'key': 'hr_view_directory', 'label': 'View Employee Directory', 'desc': 'See all employees in company directory'},
+        {'key': 'hr_manage_staff', 'label': 'Add & Edit Staff', 'desc': 'Onboard, edit staff details or mark exit'},
+        {'key': 'hr_manage_departments', 'label': 'Manage Departments', 'desc': 'Create or edit company departments'},
+        {'key': 'hr_view_lifecycle', 'label': 'View Full Staff Profile', 'desc': 'See employee documents, salary & work history'},
+        {'key': 'salary_templates_manage', 'label': 'Manage Salary Templates', 'desc': 'Create salary templates and assign staff'},
+        {'key': 'salary_components_manage', 'label': 'Manage Salary Components', 'desc': 'Add or edit earnings and deductions (PF, ESI, HRA)'},
+        {'key': 'salary_manage_increment', 'label': 'Manage Salary Increments', 'desc': 'Process hikes & appraisals'},
+      ],
+      'Attendance & Biometric': [
+        {'key': 'attendance_view_logs', 'label': 'View Daily Attendance', 'desc': 'View daily punch and attendance records'},
+        {'key': 'attendance_import_excel', 'label': 'Import Attendance Excel', 'desc': 'Upload biometric attendance sheets'},
+        {'key': 'attendance_override', 'label': 'Fix Attendance', 'desc': 'Edit missed punches and manual attendance'},
+        {'key': 'attendance_settings_manage', 'label': 'Attendance Settings', 'desc': 'Configure shift timing, grace & late rules'},
+        {'key': 'attendance_biometric_manage', 'label': 'Biometric Device Setup', 'desc': 'Connect biometric machine and sync staff IDs'},
+      ],
+      'Leaves': [
+        {'key': 'leaves_apply', 'label': 'Apply Leaves', 'desc': 'Submit leave requests'},
+        {'key': 'leaves_approve', 'label': 'Approve / Reject Leaves', 'desc': 'Manage team leave applications'},
+      ],
+      'Projects & Tasks': [
+        {
+          'key': 'tasks_view',
+          'keys': ['tasks_view', 'tasks_log_timesheet'],
+          'label': 'View Projects & Tasks',
+          'desc': 'Open projects, view assigned tasks & log work hours',
+        },
+        {
+          'key': 'projects_create',
+          'keys': ['projects_create', 'projects_edit', 'projects_delete'],
+          'label': 'Manage Projects',
+          'desc': 'Create, edit and delete projects',
+        },
+        {
+          'key': 'tasks_create_assign',
+          'label': 'Create & Assign Tasks',
+          'desc': 'Create new tasks and assign them to team members',
+        },
+        {
+          'key': 'tasks_edit',
+          'keys': ['tasks_edit', 'tasks_delete'],
+          'label': 'Manage Tasks',
+          'desc': 'Edit and delete existing tasks',
+        },
+        {
+          'key': 'tasks_create_self',
+          'label': 'Personal Tasks',
+          'desc': 'Create own personal or general tasks',
+        },
+        {
+          'key': 'tasks_approve',
+          'keys': ['tasks_review', 'tasks_approve'],
+          'label': 'Review & Approve Tasks',
+          'desc': 'Review submitted tasks and approve or reject them',
+        },
+      ],
+      'Inventory & Manufacturing': [
+        {'key': 'inventory_view_stock', 'label': 'View Inventory & Stock', 'desc': 'Check raw material & stock levels'},
+        {'key': 'inventory_manage_material', 'label': 'Manage Materials', 'desc': 'Issue & update stock'},
+        {'key': 'manufacturing_view_bom', 'label': 'View BOM', 'desc': 'View Bill of Materials'},
+        {'key': 'manufacturing_work_orders', 'label': 'Work Orders', 'desc': 'Manage floor production orders'},
+      ],
+      'Accounts & Payroll': [
+        {'key': 'finance_view_reports', 'label': 'View Financial Reports', 'desc': 'Access Accounts Hub & reports'},
+        {'key': 'finance_manage_accounts', 'label': 'Manage Accounts & Ledgers', 'desc': 'Chart of accounts & ledgers'},
+        {'key': 'finance_create_voucher', 'label': 'Create Vouchers & Expenses', 'desc': 'Record daily expenses & vouchers'},
+        {'key': 'salary_rules_view', 'label': 'View Salary Rules & Rates', 'desc': 'View statutory PF, ESI, PT, TDS & Bonus rules'},
+        {'key': 'payroll_view', 'label': 'View Payroll & Payslips', 'desc': 'View monthly payroll runs & payslips'},
+        {'key': 'payroll_manage', 'label': 'Process & Calculate Payroll', 'desc': 'Create runs & adjust bonuses/arrears'},
+        {'key': 'payroll_approve', 'label': 'Approve / Reopen Payroll', 'desc': 'Approve monthly payroll & post accrual'},
+        {'key': 'payroll_pay', 'label': 'Record Salary Payments', 'desc': 'Disburse salaries & post payment vouchers'},
+        {'key': 'payslip_view_self', 'label': 'View Own Payslip', 'desc': 'Allow employee to view/download own payslip'},
+        {'key': 'system_audit_logs', 'label': 'System Audit Logs', 'desc': 'View system security & audit events'},
+      ],
+    };
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.admin_panel_settings_outlined, color: Color(0xFF0F766E)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _customRoleController.text.trim().isNotEmpty
+                      ? 'Permissions: ${_customRoleController.text.trim()}'
+                      : 'Configure Custom Role Permissions',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            height: 460,
+            child: ListView(
+              children: groups.entries.map((entry) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 4),
+                      child: Text(
+                        entry.key,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F766E),
+                        ),
+                      ),
+                    ),
+                    ...entry.value.map((p) {
+                      final k = p['key'] as String;
+                      final keys = (p['keys'] as List<String>?) ?? [k];
+                      final val = keys.any((key) => tempPerms[key] ?? false);
+                      return SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        activeThumbColor: const Color(0xFF0F766E),
+                        title: Text(
+                          p['label'] as String,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        subtitle: Text(
+                          p['desc'] as String,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                          ),
+                        ),
+                        value: val,
+                        onChanged: (v) => setS(() {
+                          for (final key in keys) {
+                            tempPerms[key] = v;
+                          }
+                        }),
+                      );
+                    }),
+                    const Divider(height: 16),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0F766E),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                setState(() {
+                  _customRolePermissions
+                    ..clear()
+                    ..addAll(tempPerms);
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save Permissions'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ================= TAB 1: COMPANY DETAILS =================
   Widget _buildCompanyTabContent(bool isDark, bool isMobile) {
     return _buildTabCardContainer(
@@ -1472,27 +1768,33 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Assign Department *', isDark),
-              DropdownButtonFormField<int>(
-                initialValue: _departments.any((d) =>
-                d['department_id'] == _selectedDepartmentId)
-                    ? _selectedDepartmentId
-                    : (_departments.isNotEmpty ? _departments
-                    .first['department_id'] : null),
-                decoration: _inputDecoration(
-                    'Select Department', Icons.apartment, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
-                items: _departments.map((d) {
-                  return DropdownMenuItem<int>(
-                    value: d['department_id'],
-                    child: Text(d['name'] ?? 'Dept ${d['department_id']}'),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedDepartmentId = val);
-                },
+              InkWell(
+                onTap: () => _showSearchableDepartmentPicker(isDark),
+                borderRadius: BorderRadius.circular(10),
+                child: InputDecorator(
+                  decoration: _inputDecoration('Select Department', Icons.apartment, isDark).copyWith(
+                    suffixIcon: Icon(
+                      Icons.arrow_drop_down,
+                      color: isDark ? Colors.white60 : const Color(0xFF64748B),
+                    ),
+                  ),
+                  child: Text(
+                    () {
+                      final match = _departments.cast<dynamic>().firstWhere(
+                        (d) => d['department_id'] == _selectedDepartmentId,
+                        orElse: () => _departments.isNotEmpty ? _departments.first : null,
+                      );
+                      return match != null ? '${match['name'] ?? 'Dept ${match['department_id']}'}' : 'Select Department';
+                    }(),
+                    style: TextStyle(
+                      color: isDark ? Colors.white : Colors.black87,
+                      fontSize: 13,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
+              /* HR Category disabled
               const SizedBox(height: 14),
               _buildLabel('HR Category (Auto-selects Salary Template)', isDark),
               const SizedBox(height: 6),
@@ -1536,6 +1838,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                   });
                 },
               ),
+              */
 
             ],
           ),
@@ -1557,16 +1860,68 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                       child: Text('Module Manager (Supervisor)')),
                   DropdownMenuItem(value: 'Super Admin',
                       child: Text('Super Admin (Executive)')),
+                  DropdownMenuItem(value: 'Custom Role',
+                      child: Text('Custom Role (Define Name & Permissions)')),
                 ],
                 onChanged: (val) {
                   if (val != null) {
                     setState(() => _selectedRole = val);
                     if (val == 'Module Manager') {
                       _showModuleSelectionDialog();
+                    } else if (val == 'Custom Role') {
+                      _showCustomRolePermissionsDialog(isDark);
                     }
                   }
                 },
               ),
+              if (_selectedRole == 'Custom Role') ...[
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _customRoleController,
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 13),
+                  decoration: _inputDecoration('Custom Role Name * (e.g. Accountant)', Icons.badge_outlined, isDark),
+                ),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: () => _showCustomRolePermissionsDialog(isDark),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F766E).withValues(alpha: isDark ? 0.2 : 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.admin_panel_settings_outlined, size: 16, color: Color(0xFF0F766E)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${_customRolePermissions.values.where((v) => v).length} permission(s) enabled',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F766E),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F766E),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'Edit Permissions',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               if (_selectedRole == 'Module Manager') ...[
                 const SizedBox(height: 8),
                 InkWell(
@@ -2722,6 +3077,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             child: Text('No salary templates found. Create one in Salary Templates first.'),
           )
         else ...[
+          /* HR Category disabled
           if (_hrCategories.isNotEmpty) ...[
             DropdownButtonFormField<int?>(
               initialValue: _hrCategories.any((c) => c['category_id'] == _selectedHrCategoryId)
@@ -2770,6 +3126,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             ),
             const SizedBox(height: 16),
           ],
+          */
           DropdownButtonFormField<int?>(
             key: ValueKey('onboard_tpl_$_selectedTemplateId'),
             initialValue: _salaryTemplates.any((t) => t['template_id'] == _selectedTemplateId)
@@ -3395,8 +3752,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       )
           : null,
       filled: true,
-      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(
-          0xFFF8FAFC),
+      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

@@ -52,12 +52,14 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
       _errorMessage = null;
     });
 
+    final now = DateTime.now();
+    final fyYear = now.month >= 4 ? now.year : now.year - 1;
     final payload = {
       'company_name': _companyNameCtrl.text.trim(),
       'company_code': _companyCodeCtrl.text.trim().toUpperCase(),
       'tax_id': _taxIdCtrl.text.trim(),
       'currency': 'INR',
-      'financial_year_start': '2026-04-01',
+      'financial_year_start': '$fyYear-04-01',
       'admin_name': _adminNameCtrl.text.trim(),
       'admin_email': _adminEmailCtrl.text.trim(),
       'admin_password': _adminPassCtrl.text.trim(),
@@ -253,26 +255,6 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, letterSpacing: 1.4, color: Color(0xFF10B981)),
                       ),
                     ],
-                  ),
-                  InkWell(
-                    onTap: () => ThemeController.toggleTheme(),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(isDark ? Icons.light_mode : Icons.dark_mode, size: 13, color: isDark ? Colors.amber : const Color(0xFF0F172A)),
-                          const SizedBox(width: 4),
-                          Text(isDark ? 'Light' : 'Dark', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textTitle)),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),

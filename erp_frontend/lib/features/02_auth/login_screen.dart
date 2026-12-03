@@ -263,26 +263,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
               ),
-              InkWell(
-                onTap: () => ThemeController.toggleTheme(),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: cardBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(isDark ? Icons.light_mode : Icons.dark_mode, size: 13, color: isDark ? Colors.amber : const Color(0xFF475569)),
-                      const SizedBox(width: 4),
-                      Text(isDark ? 'Light' : 'Dark', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textTitle)),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 24),

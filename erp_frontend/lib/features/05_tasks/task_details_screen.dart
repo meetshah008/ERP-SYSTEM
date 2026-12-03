@@ -646,10 +646,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final statColor = _getStatusColor(status);
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF030D08) : const Color(0xFFF1F5F9),
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: SafeArea(
+      backgroundColor: isDark ? const Color(0xFF030D08) : Colors.white,
+      body: SafeArea(
           child: Column(
             children: [
               // 1. TOP APP BAR
@@ -752,28 +750,49 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // B. HERO TASK STATUS CARD
-                                _buildHeroTaskCard(cardBg, cardBorder, textTitle, textSub, priColor, statColor, isDone, priority, status),
-                                const SizedBox(height: 16),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(22),
+                                  decoration: BoxDecoration(
+                                    color: cardBg,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: cardBorder),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // B. HERO TASK STATUS
+                                      _buildHeroTaskCard(cardBg, cardBorder, textTitle, textSub, priColor, statColor, isDone, priority, status),
+                                      Divider(height: 28, color: cardBorder),
 
-                                // C. WORKER & ESTIMATES ROW
-                                _buildWorkerAndEstimatesRow(cardBg, cardBorder, textTitle, textSub, isDark),
-                                const SizedBox(height: 16),
+                                      // C. WORKER & ESTIMATES ROW
+                                      _buildWorkerAndEstimatesRow(cardBg, cardBorder, textTitle, textSub, isDark),
+                                      Divider(height: 28, color: cardBorder),
 
-                                // D. DESCRIPTION CARD
-                                _buildDescriptionCard(cardBg, cardBorder, textTitle, textSub),
-                                const SizedBox(height: 16),
+                                      // D. DESCRIPTION
+                                      _buildDescriptionCard(cardBg, cardBorder, textTitle, textSub),
+                                      Divider(height: 28, color: cardBorder),
 
-                                // E. SUBTASKS CHECKLIST CARD (Interactive checklist + inline add)
-                                _buildChecklistCard(cardBg, cardBorder, textTitle, textSub, inputBg, subtasks, doneSubtasks, totalSubtasks, subtaskProgress, isDark),
-                                const SizedBox(height: 16),
+                                      // E. SUBTASKS CHECKLIST (Interactive checklist + inline add)
+                                      _buildChecklistCard(cardBg, cardBorder, textTitle, textSub, inputBg, subtasks, doneSubtasks, totalSubtasks, subtaskProgress, isDark),
+                                      Divider(height: 28, color: cardBorder),
 
-                                // E2. WORK FILES & ATTACHMENTS CARD
-                                _buildAttachmentsCard(cardBg, cardBorder, textTitle, textSub, isDark),
-                                const SizedBox(height: 16),
+                                      // E2. WORK FILES & ATTACHMENTS
+                                      _buildAttachmentsCard(cardBg, cardBorder, textTitle, textSub, isDark),
+                                      Divider(height: 28, color: cardBorder),
 
-                                // F. TIME TRACKING & LOGGED HOURS (Interactive timesheet + inline log)
-                                _buildTimeTrackingCard(cardBg, cardBorder, textTitle, textSub, inputBg, timesheets, isDark),
+                                      // F. TIME TRACKING & LOGGED HOURS (Interactive timesheet + inline log)
+                                      _buildTimeTrackingCard(cardBg, cardBorder, textTitle, textSub, inputBg, timesheets, isDark),
+                                    ],
+                                  ),
+                                ),
                                 const SizedBox(height: 30),
                               ],
                             ),
@@ -784,7 +803,6 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -802,20 +820,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     String priority,
     String status,
   ) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return SizedBox(
+      width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1032,14 +1038,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       builder: (context, constraints) {
         final isNarrow = constraints.maxWidth < 600;
         final children = [
-          // Assignee Card
+          // Assignee Block
           Expanded(
             flex: isNarrow ? 0 : 1,
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
+                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: cardBorder),
               ),
               child: Row(
@@ -1070,14 +1076,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           ),
           SizedBox(width: isNarrow ? 0 : 14, height: isNarrow ? 12 : 0),
 
-          // Review & Approval Card
+          // Review & Approval Block
           Expanded(
             flex: isNarrow ? 0 : 1,
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
+                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: cardBorder),
               ),
               child: Column(
@@ -1129,14 +1135,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   Widget _buildDescriptionCard(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
     final desc = (_task?['description'] ?? '').toString().trim();
 
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1175,14 +1175,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     double progress,
     bool isDark,
   ) {
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1323,14 +1317,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final hasWorker = validLogWorkers.any((e) => int.tryParse(e['employee_id'].toString()) == _logWorkerId);
     final safeLogWorkerValue = hasWorker ? _logWorkerId : (validLogWorkers.isNotEmpty ? int.tryParse(validLogWorkers.first['employee_id'].toString()) : null);
 
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1493,13 +1481,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
   Widget _buildAttachmentsCard(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
     final attachments = (_task?['attachments'] as List?) ?? [];
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-      ),
+    return SizedBox(
+      width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

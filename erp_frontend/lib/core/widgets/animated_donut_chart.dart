@@ -19,6 +19,7 @@ class AnimatedDonutChart extends StatefulWidget {
   final String centerSubtitle;
   final double size;
   final double strokeWidth;
+  final bool showLegend;
 
   const AnimatedDonutChart({
     super.key,
@@ -27,6 +28,7 @@ class AnimatedDonutChart extends StatefulWidget {
     this.centerSubtitle = 'Appraisal Index',
     this.size = 220,
     this.strokeWidth = 32,
+    this.showLegend = true,
   });
 
   @override
@@ -109,37 +111,39 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart>
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        if (widget.showLegend) ...[
+          const SizedBox(height: 18),
 
-        // 2. Legend Items (Matching reference photo)
-        Wrap(
-          spacing: 14,
-          runSpacing: 10,
-          alignment: WrapAlignment.center,
-          children: widget.segments.map((s) {
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: s.color,
-                    shape: BoxShape.circle,
+          // 2. Legend Items (Matching reference photo)
+          Wrap(
+            spacing: 14,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: widget.segments.map((s) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: s.color,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  s.label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                  const SizedBox(width: 6),
+                  Text(
+                    s.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
+                ],
+              );
+            }).toList(),
+          ),
+        ],
       ],
     );
   }

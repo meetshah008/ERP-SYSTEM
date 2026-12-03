@@ -64,8 +64,10 @@ exports.getComponents = async (req, res) => {
   const companyId = companyIdOf(req);
   try {
     await ensureDefaultComponents(companyId);
+    const scope = String(req.query.scope || '').toLowerCase();
+    const filterClause = scope === 'company' ? ' AND is_statutory = 0' : '';
     const [rows] = await db.query(
-      'SELECT * FROM salary_components WHERE company_id = ? ORDER BY component_type, display_order, component_id',
+      `SELECT * FROM salary_components WHERE company_id = ?${filterClause} ORDER BY component_type, display_order, component_id`,
       [companyId]
     );
     return res.status(200).json({ success: true, data: rows });

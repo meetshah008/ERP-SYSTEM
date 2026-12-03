@@ -18,6 +18,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       attendance_view_logs: true,
       attendance_import_excel: true,
       attendance_override: true,
+      attendance_settings_manage: true,
       attendance_biometric_manage: true,
       leaves_apply: true,
       leaves_approve: true,
@@ -44,6 +45,9 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       finance_record_payment: true,
       finance_close_fy: true,
       salary_manage_increment: true,
+      salary_templates_manage: true,
+      salary_components_manage: true,
+      salary_rules_view: true,
       payroll_view: true,
       payroll_manage: true,
       payroll_approve: true,
@@ -79,18 +83,19 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       tasks_log_timesheet: true,
 
       // HR Module:
-      hr_view_directory: isHR,
+      hr_view_directory: true,
       hr_manage_staff: isHR,
       hr_view_lifecycle: isHR,
       attendance_view_logs: isHR,
       attendance_import_excel: isHR,
       attendance_biometric_manage: isHR,
       leaves_approve: isHR,
-      hr_manage_departments: false, // Super Admin only
+      hr_manage_departments: isHR,
       attendance_override: false,   // Super Admin only
+      attendance_settings_manage: isHR,
 
       // Projects & Tasks Module:
-      tasks_view: isProjects,
+      tasks_view: true,
       projects_create: isProjects,
       projects_edit: isProjects,
       projects_delete: false,       // Super Admin only
@@ -116,7 +121,10 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       finance_manage_invoices: isFinance,
       finance_record_payment: isFinance,
       finance_close_fy: false, // Super Admin only
-      salary_manage_increment: isFinance,
+      salary_manage_increment: isFinance || isHR,
+      salary_templates_manage: isFinance || isHR,
+      salary_components_manage: isFinance || isHR,
+      salary_rules_view: isFinance || isHR,
       payroll_view: isFinance || isHR,
       payroll_manage: isFinance || isHR,
       payroll_approve: isFinance,
@@ -137,6 +145,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     attendance_view_logs: false,          // View punch logs - admin can grant manually
     attendance_import_excel: false,
     attendance_override: false,
+    attendance_settings_manage: false,
     attendance_biometric_manage: false,
     leaves_apply: true,                   // Apply For Leaves
     leaves_approve: false,
@@ -163,6 +172,9 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     finance_record_payment: false,
     finance_close_fy: false,
     salary_manage_increment: false,
+    salary_templates_manage: false,
+    salary_components_manage: false,
+    salary_rules_view: false,
     payroll_view: false,
     payroll_manage: false,
     payroll_approve: false,

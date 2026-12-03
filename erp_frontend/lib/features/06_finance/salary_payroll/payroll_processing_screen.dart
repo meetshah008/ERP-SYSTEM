@@ -29,7 +29,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
 
   String _search = '';
   String? _deptFilter;
-  String? _catFilter;
+  String? _tplFilter;
   String? _statusFilter;
 
   @override
@@ -508,10 +508,10 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
     final run = _activeRun;
     final runStatus = '${run?['status'] ?? 'NO RUN'}';
     final depts = _runEmployees.map((e) => '${e['department_name'] ?? '-'}').toSet().toList();
-    final cats = _runEmployees.map((e) => '${e['category_name'] ?? '-'}').toSet().toList();
+    final tpls = _runEmployees.map((e) => '${e['template_name'] ?? '-'}').toSet().toList();
     final filtered = _runEmployees.where((e) {
       if (_deptFilter != null && '${e['department_name']}' != _deptFilter) return false;
-      if (_catFilter != null && '${e['category_name']}' != _catFilter) return false;
+      if (_tplFilter != null && '${e['template_name'] ?? '-'}' != _tplFilter) return false;
       if (_statusFilter != null && '${e['payment_status']}' != _statusFilter) return false;
       if (_search.trim().isNotEmpty) {
         final q = _search.toLowerCase();
@@ -556,7 +556,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
           : TabBarView(
         controller: _tabs,
         children: [
-          _buildDashboardAndTableTab(run, runStatus, depts, cats, filtered),
+          _buildDashboardAndTableTab(run, runStatus, depts, tpls, filtered),
           _buildPaymentsTab(filtered, runStatus),
           _buildReportsTab(),
           _buildSettingsTab(),
@@ -581,7 +581,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
     );
   }
 
-  Widget _buildDashboardAndTableTab(dynamic run, String runStatus, List<String> depts, List<String> cats, List<dynamic> filtered) {
+  Widget _buildDashboardAndTableTab(dynamic run, String runStatus, List<String> depts, List<String> tpls, List<dynamic> filtered) {
     final processed = _runEmployees.where((e) => _num(e['net_payable']) > 0).length;
     final pending = _runEmployees.length - processed;
     return ListView(
@@ -648,10 +648,10 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
             SizedBox(
               width: 170,
               child: DropdownButtonFormField<String?>(
-                initialValue: _catFilter,
-                decoration: const InputDecoration(labelText: 'Category', isDense: true, border: OutlineInputBorder()),
-                items: [const DropdownMenuItem(value: null, child: Text('All')), ...cats.map((c) => DropdownMenuItem(value: c, child: Text(c)))],
-                onChanged: (v) => setState(() => _catFilter = v),
+                initialValue: _tplFilter,
+                decoration: const InputDecoration(labelText: 'Template', isDense: true, border: OutlineInputBorder()),
+                items: [const DropdownMenuItem(value: null, child: Text('All')), ...tpls.map((t) => DropdownMenuItem(value: t, child: Text(t)))],
+                onChanged: (v) => setState(() => _tplFilter = v),
               ),
             ),
             SizedBox(
@@ -678,7 +678,6 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
               DataColumn(label: Text('Code')),
               DataColumn(label: Text('Name')),
               DataColumn(label: Text('Dept')),
-              DataColumn(label: Text('Category')),
               DataColumn(label: Text('Template')),
               DataColumn(label: Text('Monthly Gross')),
               DataColumn(label: Text('Work Days')),
@@ -696,7 +695,6 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
                 DataCell(Text('${e['emp_code']}')),
                 DataCell(Text('${e['full_name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
                 DataCell(Text('${e['department_name'] ?? '-'}')),
-                DataCell(Text('${e['category_name'] ?? '-'}')),
                 DataCell(Text('${e['template_name'] ?? '-'}')),
                 DataCell(Text('₹${_num(e['monthly_gross']).toStringAsFixed(0)}')),
                 DataCell(Text('${e['working_days']}')),
@@ -760,9 +758,9 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
               icon: const Icon(Icons.download, size: 18),
               label: const Text('Export CSV'),
               onPressed: () {
-                final csv = StringBuffer('Run,Month,Year,EmpCode,Name,Dept,Category,Gross,Deductions,Net,Status\n');
+                final csv = StringBuffer('Run,Month,Year,EmpCode,Name,Dept,Template,Gross,Deductions,Net,Status\n');
                 for (final r in _reportRows) {
-                  csv.writeln('${r['run_code']},${r['pay_month']},${r['pay_year']},${r['emp_code']},"${r['full_name']}","${r['department_name']}","${r['category_name']}",${r['gross_earnings']},${r['total_deductions']},${r['net_payable']},${r['payment_status']}');
+                  csv.writeln('${r['run_code']},${r['pay_month']},${r['pay_year']},${r['emp_code']},"${r['full_name']}","${r['department_name']}","${r['template_name'] ?? '-'}",${r['gross_earnings']},${r['total_deductions']},${r['net_payable']},${r['payment_status']}');
                 }
                 downloadBytesOnWeb(Uint8List.fromList(utf8.encode(csv.toString())), 'text/csv', 'payroll_report.csv');
               },

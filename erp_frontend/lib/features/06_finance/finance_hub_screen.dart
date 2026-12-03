@@ -4,6 +4,7 @@ import '../../core/network/session_manager.dart';
 import 'bank_expenses/quick_bank_expense_tab.dart';
 import 'salary_templates/salary_templates_screen.dart';
 import 'salary_components/salary_components_screen.dart';
+import 'salary_rules/salary_rules_screen.dart';
 import 'salary_payroll/payroll_processing_screen.dart';
 
 
@@ -121,9 +122,17 @@ class _FinanceHubScreenState extends State<FinanceHubScreen> {
         icon: Icons.tune_outlined,
         color: Colors.purple,
         title: 'Salary Components',
-        subtitle: 'Manage earnings, deductions, PF/ESI percentages & custom components',
+        subtitle: 'HR-managed company earnings, allowances, loans & deductions',
         badge: 'READY',
         onTap: () => _openPage(const SalaryComponentsScreen()),
+      ),
+      _moduleCard(
+        icon: Icons.gavel_outlined,
+        color: Colors.deepOrange,
+        title: 'Salary Rules & Rates',
+        subtitle: 'Admin-managed PF, ESI, PT, TDS, Gratuity & Minimum Wage rules',
+        badge: 'READY',
+        onTap: () => _openPage(const SalaryRulesScreen()),
       ),
     ];
 

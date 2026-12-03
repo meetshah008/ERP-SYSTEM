@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import 'core/network/session_manager.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/theme_controller.dart';
 import 'features/00_splash/splash_screen.dart';
 import 'features/02_auth/login_screen.dart';
 import 'features/03_dashboard/admin_dashboard_screen.dart';
@@ -29,45 +28,34 @@ class ManufacturingErpApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: ThemeController.isDarkMode,
-      builder: (context, isDark, _) {
-        SystemChrome.setSystemUIOverlayStyle(
-          SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness:
-                isDark ? Brightness.light : Brightness.dark,
-            statusBarBrightness:
-                isDark ? Brightness.dark : Brightness.light,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness:
-                isDark ? Brightness.light : Brightness.dark,
-            systemNavigationBarDividerColor: Colors.transparent,
-          ),
-        );
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+      ),
+    );
 
-        return MaterialApp(
-          title: 'Manufacturing ERP',
-          debugShowCheckedModeBanner: false,
-          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeAnimationDuration: const Duration(milliseconds: 380),
-          themeAnimationCurve: Curves.easeOutCubic,
-          // Keep system font scaling from shattering the dense ERP layouts
-          // while still respecting users who prefer slightly larger text.
-          builder: (context, child) {
-            return MediaQuery.withClampedTextScaling(
-              minScaleFactor: 0.9,
-              maxScaleFactor: 1.2,
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-          // The splash only covers the home route on a cold start. Navigating
-          // away from here does not replay it.
-          home: const _ColdStartSplash(child: AuthGate()),
+    return MaterialApp(
+      title: 'Manufacturing ERP',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.light,
+      theme: AppTheme.light(),
+      // Keep system font scaling from shattering the dense ERP layouts
+      // while still respecting users who prefer slightly larger text.
+      builder: (context, child) {
+        return MediaQuery.withClampedTextScaling(
+          minScaleFactor: 0.9,
+          maxScaleFactor: 1.2,
+          child: child ?? const SizedBox.shrink(),
         );
       },
+      // The splash only covers the home route on a cold start. Navigating
+      // away from here does not replay it.
+      home: const _ColdStartSplash(child: AuthGate()),
     );
   }
 }

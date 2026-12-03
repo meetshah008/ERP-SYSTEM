@@ -36,6 +36,7 @@ class TaskFormScreen extends StatefulWidget {
   final List<dynamic> projects;
   final List<dynamic> employees;
   final VoidCallback? onTaskSaved;
+  final bool? forcePrivate;
 
   const TaskFormScreen({
     super.key,
@@ -46,6 +47,7 @@ class TaskFormScreen extends StatefulWidget {
     this.projects = const [],
     this.employees = const [],
     this.onTaskSaved,
+    this.forcePrivate,
   });
 
   @override
@@ -186,12 +188,17 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         }
       }
 
-      if (!_canAssignOthers) {
-        _isPrivateTask = true;
-        if (!isEdit && _currentEmployeeId != null) {
-          _selectedAssigneeIds.clear();
-          _selectedAssigneeIds.add(_currentEmployeeId!);
+      if (widget.forcePrivate != null && !isEdit) {
+        _isPrivateTask = widget.forcePrivate!;
+        if (_isPrivateTask) {
+          _selectedProjectId = null;
+          _canAssignOthers = false;
         }
+      } else if (!_canAssignOthers) {
+        _isPrivateTask = true;
+      }
+      if (!isEdit && _currentEmployeeId != null && _selectedAssigneeIds.isEmpty) {
+        _selectedAssigneeIds.add(_currentEmployeeId!);
       }
     } catch (_) {}
 
@@ -231,10 +238,12 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             _allEmployees = fetched;
             if (mounted) {
               setState(() {
-                _availableWorkers = buildAssignableWorkers(
-                  _allEmployees,
-                  priorityWorkers: _projectWorkers,
-                );
+                _availableWorkers = (_selectedProjectId != null && _projectWorkers.isNotEmpty)
+                    ? List<dynamic>.from(_projectWorkers)
+                    : buildAssignableWorkers(
+                        _allEmployees,
+                        priorityWorkers: _projectWorkers,
+                      );
                 _ensureValidAssignees();
                 _refreshAssignedByName();
               });
@@ -358,10 +367,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             _selectedDeptId = matchedDeptId;
           }
           _projectWorkers = projectWorkers;
-          _availableWorkers = buildAssignableWorkers(
-            _allEmployees.isNotEmpty ? _allEmployees : widget.employees,
-            priorityWorkers: projectWorkers,
-          );
+          _availableWorkers = projectWorkers.isNotEmpty
+              ? List<dynamic>.from(projectWorkers)
+              : buildAssignableWorkers(_allEmployees.isNotEmpty ? _allEmployees : widget.employees);
           _isLoadingProjectMembers = false;
           _ensureValidAssignees();
         });
@@ -603,7 +611,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         fontSize: 13,
       ),
       filled: true,
-      fillColor: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+      fillColor: isDark ? const Color(0xFF0B132B) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -647,7 +655,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         decoration: BoxDecoration(
           color: isSelected
               ? color.withValues(alpha: isDark ? 0.3 : 0.15)
-              : (isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC)),
+              : (isDark ? const Color(0xFF0B132B) : Colors.white),
           borderRadius: BorderRadius.circular(9),
           border: Border.all(
             color: isSelected ? color : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
@@ -696,6 +704,297 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     return false;
   }
 
+  Future<void> _openSearchableProjectPicker(
+    bool isDark,
+    Color cardBg,
+    Color textTitle,
+    Color textSub,
+  ) async {
+    final searchCtrl = TextEditingController();
+    String query = '';
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
+
+    final picked = await showDialog<int?>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? widget.projects
+              : widget.projects.where((p) {
+                  final code = (p['project_code'] ?? '').toString().toLowerCase();
+                  final name = (p['project_name'] ?? '').toString().toLowerCase();
+                  return code.contains(q) || name.contains(q);
+                }).toList();
+
+          return Dialog(
+            backgroundColor: cardBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440, maxHeight: 480),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Select Project',
+                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded, color: textSub),
+                          onPressed: () => Navigator.pop(ctx, -1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: searchCtrl,
+                      autofocus: true,
+                      onChanged: (v) => setDialogState(() => query = v),
+                      style: TextStyle(color: textTitle, fontSize: 13.5),
+                      decoration: _inputDecoration('Search project by code or name...', Icons.search_rounded, isDark),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          if (widget.preselectedProjectId == null &&
+                              ('none general task no project'.contains(q) || q.isEmpty))
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              selected: _selectedProjectId == null,
+                              selectedTileColor: const Color(0xFF10B981).withValues(alpha: 0.1),
+                              leading: const Icon(Icons.bolt_rounded, color: Color(0xFF10B981), size: 19),
+                              title: const Text(
+                                'None (General Task / No Project)',
+                                style: TextStyle(fontSize: 13, color: Color(0xFF10B981), fontWeight: FontWeight.w600),
+                              ),
+                              trailing: _selectedProjectId == null
+                                  ? const Icon(Icons.check_rounded, color: Color(0xFF10B981), size: 18)
+                                  : null,
+                              onTap: () => Navigator.pop(ctx, null),
+                            ),
+                          if (filtered.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: Text('No projects found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+                              ),
+                            )
+                          else
+                            ...filtered.map((p) {
+                              final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
+                              final isSelected = _selectedProjectId == id;
+                              return ListTile(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                selected: isSelected,
+                                selectedTileColor: const Color(0xFF10B981).withValues(alpha: 0.1),
+                                leading: Icon(Icons.folder_outlined, color: isSelected ? const Color(0xFF10B981) : textSub, size: 19),
+                                title: Text(
+                                  '${p['project_code']} - ${p['project_name']}',
+                                  style: TextStyle(
+                                    color: textTitle,
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: isSelected
+                                    ? const Icon(Icons.check_rounded, color: Color(0xFF10B981), size: 18)
+                                    : null,
+                                onTap: () => Navigator.pop(ctx, id),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: borderColor),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    searchCtrl.dispose();
+    if (picked != -1 && mounted) {
+      if (picked == null && widget.preselectedProjectId == null && _selectedProjectId != null) {
+        setState(() => _selectedProjectId = null);
+        _loadProjectContext(null);
+      } else if (picked != null && picked != _selectedProjectId) {
+        setState(() => _selectedProjectId = picked);
+        _loadProjectContext(picked);
+      }
+    }
+  }
+
+  Future<void> _openSearchableMultiPeoplePicker({
+    required String title,
+    required Color accent,
+    required List<int> initialSelectedIds,
+    required bool requireAtLeastOne,
+    required bool isDark,
+    required Color cardBg,
+    required Color textTitle,
+    required Color textSub,
+    required ValueChanged<List<int>> onApply,
+  }) async {
+    final searchCtrl = TextEditingController();
+    String query = '';
+    final tempSelected = List<int>.from(initialSelectedIds);
+
+    final applied = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? _availableWorkers
+              : _availableWorkers.where((e) {
+                  final name = (e['full_name'] ?? '').toString().toLowerCase();
+                  final code = (e['emp_code'] ?? '').toString().toLowerCase();
+                  final dept = (e['department_name'] ?? '').toString().toLowerCase();
+                  return name.contains(q) || code.contains(q) || dept.contains(q);
+                }).toList();
+
+          return Dialog(
+            backgroundColor: cardBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440, maxHeight: 520),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$title (${tempSelected.length})',
+                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded, color: textSub),
+                          onPressed: () => Navigator.pop(ctx, false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: searchCtrl,
+                      autofocus: true,
+                      onChanged: (v) => setDialogState(() => query = v),
+                      style: TextStyle(color: textTitle, fontSize: 13.5),
+                      decoration: _inputDecoration('Search by name, code or department...', Icons.search_rounded, isDark),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: filtered.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Text('No matching members found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: filtered.length,
+                              itemBuilder: (_, index) {
+                                final e = filtered[index];
+                                final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
+                                final isSelected = tempSelected.contains(empId);
+                                final dept = (e['department_name'] ?? '').toString().trim();
+                                return ListTile(
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  selected: isSelected,
+                                  selectedTileColor: accent.withValues(alpha: 0.08),
+                                  leading: Icon(
+                                    isSelected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                                    color: isSelected ? accent : textSub,
+                                    size: 20,
+                                  ),
+                                  title: Text(
+                                    dept.isNotEmpty
+                                        ? '${e['full_name']} (${e['emp_code'] ?? 'EMP'}) • $dept'
+                                        : '${e['full_name']} (${e['emp_code'] ?? 'EMP'})',
+                                    style: TextStyle(
+                                      color: textTitle,
+                                      fontSize: 13,
+                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: e['role_in_project'] != null
+                                      ? Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: accent.withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            e['role_in_project'].toString(),
+                                            style: TextStyle(fontSize: 10, color: accent, fontWeight: FontWeight.bold),
+                                          ),
+                                        )
+                                      : null,
+                                  onTap: () {
+                                    setDialogState(() {
+                                      if (isSelected) {
+                                        if (!requireAtLeastOne || tempSelected.length > 1) {
+                                          tempSelected.remove(empId);
+                                        }
+                                      } else {
+                                        tempSelected.add(empId);
+                                      }
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: Text('Cancel', style: TextStyle(color: textSub)),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: accent,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    searchCtrl.dispose();
+    if (applied == true && mounted) {
+      onApply(tempSelected);
+    }
+  }
+
   Widget _buildStatusChip(String value, String label, Color color) {
     final isSelected = _selectedStatus.toUpperCase() == value.toUpperCase();
     final isDark = ThemeController.isDarkMode.value;
@@ -712,7 +1011,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           decoration: BoxDecoration(
             color: isSelected
                 ? color.withValues(alpha: isDark ? 0.3 : 0.15)
-                : (isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC)),
+                : (isDark ? const Color(0xFF0B132B) : Colors.white),
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: isSelected ? color : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
@@ -991,84 +1290,59 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                             ),
                             const SizedBox(height: 14),
 
-                            // Row: Department & Project
-                            _buildResponsiveRow(
-                              isMobile: isMobile,
-                              first: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildLabel('Department *', isDark),
-                                  DropdownButtonFormField<int>(
-                                    value: (_departments.any((dept) => dept['department_id'] == _selectedDeptId))
-                                        ? _selectedDeptId
-                                        : null,
-                                    isExpanded: true,
-                                    dropdownColor: cardBg,
-                                    style: TextStyle(color: textTitle, fontSize: 13.5),
-                                    decoration: _inputDecoration('Department', Icons.apartment_rounded, isDark),
-                                    items: _departments.map<DropdownMenuItem<int>>((dept) {
-                                      return DropdownMenuItem<int>(
-                                        value: dept['department_id'] as int,
-                                        child: Text(
-                                            dept['name'] ?? dept['department_name'] ?? 'Department',
-                                          style: TextStyle(color: textTitle, fontSize: 13),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                            // Project (Searchable)
+                            _buildLabel(
+                              widget.preselectedProjectId != null ? 'Project *' : 'Project (Optional)',
+                              isDark,
+                            ),
+                            Builder(
+                              builder: (context) {
+                                final effectiveId = (_selectedProjectId != null &&
+                                        widget.projects.any((p) => p['project_id'] == _selectedProjectId))
+                                    ? _selectedProjectId
+                                    : (widget.preselectedProjectId != null &&
+                                            widget.projects.any((p) => p['project_id'] == widget.preselectedProjectId)
+                                        ? widget.preselectedProjectId
+                                        : null);
+                                final selectedPrj = effectiveId == null
+                                    ? null
+                                    : widget.projects.firstWhere(
+                                        (p) => p['project_id'] == effectiveId,
+                                        orElse: () => null,
                                       );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      setState(() => _selectedDeptId = val);
-                                      if (_selectedProjectId == null) {
-                                        _loadProjectContext(null);
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                              second: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildLabel(
-                                    widget.preselectedProjectId != null ? 'Project *' : 'Project (Optional)',
-                                    isDark,
-                                  ),
-                                  DropdownButtonFormField<int?>(
-                                    value: (_selectedProjectId != null && widget.projects.any((p) => p['project_id'] == _selectedProjectId))
-                                        ? _selectedProjectId
-                                        : (widget.preselectedProjectId != null && widget.projects.any((p) => p['project_id'] == widget.preselectedProjectId)
-                                            ? widget.preselectedProjectId
-                                            : null),
-                                    isExpanded: true,
-                                    dropdownColor: cardBg,
-                                    style: TextStyle(color: textTitle, fontSize: 13.5),
+                                final labelText = selectedPrj != null
+                                    ? '${selectedPrj['project_code']} - ${selectedPrj['project_name']}'
+                                    : 'None (General Task / No Project)';
+                                final canChange = widget.preselectedProjectId == null;
+
+                                return InkWell(
+                                  onTap: canChange
+                                      ? () => _openSearchableProjectPicker(isDark, cardBg, textTitle, textSub)
+                                      : null,
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: InputDecorator(
                                     decoration: _inputDecoration('Project', Icons.folder_open_outlined, isDark),
-                                    items: [
-                                      if (widget.preselectedProjectId == null)
-                                        const DropdownMenuItem<int?>(
-                                          value: null,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
                                           child: Text(
-                                            'None (General Task / No Project)',
-                                            style: TextStyle(fontSize: 13, color: Color(0xFF10B981), fontWeight: FontWeight.bold),
+                                            labelText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              color: selectedPrj != null ? textTitle : const Color(0xFF10B981),
+                                              fontWeight: selectedPrj != null ? FontWeight.normal : FontWeight.w600,
+                                            ),
                                           ),
                                         ),
-                                      ...widget.projects.map<DropdownMenuItem<int?>>((p) {
-                                        return DropdownMenuItem<int?>(
-                                          value: p['project_id'],
-                                          child: Text(
-                                            '${p['project_code']} - ${p['project_name']}',
-                                            style: TextStyle(color: textTitle, fontSize: 13),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        );
-                                      }),
-                                    ],
-                                    onChanged: (val) {
-                                      setState(() => _selectedProjectId = val);
-                                      _loadProjectContext(val);
-                                    },
+                                        if (canChange)
+                                          Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: textSub),
+                                      ],
+                                    ),
                                   ),
-                                ],
-                              ),
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -1136,9 +1410,24 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                           child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF10B981)),
                                         )
                                       else if (_canAssignOthers && _availableWorkers.isNotEmpty)
-                                        PopupMenuButton<int>(
-                                          tooltip: 'Add Worker',
-                                          icon: Container(
+                                        InkWell(
+                                          onTap: () => _openSearchableMultiPeoplePicker(
+                                            title: 'Select Workers',
+                                            accent: const Color(0xFF10B981),
+                                            initialSelectedIds: _selectedAssigneeIds,
+                                            requireAtLeastOne: true,
+                                            isDark: isDark,
+                                            cardBg: cardBg,
+                                            textTitle: textTitle,
+                                            textSub: textSub,
+                                            onApply: (ids) => setState(() {
+                                              _selectedAssigneeIds
+                                                ..clear()
+                                                ..addAll(ids);
+                                            }),
+                                          ),
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                             decoration: BoxDecoration(
                                               color: const Color(0xFF10B981).withValues(alpha: 0.12),
@@ -1154,58 +1443,6 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                               ],
                                             ),
                                           ),
-                                          onSelected: (empId) {
-                                            setState(() {
-                                              if (_selectedAssigneeIds.contains(empId)) {
-                                                if (_selectedAssigneeIds.length > 1) {
-                                                  _selectedAssigneeIds.remove(empId);
-                                                }
-                                              } else {
-                                                _selectedAssigneeIds.add(empId);
-                                              }
-                                            });
-                                          },
-                                          itemBuilder: (context) {
-                                            return _availableWorkers.map<PopupMenuItem<int>>((e) {
-                                              final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
-                                              final isSelected = _selectedAssigneeIds.contains(empId);
-                                              return PopupMenuItem<int>(
-                                                value: empId,
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      isSelected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-                                                      size: 18,
-                                                      color: isSelected ? const Color(0xFF10B981) : Colors.grey,
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    Expanded(
-                                                      child: Text(
-                                                        '${e['full_name']} (${e['emp_code'] ?? 'EMP'})' + ((e['department_name'] != null && e['department_name'].toString().isNotEmpty) ? ' • ' + e['department_name'].toString() : ''),
-                                                        style: TextStyle(
-                                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                                        ),
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                    ),
-                                                    if (e['role_in_project'] != null)
-                                                      Container(
-                                                        margin: const EdgeInsets.only(left: 6),
-                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                        decoration: BoxDecoration(
-                                                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                                                          borderRadius: BorderRadius.circular(4),
-                                                        ),
-                                                        child: Text(
-                                                          e['role_in_project'].toString(),
-                                                          style: const TextStyle(fontSize: 10, color: Color(0xFF10B981), fontWeight: FontWeight.bold),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              );
-                                            }).toList();
-                                          },
                                         ),
                                     ],
                                   ),
@@ -1215,7 +1452,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                       width: double.infinity,
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                                       decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+                                        color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
                                       ),
@@ -1283,12 +1520,19 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                               second: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _buildLabel('Assigned By', isDark),
+                                  SizedBox(
+                                    height: 26,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: _buildLabel('Assigned By', isDark),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
                                   Container(
                                     width: double.infinity,
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                                     decoration: BoxDecoration(
-                                      color: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+                                      color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
                                     ),
@@ -1371,9 +1615,24 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                             Row(
                               children: [
                                 if (_canAssignOthers && _availableWorkers.isNotEmpty)
-                                  PopupMenuButton<int>(
-                                    tooltip: 'Add Reviewer',
-                                    icon: Container(
+                                  InkWell(
+                                    onTap: () => _openSearchableMultiPeoplePicker(
+                                      title: 'Select Reviewers',
+                                      accent: const Color(0xFF8B5CF6),
+                                      initialSelectedIds: _selectedReviewerIds,
+                                      requireAtLeastOne: false,
+                                      isDark: isDark,
+                                      cardBg: cardBg,
+                                      textTitle: textTitle,
+                                      textSub: textSub,
+                                      onApply: (ids) => setState(() {
+                                        _selectedReviewerIds
+                                          ..clear()
+                                          ..addAll(ids);
+                                      }),
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
@@ -1389,43 +1648,6 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                         ],
                                       ),
                                     ),
-                                    onSelected: (empId) {
-                                      setState(() {
-                                        if (_selectedReviewerIds.contains(empId)) {
-                                          _selectedReviewerIds.remove(empId);
-                                        } else {
-                                          _selectedReviewerIds.add(empId);
-                                        }
-                                        
-                                      });
-                                    },
-                                    itemBuilder: (context) {
-                                      return _availableWorkers.map<PopupMenuItem<int>>((e) {
-                                        final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
-                                        final isSelected = _selectedReviewerIds.contains(empId);
-                                        return PopupMenuItem<int>(
-                                          value: empId,
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                isSelected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-                                                size: 18,
-                                                color: isSelected ? const Color(0xFF8B5CF6) : Colors.grey,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  '${e['full_name']} (${e['emp_code'] ?? 'EMP'})',
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      }).toList();
-                                    },
                                   ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -1518,7 +1740,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                                       decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+                                        color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
                                       ),
@@ -1549,7 +1771,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                                       decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+                                        color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
                                       ),
@@ -1630,7 +1852,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                           hintText: 'Item ${i + 1}: e.g. Flash bootloader, run hardware bench test...',
                                           hintStyle: TextStyle(color: isDark ? Colors.white24 : const Color(0xFF94A3B8), fontSize: 12.5),
                                           filled: true,
-                                          fillColor: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+                                          fillColor: isDark ? const Color(0xFF0B132B) : Colors.white,
                                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                           border: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(10),
@@ -1723,16 +1945,20 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
     if (isMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
         body: mainContent,
       );
     }
 
     return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: mainContent,
-      ),
+      backgroundColor: isDark ? null : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainContent,
+            )
+          : mainContent,
     );
   }
 }

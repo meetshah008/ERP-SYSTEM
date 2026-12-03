@@ -80,9 +80,12 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   bool _canCreateTask = true;
   bool _canEditTask = true;
   bool _canDeleteTask = true;
+  bool _canViewAllGeneralTasks = true;
 
-  // Projects View: Search & Department Filter
+  // Projects View: Project, Member & Search Filters
   String _selectedDeptFilter = 'ALL';
+  int? _selectedProjectFilterId;
+  int? _selectedMemberFilterId;
   String _projectSearchQuery = '';
   final TextEditingController _projectSearchController = TextEditingController();
   final ScrollController _deptScrollController = ScrollController();
@@ -101,6 +104,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   final TextEditingController _taskSearchController = TextEditingController();
 
   // General Tasks Board: Search, filters & sorting
+  int? _genMemberFilterId;
   String _genTaskSearchQuery = '';
   final TextEditingController _genTaskSearchController = TextEditingController();
   String _genPriorityFilter = 'ALL';
@@ -113,7 +117,9 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   @override
   void initState() {
     super.initState();
-    _activeTopView = widget.initialTopView == 1 ? 1 : 0;
+    _activeTopView = (widget.initialTopView >= 0 && widget.initialTopView <= 2)
+        ? widget.initialTopView
+        : 0;
     _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
@@ -126,7 +132,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTopView != widget.initialTopView) {
       setState(() {
-        _activeTopView = widget.initialTopView == 1 ? 1 : 0;
+        _activeTopView =
+            (widget.initialTopView >= 0 && widget.initialTopView <= 2)
+                ? widget.initialTopView
+                : 0;
         _selectedProject = null;
       });
     }
@@ -168,8 +177,9 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     final canEditPrj = isSuperAdmin || await SessionManager.hasPermission('projects_edit');
     final canDeletePrj = isSuperAdmin || await SessionManager.hasPermission('projects_delete');
 
+    final canAssignTsk = isSuperAdmin || await SessionManager.hasPermission('tasks_create_assign');
     final canCreateTsk = isSuperAdmin ||
-        await SessionManager.hasPermission('tasks_create_assign') ||
+        canAssignTsk ||
         await SessionManager.hasPermission('tasks_create_self');
     final canEditTsk = isSuperAdmin || await SessionManager.hasPermission('tasks_edit');
     final canDeleteTsk = isSuperAdmin || await SessionManager.hasPermission('tasks_delete');
@@ -184,6 +194,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         _canCreateTask = canCreateTsk;
         _canEditTask = canEditTsk;
         _canDeleteTask = canDeleteTsk;
+        _canViewAllGeneralTasks = canAssignTsk;
       });
       _refreshAll();
     }
@@ -346,20 +357,58 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     return list;
   }
 
+  bool _taskMatchesMember(Map<dynamic, dynamic> task, int memberId) {
+    final target = memberId.toString();
+    if (task['assigned_to']?.toString() == target) return true;
+    final assignees = task['assignees'];
+    if (assignees is List) {
+      for (final a in assignees) {
+        if (a is Map && a['employee_id']?.toString() == target) return true;
+        if (a.toString() == target) return true;
+      }
+    }
+    return false;
+  }
+
+  bool _projectMatchesMember(Map<dynamic, dynamic> project, int memberId) {
+    final target = memberId.toString();
+    if (project['leader_id']?.toString() == target) return true;
+    for (final key in ['members', 'team_members']) {
+      final list = project[key];
+      if (list is List) {
+        for (final m in list) {
+          if (m is Map && m['employee_id']?.toString() == target) return true;
+          if (m.toString() == target) return true;
+        }
+      }
+    }
+    final pid = project['project_id'];
+    if (pid != null) {
+      for (final t in _allTasks) {
+        if (t is Map &&
+            t['project_id']?.toString() == pid.toString() &&
+            _taskMatchesMember(t, memberId)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   // 1.3 FILTERED PROJECTS GETTER
   List<dynamic> get _filteredProjects {
     return _projects.where((p) {
-      // A. Department Filter
-      if (_selectedDeptFilter != 'ALL') {
-        final deptName = (p['department_name'] ?? '').toString().trim().toLowerCase();
-        if (_selectedDeptFilter == 'UNASSIGNED') {
-          if (deptName.isNotEmpty) return false;
-        } else {
-          if (deptName != _selectedDeptFilter.trim().toLowerCase()) return false;
-        }
+      if (_selectedProjectFilterId != null &&
+          p['project_id']?.toString() != _selectedProjectFilterId.toString()) {
+        return false;
       }
 
-      // B. Search Filter
+      if (_selectedMemberFilterId != null &&
+          p is Map &&
+          !_projectMatchesMember(p, _selectedMemberFilterId!)) {
+        return false;
+      }
+
       if (_projectSearchQuery.trim().isNotEmpty) {
         final q = _projectSearchQuery.trim().toLowerCase();
         final name = (p['project_name'] ?? '').toString().toLowerCase();
@@ -382,11 +431,73 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     }).toList();
   }
 
-  // ================= ⚡ GENERAL TASKS: LOGIC & FILTERS =================
-  List<dynamic> get _generalTasks =>
-      _allTasks.where((t) => t['project_id'] == null).toList();
+  /// Tasks displayed directly in the simplified Projects Hub board:
+  /// - When a project is selected: tasks in that project (filtered by member if chosen).
+  /// - When a member is selected (with All Projects): ALL tasks for that member (both Project & General tasks).
+  /// - Otherwise: all project tasks matching search.
+  List<dynamic> get _filteredHubTasks {
+    final q = _projectSearchQuery.trim().toLowerCase();
+    final filtered = _allTasks.where((t) {
+      if (t is! Map) return false;
+      final pid = t['project_id'];
+
+      if (_selectedProjectFilterId != null) {
+        if (pid?.toString() != _selectedProjectFilterId.toString()) return false;
+      } else if (_selectedMemberFilterId == null) {
+        if (pid == null) return false;
+      }
+
+      if (_selectedMemberFilterId != null &&
+          !_taskMatchesMember(t, _selectedMemberFilterId!)) {
+        return false;
+      }
+
+      if (q.isNotEmpty) {
+        final haystack = [
+          t['title'],
+          t['description'],
+          t['assigned_worker'],
+          t['project_name'],
+          t['project_code'],
+          t['task_id'] == null ? null : '#${t['task_id']}',
+        ].whereType<Object>().map((v) => v.toString().toLowerCase()).join(' ');
+        if (!haystack.contains(q)) return false;
+      }
+
+      return true;
+    }).toList();
+
+    filtered.sort(_compareGeneralTasks);
+    return filtered;
+  }
+
+  // ================= ⚡ GENERAL & PERSONAL TASKS: LOGIC & FILTERS =================
+  bool _isTaskPrivate(dynamic task) {
+    if (task is! Map) return false;
+    final raw = task['is_private'];
+    return raw == 1 || raw == true || raw?.toString() == '1';
+  }
+
+  List<dynamic> get _generalTasks {
+    final standalone = _allTasks.where((t) => t['project_id'] == null);
+    if (_activeTopView == 2) {
+      return standalone.where((t) {
+        if (!_isTaskPrivate(t)) return false;
+        if (_currentEmployeeId == null) return true;
+        return _taskMatchesMember(t, _currentEmployeeId!);
+      }).toList();
+    }
+    final publicGeneral = standalone.where((t) => !_isTaskPrivate(t));
+    if (!_canViewAllGeneralTasks && _currentEmployeeId != null) {
+      return publicGeneral
+          .where((t) => t is Map && _taskMatchesMember(t, _currentEmployeeId!))
+          .toList();
+    }
+    return publicGeneral.toList();
+  }
 
   bool get _hasGeneralTaskFilters =>
+      _genMemberFilterId != null ||
       _genTaskSearchQuery.trim().isNotEmpty ||
       _genPriorityFilter != 'ALL' ||
       _genAssigneeFilter != 'ALL' ||
@@ -516,6 +627,12 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         return false;
       }
 
+      if (_genMemberFilterId != null &&
+          task is Map &&
+          !_taskMatchesMember(task, _genMemberFilterId!)) {
+        return false;
+      }
+
       final worker = (task['assigned_worker'] ?? '').toString().trim();
       if (_genAssigneeFilter != 'ALL' &&
           worker.toLowerCase() != _genAssigneeFilter.toLowerCase()) {
@@ -545,6 +662,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   void _resetGeneralTaskFilters() {
     _genTaskSearchController.clear();
     setState(() {
+      _genMemberFilterId = null;
       _genTaskSearchQuery = '';
       _genPriorityFilter = 'ALL';
       _genAssigneeFilter = 'ALL';
@@ -1360,7 +1478,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // ================= 📝 CREATE TASK (DEDICATED FULL SCREEN) =================
-  void _openCreateTaskDialog({int? preselectedProjectId, Map<String, dynamic>? preselectedProject}) async {
+  void _openCreateTaskDialog({
+    int? preselectedProjectId,
+    Map<String, dynamic>? preselectedProject,
+    bool? forcePrivate,
+  }) async {
     final prj = preselectedProject ?? (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId ? _selectedProject : null);
     final res = await Navigator.push(
       context,
@@ -1371,6 +1493,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           projectDetails: (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId) ? _projectDetails : null,
           projects: _projects,
           employees: _employees,
+          forcePrivate: forcePrivate,
           onTaskSaved: () {
             _refreshAll();
             if (_selectedProject != null) {
@@ -1427,8 +1550,8 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             : Colors.white.withValues(alpha: 0.6))
         : (cleanDesktop ? EnterpriseColors.textSecondary : const Color(0xFF334155));
 
-    // AGAR KOI PROJECT KHULA HAI TOH USKA WORKSPACE DIKHAO
-    if (_selectedProject != null) {
+    // AGAR KOI PROJECT KHULA HAI (card click se) TOH USKA WORKSPACE DIKHAO
+    if (_selectedProject != null && _selectedProjectFilterId == null) {
       return _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark);
     }
 
@@ -1517,16 +1640,54 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                       ),
                     ),
 
+                    // Tab 3: Personal tasks (non-Super Admin with self-task access)
+                    if (_currentUserRole.trim().toLowerCase() != 'super admin' && _canCreateTask) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => setState(() => _activeTopView = 2),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            border: _activeTopView == 2
+                                ? Border(
+                                    bottom: BorderSide(
+                                      color: isDark ? Colors.white : const Color(0xFF09090B),
+                                      width: 2.2,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: Text(
+                            'Personal',
+                            style: TextStyle(
+                              color: _activeTopView == 2
+                                  ? (isDark ? Colors.white : const Color(0xFF09090B))
+                                  : (isDark ? Colors.white60 : const Color(0xFF71717A)),
+                              fontSize: 14.5,
+                              fontWeight: _activeTopView == 2 ? FontWeight.bold : FontWeight.w500,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+
                     const Spacer(),
 
                     // 🟢 Permission Check: Sirf tabhi dikhao agar permission granted hai
-                    if ((_activeTopView == 0 && _canCreateProject) || (_activeTopView == 1 && _canCreateTask))
+                    if ((_activeTopView == 0 && _canCreateProject) ||
+                        (_activeTopView == 1 && _canViewAllGeneralTasks) ||
+                        (_activeTopView == 2 && _canCreateTask))
                       InkWell(
                         onTap: () {
                           if (_activeTopView == 0) {
                             _openCreateProjectDialog();
                           } else {
-                            _openCreateTaskDialog(preselectedProjectId: null);
+                            _openCreateTaskDialog(
+                              preselectedProjectId: null,
+                              forcePrivate: _activeTopView == 2,
+                            );
                           }
                         },
                         borderRadius: BorderRadius.circular(8),
@@ -1562,66 +1723,120 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             // Admin keeps the in-screen switcher. Managers and Employees use
             // the sidebar entries instead, so their duplicate tabs stay hidden.
             final showSwitcher = shouldShowDesktopViewSwitcher(_currentUserRole);
-            final showActionButton = (_activeTopView == 0 && _canCreateProject) ||
-                (_activeTopView == 1 && _canCreateTask);
-            if (!showSwitcher && !showActionButton) return const SizedBox.shrink();
+            final canShowAddTaskBtn =
+                (_activeTopView == 0 && _canViewAllGeneralTasks) ||
+                (_activeTopView == 1 && _canViewAllGeneralTasks) ||
+                (_activeTopView == 2 && _canCreateTask);
+            final canShowNewProjectBtn = _activeTopView == 0 && _canCreateProject;
+            final showAnyAction = canShowNewProjectBtn || canShowAddTaskBtn;
+            if (!showSwitcher && !showAnyAction) return const SizedBox.shrink();
 
-            final switcher = showSwitcher
-                ? Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildViewTabButton(0, '📦 Projects', Icons.folder_copy_outlined, textTitle),
-                        _buildViewTabButton(1, '⚡ General Tasks', Icons.bolt_rounded, textTitle),
-                      ],
-                    ),
-                  )
-                : const SizedBox.shrink();
+            final headerTitle = _activeTopView == 0
+                ? 'Projects'
+                : (_activeTopView == 2 ? 'Personal tasks' : 'General tasks');
 
-            final actionButton = ElevatedButton.icon(
+            final newProjectButton = ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
-              onPressed: () {
-                if (_activeTopView == 0) {
-                  _openCreateProjectDialog();
-                } else {
-                  _openCreateTaskDialog(preselectedProjectId: null);
-                }
-              },
-              icon: const Icon(Icons.add_rounded, size: 20),
-              label: Text(
-                _activeTopView == 0 ? ' New Project' : ' Assign Task',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+              onPressed: _openCreateProjectDialog,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text(
+                'New project',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
               ),
             );
 
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            final addTaskButton = OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF059669),
+                side: const BorderSide(color: Color(0xFF059669)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              onPressed: () => _openCreateTaskDialog(
+                preselectedProjectId: _activeTopView == 0 ? _selectedProjectFilterId : null,
+                forcePrivate: _activeTopView == 2
+                    ? true
+                    : (_activeTopView == 1 ? false : null),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text(
+                'Add new task',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+              ),
+            );
+
+            Widget buildUnderlineTab(int index, String label) {
+              final isSelected = _activeTopView == index;
+              return InkWell(
+                onTap: () => setState(() => _activeTopView = index),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  padding: const EdgeInsets.only(bottom: 10, top: 4),
                   decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: cardBorder, width: 1.2),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: isSelected ? const Color(0xFF059669) : Colors.transparent,
+                        width: 2.2,
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      switcher,
-                      const Spacer(),
-                      if (showActionButton) actionButton,
-                    ],
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected ? textTitle : textSub,
+                      fontSize: 13.5,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      headerTitle,
+                      style: TextStyle(
+                        color: textTitle,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (canShowAddTaskBtn) addTaskButton,
+                    if (canShowAddTaskBtn && canShowNewProjectBtn) const SizedBox(width: 10),
+                    if (canShowNewProjectBtn) newProjectButton,
+                  ],
+                ),
+                if (showSwitcher) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: cardBorder, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        buildUnderlineTab(0, 'Projects'),
+                        const SizedBox(width: 24),
+                        buildUnderlineTab(1, 'General tasks'),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             );
           },
         ),
@@ -1660,7 +1875,268 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  // ================= 🔍 PROJECT FILTER & SEARCH BAR =================
+  Future<void> _openSearchableProjectFilterPicker(
+    bool isDark,
+    Color cardBg,
+    Color textTitle,
+    Color textSub,
+  ) async {
+    final searchCtrl = TextEditingController();
+    String query = '';
+
+    final picked = await showDialog<int?>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? _projects
+              : _projects.where((p) {
+                  final code = (p['project_code'] ?? '').toString().toLowerCase();
+                  final name = (p['project_name'] ?? '').toString().toLowerCase();
+                  return code.contains(q) || name.contains(q);
+                }).toList();
+
+          return Dialog(
+            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Select Project',
+                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded, color: textSub),
+                          onPressed: () => Navigator.pop(ctx, -1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: searchCtrl,
+                      autofocus: true,
+                      onChanged: (v) => setDialogState(() => query = v),
+                      style: TextStyle(color: textTitle, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Search project by code or name...',
+                        hintStyle: TextStyle(color: textSub, fontSize: 13),
+                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          if (_selectedProjectFilterId != null)
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
+                              title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
+                              onTap: () => Navigator.pop(ctx, null),
+                            ),
+                          if (filtered.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text('No projects found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+                              ),
+                            )
+                          else
+                            ...filtered.map((p) {
+                              final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
+                              final code = (p['project_code'] ?? '').toString().trim();
+                              final name = (p['project_name'] ?? 'Project').toString().trim();
+                              final label = code.isNotEmpty ? '$code · $name' : name;
+                              final isSelected = _selectedProjectFilterId == id;
+                              return ListTile(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                selected: isSelected,
+                                selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
+                                title: Text(
+                                  label,
+                                  style: TextStyle(
+                                    color: textTitle,
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                  ),
+                                ),
+                                trailing: isSelected
+                                    ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
+                                    : null,
+                                onTap: () => Navigator.pop(ctx, id),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    searchCtrl.dispose();
+    if (picked != -1 && mounted) {
+      setState(() => _selectedProjectFilterId = picked);
+    }
+  }
+
+  Future<void> _openSearchableMemberFilterPicker({
+    required int? selectedId,
+    required ValueChanged<int?> onSelected,
+    required bool isDark,
+    required Color textTitle,
+    required Color textSub,
+  }) async {
+    final searchCtrl = TextEditingController();
+    String query = '';
+
+    final picked = await showDialog<int?>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? _employees
+              : _employees.where((e) {
+                  final name = (e['full_name'] ?? '').toString().toLowerCase();
+                  final code = (e['emp_code'] ?? '').toString().toLowerCase();
+                  final dept = (e['department_name'] ?? '').toString().toLowerCase();
+                  return name.contains(q) || code.contains(q) || dept.contains(q);
+                }).toList();
+
+          return Dialog(
+            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Select Member',
+                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded, color: textSub),
+                          onPressed: () => Navigator.pop(ctx, -1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: searchCtrl,
+                      autofocus: true,
+                      onChanged: (v) => setDialogState(() => query = v),
+                      style: TextStyle(color: textTitle, fontSize: 13.5),
+                      decoration: InputDecoration(
+                        hintText: 'Search member by name, code or department...',
+                        hintStyle: TextStyle(color: textSub, fontSize: 13),
+                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          if (selectedId != null)
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
+                              title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
+                              onTap: () => Navigator.pop(ctx, null),
+                            ),
+                          if (filtered.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text('No members found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+                              ),
+                            )
+                          else
+                            ...filtered.map((e) {
+                              final id = int.tryParse(e['employee_id']?.toString() ?? '') ?? 0;
+                              final name = (e['full_name'] ?? 'Member').toString().trim();
+                              final code = (e['emp_code'] ?? '').toString().trim();
+                              final dept = (e['department_name'] ?? '').toString().trim();
+                              final subtitle = [
+                                if (code.isNotEmpty) code,
+                                if (dept.isNotEmpty) dept,
+                              ].join(' · ');
+                              final isSelected = selectedId == id;
+                              return ListTile(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                selected: isSelected,
+                                selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
+                                title: Text(
+                                  name,
+                                  style: TextStyle(
+                                    color: textTitle,
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                  ),
+                                ),
+                                subtitle: subtitle.isNotEmpty
+                                    ? Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5))
+                                    : null,
+                                trailing: isSelected
+                                    ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
+                                    : null,
+                                onTap: () => Navigator.pop(ctx, id),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    searchCtrl.dispose();
+    if (picked != -1 && mounted) {
+      onSelected(picked);
+    }
+  }
+
+  // ================= 🔍 PROJECT & MEMBER FILTER + SEARCH BAR =================
   Widget _buildProjectFilterAndSearchBar(
     Color cardBg,
     Color cardBorder,
@@ -1668,341 +2144,250 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     Color textSub,
     bool isDark,
   ) {
-    final deptFilters = _getDepartmentFilterList();
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact = constraints.maxWidth < 750;
+        final fill = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white;
 
-        // Search Bar Widget
-        final searchBarWidget = Container(
+        final searchBarWidget = SizedBox(
           height: 40,
-          decoration: BoxDecoration(
-            color: isCompact
-                ? (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFAFAFA))
-                : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.9)),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isCompact
-                  ? (isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE4E4E7))
-                  : cardBorder,
-              width: 1.0,
-            ),
-            boxShadow: const [],
-          ),
           child: TextField(
             controller: _projectSearchController,
             onChanged: (val) => setState(() => _projectSearchQuery = val),
-            style: TextStyle(
-              color: isCompact ? (isDark ? Colors.white : const Color(0xFF09090B)) : textTitle,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: textTitle, fontSize: 13),
             decoration: InputDecoration(
-              hintText: 'Search projects (name, PRJ-001, client)...',
-              hintStyle: TextStyle(
-                color: isCompact ? (isDark ? Colors.white38 : const Color(0xFF71717A)) : textSub.withValues(alpha: 0.6),
-                fontSize: 12,
-              ),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: isCompact ? (isDark ? Colors.white54 : const Color(0xFF71717A)) : const Color(0xFF10B981),
-                size: 18,
-              ),
+              hintText: 'Search projects or tasks...',
+              hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 12.5),
+              prefixIcon: Icon(Icons.search_rounded, color: textSub, size: 18),
               suffixIcon: _projectSearchQuery.isNotEmpty
                   ? IconButton(
-                      icon: Icon(
-                        Icons.clear_rounded,
-                        color: isCompact ? const Color(0xFF71717A) : textSub,
-                        size: 16,
-                      ),
+                      icon: Icon(Icons.clear_rounded, color: textSub, size: 16),
                       onPressed: () {
                         _projectSearchController.clear();
                         setState(() => _projectSearchQuery = '');
                       },
                     )
                   : null,
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              filled: true,
+              fillColor: fill,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: cardBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: cardBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFF059669), width: 1.2),
+              ),
             ),
           ),
         );
 
-        // Helper to scroll left / right smoothly
-        void scrollDept(double offset) {
-          if (_deptScrollController.hasClients) {
-            final target = (_deptScrollController.offset + offset)
-                .clamp(0.0, _deptScrollController.position.maxScrollExtent);
-            _deptScrollController.animateTo(
-              target,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOut,
+        final projectDropdown = _SearchableOverlayDropdown<int>(
+          hint: 'Select project',
+          height: 40,
+          maxLabelWidth: 180,
+          dropdownWidth: 280,
+          selectedValue: _projects.any((p) => p['project_id'] == _selectedProjectFilterId)
+              ? _selectedProjectFilterId
+              : null,
+          items: _projects.map((p) {
+            final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
+            final code = (p['project_code'] ?? '').toString().trim();
+            final name = (p['project_name'] ?? 'Project').toString().trim();
+            return _DropdownSearchItem<int>(
+              value: id,
+              label: code.isNotEmpty ? '$code · $name' : name,
+              searchText: '$code $name',
             );
-          }
-        }
-
-        // Department Chips Row with Left/Right Arrows, Mouse Wheel & Drag Support
-        final deptChipsWidget = Row(
-          children: [
-            // ◀ Left Scroll Button
-            InkWell(
-              onTap: () => scrollDept(-220),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: cardBorder, width: 1.1),
-                ),
-                child: Icon(Icons.chevron_left_rounded, size: 18, color: textSub),
-              ),
-            ),
-            const SizedBox(width: 6),
-
-            // Scrollable Chips Viewport
-            Expanded(
-              child: Listener(
-                // Mouse wheel ko horizontal scroll me convert karta hai
-                onPointerSignal: (pointerSignal) {
-                  if (pointerSignal is PointerScrollEvent && _deptScrollController.hasClients) {
-                    final target = (_deptScrollController.offset + pointerSignal.scrollDelta.dy * 1.5)
-                        .clamp(0.0, _deptScrollController.position.maxScrollExtent);
-                    _deptScrollController.jumpTo(target);
-                  }
-                },
-                child: ScrollConfiguration(
-                  // Mouse drag aur touch drag allow karta hai
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                    },
-                  ),
-                  child: SingleChildScrollView(
-                    controller: _deptScrollController,
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: deptFilters.map((df) {
-                        final isSelected = _selectedDeptFilter.toLowerCase() == df['key'].toString().toLowerCase();
-                        final count = df['count'] as int;
-
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: InkWell(
-                            onTap: () {
-                              setState(() => _selectedDeptFilter = df['key']);
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                gradient: isSelected
-                                    ? (isCompact
-                                        ? null
-                                        : const LinearGradient(
-                                            colors: [Color(0xFF059669), Color(0xFF10B981)],
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                          ))
-                                    : null,
-                                color: isSelected
-                                    ? (isCompact ? (isDark ? Colors.white : const Color(0xFF18181B)) : null)
-                                    : (isCompact
-                                        ? (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFAFAFA))
-                                        : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.75))),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? (isCompact ? (isDark ? Colors.white : const Color(0xFF18181B)) : const Color(0xFF10B981))
-                                      : (isCompact ? (isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE4E4E7)) : cardBorder),
-                                  width: 1.0,
-                                ),
-                                boxShadow: isSelected && !isCompact
-                                    ? [
-                                        BoxShadow(
-                                          color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    df['icon'] as IconData,
-                                    size: 14,
-                                    color: isSelected
-                                        ? (isCompact ? (isDark ? const Color(0xFF09090B) : Colors.white) : Colors.white)
-                                        : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    df['name'],
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? (isCompact ? (isDark ? const Color(0xFF09090B) : Colors.white) : Colors.white)
-                                          : textTitle,
-                                      fontSize: 12.5,
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? (isCompact
-                                              ? (isDark ? Colors.black.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.2))
-                                              : Colors.white.withValues(alpha: 0.25))
-                                          : (isCompact
-                                              ? (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFF4F4F5))
-                                              : (isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0))),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '$count',
-                                      style: TextStyle(
-                                        color: isSelected
-                                            ? (isCompact ? (isDark ? const Color(0xFF09090B) : Colors.white) : Colors.white)
-                                            : textSub,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-
-            // ▶ Right Scroll Button
-            InkWell(
-              onTap: () => scrollDept(220),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: cardBorder, width: 1.1),
-                ),
-                child: Icon(Icons.chevron_right_rounded, size: 18, color: textSub),
-              ),
-            ),
-          ],
+          }).toList(),
+          onSelected: (val) {
+            final prj = val == null
+                ? null
+                : _projects.cast<Map<String, dynamic>?>().firstWhere(
+                    (p) => p?['project_id'] == val,
+                    orElse: () => null,
+                  );
+            setState(() {
+              _selectedProjectFilterId = val;
+              _selectedProject = prj;
+              if (val == null) _projectDetails = null;
+            });
+            if (val != null) {
+              _fetchProjectDetails(val);
+            }
+          },
+          isDark: isDark,
+          fillColor: fill,
+          borderColor: cardBorder,
+          textTitle: textTitle,
+          textSub: textSub,
         );
+
+
+
+        final hasFilter = _selectedProjectFilterId != null ||
+            _selectedMemberFilterId != null ||
+            _projectSearchQuery.trim().isNotEmpty;
+
+        final resetBtn = hasFilter
+            ? SizedBox(
+                height: 40,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _selectedProjectFilterId = null;
+                      _selectedProject = null;
+                      _projectDetails = null;
+                      _selectedMemberFilterId = null;
+                      _projectSearchController.clear();
+                      _projectSearchQuery = '';
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: textSub,
+                    side: BorderSide(color: cardBorder),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  label: const Text('Reset', style: TextStyle(fontSize: 12.5)),
+                ),
+              )
+            : null;
 
         if (isCompact) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               searchBarWidget,
               const SizedBox(height: 10),
-              deptChipsWidget,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  projectDropdown,
+
+                  if (resetBtn != null) resetBtn,
+                ],
+              ),
             ],
           );
         }
 
         return Row(
           children: [
-            Expanded(child: deptChipsWidget),
-            const SizedBox(width: 14),
-            SizedBox(
-              width: 300,
-              child: searchBarWidget,
-            ),
+            projectDropdown,
+            const SizedBox(width: 10),
+
+            if (resetBtn != null) ...[
+              const SizedBox(width: 10),
+              resetBtn,
+            ],
+            const Spacer(),
+            SizedBox(width: 280, child: searchBarWidget),
           ],
         );
       },
     );
   }
 
-  // ================= 📂 VIEW A: PROJECTS GRID =================
+  // ================= 📂 VIEW A: SIMPLIFIED PROJECTS + TASKS BOARD =================
   Widget _buildProjectsGridView(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
-    final filtered = _filteredProjects;
+    final filteredProjects = _filteredProjects;
+    final boardTasks = _filteredHubTasks;
     final isDark = ThemeController.isDarkMode.value;
+    final taskCardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+
+    final todo = boardTasks.where((t) => _taskStatus(t) == 'TODO').toList();
+    final inProgress = boardTasks.where((t) => _taskStatus(t) == 'IN_PROGRESS').toList();
+    final review = boardTasks.where((t) => _taskStatus(t) == 'REVIEW').toList();
+    final done = boardTasks.where((t) => _taskStatus(t) == 'DONE').toList();
+
+    final selectedMemberName = _selectedMemberFilterId == null
+        ? null
+        : (_employees.firstWhere(
+            (e) => e['employee_id'] == _selectedMemberFilterId,
+            orElse: () => {'full_name': 'Member'},
+          )['full_name'] ?? 'Member').toString();
+
+    final hasProjectSelection = _selectedProjectFilterId != null ||
+        _selectedMemberFilterId != null ||
+        _projectSearchQuery.trim().isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Sleek Department Filter & Search Bar
+        // 1. Select Project + Select Member + Search Bar
         _buildProjectFilterAndSearchBar(cardBg, cardBorder, textTitle, textSub, isDark),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
 
-        // 2. Projects Grid or Empty State
-        if (filtered.isEmpty)
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(40),
-              child: Column(
-                children: [
-                  Icon(Icons.folder_off_outlined, size: 52, color: textSub.withValues(alpha: 0.4)),
-                  const SizedBox(height: 14),
-                  Text(
-                    _projects.isEmpty
-                        ? 'No active projects found.'
-                        : 'No projects match the selected department or search.',
-                    style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _projects.isEmpty
-                        ? (_canCreateProject
-                            ? 'Click "+ New Project" to add your first project!'
-                            : 'No projects have been assigned to you yet.')
-                        : 'Try selecting "All Departments" or clearing the search text.',
-                    style: TextStyle(color: textSub, fontSize: 12),
-                  ),
-                  if (_projects.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _selectedDeptFilter = 'ALL';
-                          _projectSearchController.clear();
-                          _projectSearchQuery = '';
-                        });
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Reset Filters', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    ),
-                  ],
-                ],
-              ),
+        if (!hasProjectSelection)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.folder_open_rounded, size: 40, color: textSub.withValues(alpha: 0.6)),
+                const SizedBox(height: 10),
+                Text(
+                  'Select a project or member to view projects',
+                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose a project or member from the dropdowns above, or use search.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: textSub, fontSize: 12.5),
+                ),
+              ],
             ),
           )
-        else
-          GridView.builder(
+        else if (_selectedProjectFilterId != null && _selectedProject != null)
+          _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark)
+        else ...[
+         
+          const SizedBox(height: 10),
+          if (filteredProjects.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cardBorder),
+              ),
+              child: Text(
+                selectedMemberName != null
+                    ? 'No projects assigned to $selectedMemberName.'
+                    : 'No projects match your selection.',
+                style: TextStyle(color: textSub, fontSize: 13),
+              ),
+            )
+          else
+            GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             clipBehavior: Clip.none,
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 460,
-              mainAxisExtent: 210,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
+              maxCrossAxisExtent: 420,
+              mainAxisExtent: 200,
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 14,
             ),
-            itemCount: filtered.length,
+            itemCount: filteredProjects.length,
             itemBuilder: (context, index) {
-              final prj = filtered[index];
+              final prj = filteredProjects[index];
+              final pid = prj['project_id'] as int?;
               return _ProjectUnitCard(
                 prj: prj,
                 cardBg: cardBg,
@@ -2021,6 +2406,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               );
             },
           ),
+        ],
       ],
     );
   }
@@ -2058,6 +2444,32 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         const SizedBox(height: 12),
         if (allGeneral.isEmpty)
           _buildGeneralTasksEmptyState(cardBg, cardBorder, textTitle, textSub, isDark)
+        else if (_activeTopView != 2 && _canViewAllGeneralTasks && !_hasGeneralTaskFilters)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.person_search_rounded, size: 40, color: textSub.withValues(alpha: 0.6)),
+                const SizedBox(height: 10),
+                Text(
+                  'Select a member to view general tasks',
+                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose a member from "Select member" above or use search/filters to display tasks.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: textSub, fontSize: 12.5),
+                ),
+              ],
+            ),
+          )
         else if (_genViewMode == 'LIST')
         // 3A. Modern Compact List / Table View
           _buildGeneralTasksListView(filtered, cardBg, cardBorder, textTitle, textSub, isDark)
@@ -2110,11 +2522,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _buildKanbanColumn('To Do', Icons.radio_button_unchecked_rounded, todo, const Color(0xFF3B82F6), cardBg, cardBorder, textTitle, textSub)),
+                  Expanded(child: _buildKanbanColumn('To do', Icons.radio_button_unchecked_rounded, todo, const Color(0xFF3B82F6), cardBg, cardBorder, textTitle, textSub)),
                   const SizedBox(width: 14),
-                  Expanded(child: _buildKanbanColumn('In Progress', Icons.timelapse_rounded, inProgress, const Color(0xFFF59E0B), cardBg, cardBorder, textTitle, textSub)),
+                  Expanded(child: _buildKanbanColumn('In progress', Icons.timelapse_rounded, inProgress, const Color(0xFFF59E0B), cardBg, cardBorder, textTitle, textSub)),
                   const SizedBox(width: 14),
-                  Expanded(child: _buildKanbanColumn('For Review', Icons.fact_check_rounded, review, const Color(0xFF8B5CF6), cardBg, cardBorder, textTitle, textSub)),
+                  Expanded(child: _buildKanbanColumn('For review', Icons.fact_check_rounded, review, const Color(0xFF8B5CF6), cardBg, cardBorder, textTitle, textSub)),
                   const SizedBox(width: 14),
                   Expanded(child: _buildKanbanColumn('Completed', Icons.task_alt_rounded, done, const Color(0xFF10B981), cardBg, cardBorder, textTitle, textSub)),
                 ],
@@ -2265,80 +2677,8 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           );
         }
 
-        // 💻 DESKTOP / WEB VIEW (100% UNTOUCHED)
-        final titleRow = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF059669), Color(0xFF10B981)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 19),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'General Tasks',
-                  style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  '$total task${total == 1 ? '' : 's'} • ${(progress * 100).round()}% done',
-                  style: TextStyle(color: textSub, fontSize: 11),
-                ),
-              ],
-            ),
-          ],
-        );
-
-        final pills = Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _buildGeneralTaskStatPill('Total', '$total', Icons.layers_outlined, const Color(0xFF3B82F6), isDark, cardBorder, textTitle, textSub),
-            _buildGeneralTaskStatPill('In Progress', '$inProgress', Icons.timelapse_rounded, const Color(0xFFF59E0B), isDark, cardBorder, textTitle, textSub),
-            _buildGeneralTaskStatPill('Overdue', '$overdue', Icons.warning_amber_rounded, const Color(0xFFEF4444), isDark, cardBorder, textTitle, textSub, selected: _genOnlyOverdue, onTap: () => setState(() => _genOnlyOverdue = !_genOnlyOverdue)),
-            _buildGeneralTaskStatPill('Completed', '$completed', Icons.task_alt_rounded, const Color(0xFF10B981), isDark, cardBorder, textTitle, textSub),
-            IconButton(
-              tooltip: 'Refresh tasks',
-              onPressed: _isLoading ? null : _refreshAll,
-              icon: Icon(Icons.refresh_rounded, size: 17, color: textSub),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              style: IconButton.styleFrom(
-                backgroundColor: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.82),
-                side: BorderSide(color: cardBorder),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-              ),
-            ),
-          ],
-        );
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cardBorder, width: 1.1),
-          ),
-          child: Row(
-            children: [
-              titleRow,
-              const Spacer(),
-              pills,
-            ],
-          ),
-        );
+        // 💻 DESKTOP / WEB VIEW: Counts removed; filters & view toggle sit directly below tabs
+        return const SizedBox.shrink();
       },
     );
   }
@@ -2418,12 +2758,12 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         VoidCallback? onTap,
       }) {
     final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
       decoration: BoxDecoration(
         color: selected
-            ? color.withValues(alpha: isDark ? 0.22 : 0.12)
-            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.78)),
-        borderRadius: BorderRadius.circular(9),
+            ? color.withValues(alpha: isDark ? 0.22 : 0.08)
+            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: selected ? color.withValues(alpha: 0.55) : cardBorder,
           width: selected ? 1.2 : 1,
@@ -2432,16 +2772,14 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
           Text(
             value,
-            style: TextStyle(color: textTitle, fontSize: 11.5, fontWeight: FontWeight.bold),
+            style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Text(
             label,
-            style: TextStyle(color: textSub, fontSize: 10.5),
+            style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -2487,10 +2825,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             onChanged: (val) => setState(() => _genTaskSearchQuery = val),
             style: TextStyle(color: isCompact ? mTitle : textTitle, fontSize: 13),
             decoration: InputDecoration(
-              hintText: 'Search tasks, #ID, assignee...',
+              hintText: isCompact ? 'Search tasks, #ID, assignee...' : 'Search by task, ID or assignee',
               hintStyle: TextStyle(
-                color: isCompact ? mMuted : textSub.withValues(alpha: 0.65),
-                fontSize: 12.5,
+                color: isCompact ? mMuted : textSub.withValues(alpha: 0.7),
+                fontSize: 13,
               ),
               prefixIcon: Icon(
                 Icons.search_rounded,
@@ -2508,7 +2846,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               )
                   : null,
               filled: true,
-              fillColor: isCompact ? mInputFill : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.95)),
+              fillColor: isCompact ? mInputFill : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -2521,7 +2859,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(
-                  color: isCompact ? (isDark ? Colors.white : const Color(0xFF18181B)) : const Color(0xFF10B981),
+                  color: isCompact ? (isDark ? Colors.white : const Color(0xFF18181B)) : const Color(0xFF059669),
                   width: 1.2,
                 ),
               ),
@@ -2532,51 +2870,93 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         // View Switcher (Board vs List)
         final viewSwitcher = Container(
           height: 38,
-          padding: const EdgeInsets.all(3),
+          padding: isCompact ? const EdgeInsets.all(3) : EdgeInsets.zero,
           decoration: BoxDecoration(
             color: isCompact
                 ? mInputFill
-                : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.92)),
+                : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: isCompact ? mBorder : cardBorder, width: 1.0),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildViewModeOption('KANBAN', Icons.view_kanban_outlined, 'Board', isDark),
-              _buildViewModeOption('LIST', Icons.format_list_bulleted_rounded, 'List', isDark),
+              _buildViewModeOption('KANBAN', Icons.view_kanban_outlined, 'Board', isDark, isCompact: isCompact),
+              _buildViewModeOption('LIST', Icons.format_list_bulleted_rounded, 'List', isDark, isCompact: isCompact),
             ],
           ),
         );
 
+        final memberDropdown = Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: _SearchableOverlayDropdown<int>(
+            hint: 'Select member',
+            height: 36,
+            fontSize: 12,
+            maxLabelWidth: 140,
+            dropdownWidth: 270,
+            selectedValue: _employees.any((e) => e['employee_id'] == _genMemberFilterId)
+                ? _genMemberFilterId
+                : null,
+            items: _employees.map((e) {
+              final id = int.tryParse(e['employee_id']?.toString() ?? '') ?? 0;
+              final name = (e['full_name'] ?? 'Member').toString().trim();
+              final code = (e['emp_code'] ?? '').toString().trim();
+              final dept = (e['department_name'] ?? '').toString().trim();
+              return _DropdownSearchItem<int>(
+                value: id,
+                label: name,
+                subtitle: [if (code.isNotEmpty) code, if (dept.isNotEmpty) dept].join(' · '),
+                searchText: '$name $code $dept',
+              );
+            }).toList(),
+            onSelected: (val) => setState(() => _genMemberFilterId = val),
+            isDark: isDark,
+            fillColor: isCompact
+                ? (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFAFAFA))
+                : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+            borderColor: isCompact ? mBorder : cardBorder,
+            textTitle: isCompact ? mTitle : textTitle,
+            textSub: isCompact ? mBody : textSub,
+          ),
+        );
+
         final filterWidgets = <Widget>[
+          if (_activeTopView != 2 && _canViewAllGeneralTasks) memberDropdown,
           _buildGeneralPriorityMenu(isCompact ? mBorder : cardBorder, isCompact ? mTitle : textTitle, isCompact ? mBody : textSub, isDark, isMobile: isCompact),
-          _buildGeneralAssigneeMenu(isCompact ? mBorder : cardBorder, isCompact ? mTitle : textTitle, isCompact ? mBody : textSub, isDark, isMobile: isCompact),
-          _buildGeneralSortMenu(isCompact ? mBorder : cardBorder, isCompact ? mTitle : textTitle, isCompact ? mBody : textSub, isDark, isMobile: isCompact),
           if (filtersActive) _buildGeneralResetButton(isCompact ? mBorder : cardBorder, isDark),
           viewSwitcher,
         ];
 
+        if (!isCompact) {
+          return Row(
+            children: [
+              if (_activeTopView != 2 && _canViewAllGeneralTasks) memberDropdown,
+              _buildGeneralPriorityMenu(cardBorder, textTitle, textSub, isDark),
+              if (filtersActive) _buildGeneralResetButton(cardBorder, isDark),
+              const Spacer(),
+              SizedBox(width: 240, child: searchField),
+              const SizedBox(width: 10),
+              viewSwitcher,
+            ],
+          );
+        }
+
         return Container(
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
-            color: isCompact
-                ? (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFFFFFF))
-                : cardBg,
+            color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFFFFFF),
             borderRadius: BorderRadius.circular(14),
-            border: isCompact ? Border.all(color: mBorder, width: 1.0) : Border.all(color: cardBorder, width: 1.1),
-            boxShadow: isCompact
-                ? [
+            border: Border.all(color: mBorder, width: 1.0),
+            boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
-            ]
-                : null,
+            ],
           ),
-          child: isCompact
-              ? Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               searchField,
@@ -2587,21 +2967,45 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                 child: Row(children: filterWidgets),
               ),
             ],
-          )
-              : Row(
-            children: [
-              Expanded(child: searchField),
-              const SizedBox(width: 10),
-              ...filterWidgets,
-            ],
           ),
         );
       },
     );
   }
 
-  Widget _buildViewModeOption(String mode, IconData icon, String label, bool isDark) {
+  Widget _buildViewModeOption(String mode, IconData icon, String label, bool isDark, {bool isCompact = false}) {
     final isSelected = _genViewMode == mode;
+    if (!isCompact) {
+      return InkWell(
+        onTap: () => setState(() => _genViewMode = mode),
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected
+                ? (isDark ? const Color(0xFF059669).withValues(alpha: 0.2) : const Color(0xFFECFDF5))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            border: isSelected
+                ? Border.all(color: const Color(0xFF059669), width: 1.2)
+                : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected
+                  ? const Color(0xFF059669)
+                  : (isDark ? Colors.white70 : const Color(0xFF334155)),
+              fontSize: 12.5,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      );
+    }
+
     return InkWell(
       onTap: () => setState(() => _genViewMode = mode),
       borderRadius: BorderRadius.circular(8),
@@ -2671,7 +3075,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       'LOW': 'Low',
     };
     final isActive = _genPriorityFilter != 'ALL';
-    final label = isActive ? options[_genPriorityFilter]! : 'Priority';
+    final label = isActive ? options[_genPriorityFilter]! : (isMobile ? 'Priority' : 'All priorities');
     final accent = isActive ? _generalPriorityColor(_genPriorityFilter) : textSub;
 
     return Padding(
@@ -2749,7 +3153,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   Widget _buildGeneralAssigneeMenu(Color cardBorder, Color textTitle, Color textSub, bool isDark, {bool isMobile = false}) {
     final assignees = _generalTaskAssignees;
     final isActive = _genAssigneeFilter != 'ALL';
-    final label = isActive ? _genAssigneeFilter : 'Assignee';
+    final label = isActive ? _genAssigneeFilter : (isMobile ? 'Assignee' : 'All assignees');
     final options = <String>['ALL', ...assignees];
 
     return Padding(
@@ -2993,24 +3397,32 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           ),
           const SizedBox(height: 6),
           Text(
-            _canCreateTask
-                ? 'Create a standalone task for work that isn\'t part of a project.'
-                : 'No tasks have been assigned to you yet.',
+            _activeTopView == 2
+                ? (_canCreateTask
+                    ? 'Create a personal task for your own to-do list.'
+                    : 'No personal tasks yet.')
+                : (_canViewAllGeneralTasks
+                    ? 'Create a standalone task for work that isn\'t part of a project.'
+                    : 'No tasks have been assigned to you yet.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: textSub, fontSize: 12),
           ),
-          if (_canCreateTask) ...[
+          if ((_activeTopView == 2 && _canCreateTask) ||
+              (_activeTopView != 2 && _canViewAllGeneralTasks)) ...[
             const SizedBox(height: 16),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               ),
-              onPressed: () => _openCreateTaskDialog(preselectedProjectId: null),
+              onPressed: () => _openCreateTaskDialog(
+                preselectedProjectId: null,
+                forcePrivate: _activeTopView == 2,
+              ),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text(
-                'Assign Task',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+              label: Text(
+                _activeTopView == 2 ? 'Add Personal Task' : 'Assign Task',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -3019,7 +3431,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  // ---------- 🗂️ GENERAL TASKS: KANBAN COLUMN (INDEPENDENT SCROLLING) ----------
+  // ---------- 🗂️ GENERAL TASKS: KANBAN COLUMN (AUTO-HEIGHT CLEAN CARDS) ----------
   Widget _buildKanbanColumn(
       String title,
       IconData icon,
@@ -3033,58 +3445,60 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       }) {
     final isDark = ThemeController.isDarkMode.value;
     final taskCardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final colBg = isDark ? cardBg : const Color(0xFFF8FAFC);
 
     return Container(
-      height: isMobile ? 420 : 620, // 👈 Pinned fixed height for independent internal column scrolling!
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cardBorder, width: 1.1),
+        color: colBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cardBorder.withValues(alpha: 0.7), width: 1),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Pinned Column Header
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: headerColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(9),
+          // Column Header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: headerColor, shape: BoxShape.circle),
                 ),
-                child: Icon(icon, size: 14, color: headerColor),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: TextStyle(color: textTitle, fontWeight: FontWeight.bold, fontSize: 13.5),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: headerColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 13.5),
                 ),
-                child: Text(
-                  '${list.length}',
-                  style: TextStyle(color: headerColor, fontWeight: FontWeight.bold, fontSize: 11),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: cardBorder.withValues(alpha: 0.7)),
+                  ),
+                  child: Text(
+                    '${list.length}',
+                    style: TextStyle(color: textSub, fontWeight: FontWeight.w600, fontSize: 11),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          // Scrollable Cards List
-          Expanded(
-            child: list.isEmpty
-                ? _buildKanbanColumnEmptyState(title, isDark, cardBorder, textTitle, textSub)
-                : ListView.builder(
-              clipBehavior: Clip.none,
-              physics: const BouncingScrollPhysics(),
+          const SizedBox(height: 12),
+          // Auto-height Cards List
+          if (list.isEmpty)
+            _buildKanbanColumnEmptyState(title, isDark, cardBorder, textTitle, textSub)
+          else
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
               itemCount: list.length,
-              padding: const EdgeInsets.only(top: 2, bottom: 6),
+              padding: EdgeInsets.zero,
               itemBuilder: (context, i) => _buildGeneralTaskCard(
                 list[i],
                 headerColor,
@@ -3095,7 +3509,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                 isDark,
               ),
             ),
-          ),
         ],
       ),
     );
@@ -3115,6 +3528,193 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         child: Padding(
           padding: const EdgeInsets.all(40),
           child: Text('No tasks match your filters.', style: TextStyle(color: textSub, fontSize: 13)),
+        ),
+      );
+    }
+
+    final isDesktop = MediaQuery.sizeOf(context).width >= 820;
+
+    if (isDesktop) {
+      final tableBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+      return Container(
+        decoration: BoxDecoration(
+          color: tableBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          children: [
+            // Table Header
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFFAFAFA),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                border: Border(bottom: BorderSide(color: cardBorder)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(width: 68, child: Text('ID', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  Expanded(flex: 3, child: Text('Task', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  Expanded(flex: 2, child: Text('Priority', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  Expanded(flex: 2, child: Text('Assignee', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  Expanded(flex: 2, child: Text('Due', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  Expanded(flex: 2, child: Text('Status', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600))),
+                  const SizedBox(width: 96),
+                ],
+              ),
+            ),
+            // Table Rows
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => Divider(height: 1, color: cardBorder),
+              itemBuilder: (context, index) {
+                final task = list[index];
+                final status = _taskStatus(task);
+                final isDone = status == 'DONE';
+                final isAssignee = _isAssignedToTask(task) || _currentUserRole == 'Super Admin' || _currentUserRole == 'admin';
+                final priorityRaw = (task['priority'] ?? 'MEDIUM').toString();
+                final priorityUpper = priorityRaw.toUpperCase();
+                final priorityLabel = priorityRaw.isEmpty
+                    ? 'Medium'
+                    : '${priorityRaw[0].toUpperCase()}${priorityRaw.substring(1).toLowerCase()}';
+                final priColor = _generalPriorityColor(priorityUpper);
+                final workerName = (task['assigned_worker'] ?? '').toString().trim();
+                final due = _parseTaskDueDate(task['due_date']);
+                String dueText = '—';
+                Color dueColor = textTitle;
+                if (due != null) {
+                  final diff = due.difference(_todayDate).inDays;
+                  if (isDone) {
+                    dueText = _formatTaskDate(due);
+                  } else if (diff < 0) {
+                    dueText = diff == -1 ? 'Overdue by 1 day' : 'Overdue by ${-diff} days';
+                    dueColor = const Color(0xFFDC2626);
+                  } else if (diff == 0) {
+                    dueText = 'Due today';
+                    dueColor = const Color(0xFFF97316);
+                  } else {
+                    dueText = _formatTaskDate(due);
+                  }
+                }
+                final statusLabel = status == 'TODO'
+                    ? 'To do'
+                    : status == 'IN_PROGRESS'
+                        ? 'In progress'
+                        : status == 'REVIEW'
+                            ? 'For review'
+                            : 'Completed';
+                final nextStatus = nextTaskStatus(task);
+                final nextLabel = nextStatus == 'IN_PROGRESS'
+                    ? 'Start'
+                    : nextStatus == 'REVIEW'
+                        ? 'Review'
+                        : (nextStatus == 'DONE' ? 'Complete' : 'Reopen');
+
+                return InkWell(
+                  onTap: () => _openTaskDetailsDialog(task),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 68,
+                          child: Text(
+                            task['task_id'] != null ? '#${task['task_id']}' : '—',
+                            style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            task['title'] ?? 'Untitled',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isDone ? textSub : textTitle,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              decoration: isDone ? TextDecoration.lineThrough : null,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: priColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                priorityLabel,
+                                style: TextStyle(color: priColor, fontSize: 11.5, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            workerName.isEmpty ? 'Unassigned' : workerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: textTitle, fontSize: 13),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            dueText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: dueColor,
+                              fontSize: 13,
+                              fontWeight: dueColor == const Color(0xFFDC2626) ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            statusLabel,
+                            style: TextStyle(color: textTitle, fontSize: 13),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 96,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: isAssignee
+                                ? OutlinedButton(
+                                    onPressed: () => _updateTaskStatus(task['task_id'], nextStatus, task),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF059669),
+                                      side: BorderSide(color: cardBorder),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                      minimumSize: const Size(0, 32),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                    child: Text(nextLabel, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                                  )
+                                : Text(
+                                    statusLabel,
+                                    style: TextStyle(color: textSub, fontSize: 11.5),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       );
     }
@@ -3276,51 +3876,46 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     Color textSub,
   ) {
     final filtersActive = _hasGeneralTaskFilters;
+    final lower = title.toLowerCase();
     final message = filtersActive
         ? 'No matching tasks'
-        : title == 'To Do'
+        : lower == 'to do'
             ? 'Nothing queued'
-            : title == 'In Progress'
+            : lower == 'in progress'
                 ? 'No tasks in progress'
-                : 'No completed tasks yet';
+                : lower == 'for review'
+                    ? 'Nothing to review'
+                    : 'No completed tasks yet';
     final hint = filtersActive
         ? 'Try changing the search or filters.'
-        : title == 'To Do'
+        : lower == 'to do'
             ? 'New tasks will appear here.'
-            : title == 'In Progress'
-                ? 'Start a task from To Do.'
-                : 'Finished tasks land here.';
+            : lower == 'in progress'
+                ? 'Start a task from To do.'
+                : lower == 'for review'
+                    ? 'Tasks sent for review land here.'
+                    : 'Finished tasks land here.';
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 22),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.black.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cardBorder.withValues(alpha: 0.8)),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 34),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            filtersActive ? Icons.search_off_rounded : Icons.inbox_rounded,
-            size: 24,
-            color: textSub.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: textTitle.withValues(alpha: 0.82),
-              fontSize: 12,
+              color: textTitle,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             hint,
             textAlign: TextAlign.center,
-            style: TextStyle(color: textSub.withValues(alpha: 0.8), fontSize: 10.5),
+            style: TextStyle(color: textSub, fontSize: 12),
           ),
         ],
       ),
@@ -3449,7 +4044,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         Row(
           children: [
             InkWell(
-              onTap: () => setState(() => _selectedProject = null),
+              onTap: () => setState(() {
+                _selectedProject = null;
+                _selectedProjectFilterId = null;
+                _projectDetails = null;
+              }),
               borderRadius: BorderRadius.circular(10),
               child: Container(
                 width: 36,
@@ -3538,7 +4137,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         const SizedBox(height: 12),
 
         // Full-width touch-friendly primary action (Permission Controlled)
-        if (_canCreateTask)
+        if (_canViewAllGeneralTasks)
           SizedBox(
             width: double.infinity,
             height: 42,
@@ -3586,7 +4185,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                   children: [
                     IconButton(
                       icon: Icon(Icons.arrow_back_rounded, color: textTitle, size: 20),
-                      onPressed: () => setState(() => _selectedProject = null),
+                      onPressed: () => setState(() {
+                        _selectedProject = null;
+                        _selectedProjectFilterId = null;
+                        _projectDetails = null;
+                      }),
                       tooltip: 'Back to Projects',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -3631,16 +4234,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                       ),
                     ),
                     if (_canCreateTask)
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 8 : 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          elevation: 1,
-                        ),
-                        onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: Text(isMobile ? 'Task' : 'New Task', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      ),
+                      // ElevatedButton.icon(
+                      //   style: ElevatedButton.styleFrom(
+                      //     padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 8 : 10),
+                      //     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      //     elevation: 1,
+                      //   ),
+                      //   onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
+                      //   icon: const Icon(Icons.add, size: 16),
+                      //   label: Text(isMobile ? 'Task' : 'New Task', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      // ),
                     const SizedBox(width: 6),
                     // 🟢 Sirf tabhi 3-dots menu dikhao agar Edit ya Delete ki permission ho
                     if (_canEditProject || _canDeleteProject)
@@ -4626,11 +5229,6 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
         : nextStatus == 'REVIEW'
             ? 'Review'
             : (nextStatus == 'DONE' ? 'Complete' : 'Reopen');
-    final nextIcon = nextStatus == 'IN_PROGRESS'
-        ? Icons.play_arrow_rounded
-        : nextStatus == 'REVIEW'
-            ? Icons.fact_check_rounded
-            : (nextStatus == 'DONE' ? Icons.check_rounded : Icons.replay_rounded);
 
     final isMobile = MediaQuery.of(context).size.width < 820;
     final mobileTextTitle = widget.isDark ? Colors.white : const Color(0xFF0F172A);
@@ -4655,15 +5253,13 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
       );
     }
 
-    final cardTitleColor = isDone
-        ? widget.textTitle.withValues(alpha: 0.72)
-        : widget.textTitle;
+    final priorityLabel = priority.isEmpty
+        ? 'Medium'
+        : '${priority[0].toUpperCase()}${priority.substring(1).toLowerCase()}';
 
     final baseBorderColor = isOverdue
-        ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-        : isDone
-            ? const Color(0xFF10B981).withValues(alpha: 0.28)
-            : widget.cardBorder;
+        ? const Color(0xFFFCA5A5)
+        : widget.cardBorder;
 
     final hoverBorderColor = isOverdue
         ? const Color(0xFFEF4444).withValues(alpha: 0.7)
@@ -4676,72 +5272,61 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        margin: const EdgeInsets.only(bottom: 11),
-        transform: Matrix4.translationValues(0, _hovered ? -3 : 0, 0),
+        margin: const EdgeInsets.only(bottom: 10),
+        transform: Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
         decoration: BoxDecoration(
-          color: isDone ? widget.taskCardBg.withValues(alpha: 0.84) : widget.taskCardBg,
-          borderRadius: BorderRadius.circular(15),
+          color: widget.taskCardBg,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: _hovered ? hoverBorderColor : baseBorderColor,
-            width: _hovered ? 1.4 : (isOverdue ? 1.3 : 1.1),
+            width: _hovered ? 1.3 : 1.0,
           ),
           boxShadow: const [],
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(12),
             onTap: widget.onTap,
-            hoverColor: _accent.withValues(alpha: 0.03),
+            hoverColor: _accent.withValues(alpha: 0.02),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                         decoration: BoxDecoration(
-                          color: priorityColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
+                          color: priorityColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 5,
-                              height: 5,
-                              decoration: BoxDecoration(color: priorityColor, shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              priority,
-                              style: TextStyle(
-                                color: priorityColor,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          priorityLabel,
+                          style: TextStyle(
+                            color: priorityColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       if (task['task_id'] != null) ...[
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Text(
                           '#${task['task_id']}',
                           style: TextStyle(
-                            color: widget.textSub.withValues(alpha: 0.55),
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600,
+                            color: widget.textSub,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                       const Spacer(),
                       if (widget.canEdit)
                         IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 15, color: Color(0xFF10B981)),
+                          icon: Icon(Icons.edit_outlined, size: 15, color: widget.textSub),
                           tooltip: 'Edit task',
                           splashRadius: 14,
                           padding: EdgeInsets.zero,
@@ -4751,7 +5336,7 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                       if (widget.canDelete) ...[
                         if (widget.canEdit) const SizedBox(width: 2),
                         IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 15, color: Colors.redAccent),
+                          icon: Icon(Icons.delete_outline, size: 15, color: widget.textSub),
                           tooltip: 'Delete task',
                           splashRadius: 14,
                           padding: EdgeInsets.zero,
@@ -4761,7 +5346,7 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
                     task['title'] ?? 'Untitled',
                     maxLines: 3,
@@ -4877,29 +5462,22 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                             onTap: () => widget.onStatusChange(task['task_id'], nextStatus),
                             borderRadius: BorderRadius.circular(8),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                               decoration: BoxDecoration(
-                                color: widget.columnColor.withValues(alpha: 0.14),
+                                color: widget.isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: widget.columnColor.withValues(alpha: 0.24),
-                                  width: 0.9,
+                                  color: widget.cardBorder,
+                                  width: 1.0,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(nextIcon, size: 12, color: widget.columnColor),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    nextLabel,
-                                    style: TextStyle(
-                                      color: widget.columnColor,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                nextLabel,
+                                style: const TextStyle(
+                                  color: Color(0xFF059669),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -5638,6 +6216,298 @@ class _HoverCardItemState extends State<_HoverCardItem> {
               padding: widget.padding ?? const EdgeInsets.all(12),
               child: widget.child,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DropdownSearchItem<T> {
+  const _DropdownSearchItem({
+    required this.value,
+    required this.label,
+    this.subtitle = '',
+    required this.searchText,
+  });
+
+  final T value;
+  final String label;
+  final String subtitle;
+  final String searchText;
+}
+
+class _SearchableOverlayDropdown<T> extends StatefulWidget {
+  const _SearchableOverlayDropdown({
+    required this.hint,
+    required this.selectedValue,
+    required this.items,
+    required this.onSelected,
+    required this.isDark,
+    required this.fillColor,
+    required this.borderColor,
+    required this.textTitle,
+    required this.textSub,
+    this.height = 40,
+    this.fontSize = 13,
+    this.maxLabelWidth = 160,
+    this.dropdownWidth = 270,
+  });
+
+  final String hint;
+  final T? selectedValue;
+  final List<_DropdownSearchItem<T>> items;
+  final ValueChanged<T?> onSelected;
+  final bool isDark;
+  final Color fillColor;
+  final Color borderColor;
+  final Color textTitle;
+  final Color textSub;
+  final double height;
+  final double fontSize;
+  final double maxLabelWidth;
+  final double dropdownWidth;
+
+  @override
+  State<_SearchableOverlayDropdown<T>> createState() =>
+      _SearchableOverlayDropdownState<T>();
+}
+
+class _SearchableOverlayDropdownState<T>
+    extends State<_SearchableOverlayDropdown<T>> {
+  final LayerLink _layerLink = LayerLink();
+  OverlayEntry? _overlayEntry;
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void _toggleDropdown() {
+    if (_overlayEntry != null) {
+      _removeOverlay();
+      return;
+    }
+
+    _searchCtrl.clear();
+    final overlay = Overlay.of(context);
+    final bg = widget.isDark ? const Color(0xFF0F172A) : Colors.white;
+
+    _overlayEntry = OverlayEntry(
+      builder: (ctx) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _removeOverlay,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Positioned(
+            width: widget.dropdownWidth,
+            child: CompositedTransformFollower(
+              link: _layerLink,
+              showWhenUnlinked: false,
+              offset: Offset(0, widget.height + 4),
+              child: Material(
+                elevation: 8,
+                color: bg,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: widget.borderColor),
+                  ),
+                  child: StatefulBuilder(
+                    builder: (ctx, setOverlayState) {
+                      final q = _searchCtrl.text.trim().toLowerCase();
+                      final filtered = q.isEmpty
+                          ? widget.items
+                          : widget.items
+                              .where((i) => i.searchText.toLowerCase().contains(q))
+                              .toList();
+
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                            child: SizedBox(
+                              height: 36,
+                              child: TextField(
+                                controller: _searchCtrl,
+                                autofocus: true,
+                                onChanged: (_) => setOverlayState(() {}),
+                                style: TextStyle(color: widget.textTitle, fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Search...',
+                                  hintStyle: TextStyle(color: widget.textSub, fontSize: 12),
+                                  prefixIcon: Icon(Icons.search_rounded, size: 16, color: widget.textSub),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(color: Color(0xFF059669), width: 1.2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Divider(height: 1, color: widget.borderColor),
+                          Flexible(
+                            child: ListView(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              shrinkWrap: true,
+                              children: [
+                                if (widget.selectedValue != null)
+                                  InkWell(
+                                    onTap: () {
+                                      _removeOverlay();
+                                      widget.onSelected(null);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.clear_rounded, size: 15, color: widget.textSub),
+                                          const SizedBox(width: 6),
+                                          Text('Clear selection', style: TextStyle(color: widget.textSub, fontSize: 12)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                if (filtered.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 16),
+                                    child: Center(
+                                      child: Text('No match found', style: TextStyle(color: widget.textSub, fontSize: 12)),
+                                    ),
+                                  )
+                                else
+                                  ...filtered.map((item) {
+                                    final isSelected = item.value == widget.selectedValue;
+                                    return InkWell(
+                                      onTap: () {
+                                        _removeOverlay();
+                                        widget.onSelected(item.value);
+                                      },
+                                      child: Container(
+                                        color: isSelected
+                                            ? const Color(0xFF059669).withValues(alpha: 0.08)
+                                            : Colors.transparent,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    item.label,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: widget.textTitle,
+                                                      fontSize: 12.5,
+                                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                                    ),
+                                                  ),
+                                                  if (item.subtitle.isNotEmpty)
+                                                    Text(
+                                                      item.subtitle,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(color: widget.textSub, fontSize: 11),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (isSelected)
+                                              const Icon(Icons.check_rounded, size: 16, color: Color(0xFF059669)),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    overlay.insert(_overlayEntry!);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedItem = widget.selectedValue == null
+        ? null
+        : widget.items.cast<_DropdownSearchItem<T>?>().firstWhere(
+              (i) => i?.value == widget.selectedValue,
+              orElse: () => null,
+            );
+    final isSelected = selectedItem != null;
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: InkWell(
+        onTap: _toggleDropdown,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: widget.height,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: widget.fillColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? const Color(0xFF059669) : widget.borderColor,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: widget.maxLabelWidth),
+                child: Text(
+                  selectedItem?.label ?? widget.hint,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected ? widget.textTitle : widget.textSub,
+                    fontSize: widget.fontSize,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: widget.textSub),
+            ],
           ),
         ),
       ),

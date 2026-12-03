@@ -32,6 +32,9 @@ app.use('/api/finance', financeRoutes);
 const salaryComponentRoutes = require('./modules/04_finance/salary_components/components.routes');
 app.use('/api/payroll/components', salaryComponentRoutes);
 
+const salaryRulesRoutes = require('./modules/04_finance/salary_rules/rules.routes');
+app.use('/api/payroll/rules', salaryRulesRoutes);
+
 const salaryTemplateRoutes = require('./modules/04_finance/salary_templates/templates.routes');
 app.use('/api/payroll', salaryTemplateRoutes);
 

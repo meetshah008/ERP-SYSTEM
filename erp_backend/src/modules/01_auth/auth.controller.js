@@ -34,10 +34,13 @@ exports.registerCompany = async (req, res) => {
     }
 
     // B. Insert Company
+    const now = new Date();
+    const fyYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+    const defaultFyStart = `${fyYear}-04-01`;
     const [compResult] = await connection.query(
       `INSERT INTO COMPANY (company_code, name, tax_id, currency, financial_year_start)
        VALUES (?, ?, ?, ?, ?)`,
-      [company_code, company_name, tax_id || null, currency || 'INR', financial_year_start || '2026-04-01']
+      [company_code, company_name, tax_id || null, currency || 'INR', financial_year_start || defaultFyStart]
     );
     const companyId = compResult.insertId;
 

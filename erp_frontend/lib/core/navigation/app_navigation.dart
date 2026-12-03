@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/04_hr_module/attendance_screen.dart';
+import '../../features/04_hr_module/attendance_settings_screen.dart';
 import '../../features/04_hr_module/biometric_import_screen.dart';
 import '../../features/04_hr_module/departments_screen.dart';
 import '../../features/04_hr_module/employee_management_screen.dart';
@@ -9,6 +10,9 @@ import '../../features/04_hr_module/salary_increment_screen.dart';
 import '../../features/05_tasks/project_edit_screen.dart';
 import '../../features/05_tasks/project_tasks_screen.dart';
 import '../../features/05_tasks/task_form_screen.dart';
+import '../../features/06_finance/salary_components/salary_components_screen.dart';
+import '../../features/06_finance/salary_payroll/payroll_processing_screen.dart';
+import '../../features/06_finance/salary_templates/salary_templates_screen.dart';
 import '../network/session_manager.dart';
 
 /// Logical module a navigation entry belongs to.
@@ -140,11 +144,35 @@ abstract final class AppNavCatalog {
         ),
         AppNavItem(
           id: 'hr_payroll',
-          label: 'Payroll & Increments',
-          icon: Icons.payments_outlined,
+          label: 'Salary Increment',
+          icon: Icons.trending_up_rounded,
           module: AppNavModule.hr,
           permissionKey: 'salary_manage_increment',
           screenBuilder: () => const SalaryIncrementScreen(),
+        ),
+        AppNavItem(
+          id: 'attendance_settings',
+          label: 'Attendance Setting',
+          icon: Icons.tune_rounded,
+          module: AppNavModule.hr,
+          permissionKey: 'attendance_settings_manage',
+          screenBuilder: () => const AttendanceSettingsScreen(),
+        ),
+        AppNavItem(
+          id: 'hr_salary_templates',
+          label: 'Salary Templates',
+          icon: Icons.layers_outlined,
+          module: AppNavModule.hr,
+          permissionKey: 'salary_templates_manage',
+          screenBuilder: () => const SalaryTemplatesScreen(),
+        ),
+        AppNavItem(
+          id: 'hr_salary_components',
+          label: 'Salary Components',
+          icon: Icons.tune_outlined,
+          module: AppNavModule.hr,
+          permissionKey: 'salary_components_manage',
+          screenBuilder: () => const SalaryComponentsScreen(),
         ),
       ],
     ),
@@ -229,6 +257,14 @@ abstract final class AppNavCatalog {
           // not as a separate pushed route, so it always becomes visible.
           targetMenu: 'General Tasks',
         ),
+        AppNavItem(
+          id: 'tasks_review',
+          label: 'Task Review',
+          icon: Icons.fact_check_outlined,
+          module: AppNavModule.projects,
+          permissionKey: 'tasks_review',
+          targetMenu: 'Task Review',
+        ),
       ],
     ),
     const AppNavGroup(
@@ -290,6 +326,14 @@ abstract final class AppNavCatalog {
           permissionKey: 'finance_view_reports',
           targetMenu: 'Accounts & Finance',
         ),
+        AppNavItem(
+          id: 'finance_payroll',
+          label: 'Salary & Payroll',
+          icon: Icons.payments_outlined,
+          module: AppNavModule.finance,
+          permissionKey: 'payroll_view',
+          screenBuilder: _openPayrollProcessing,
+        ),
       ],
     ),
     const AppNavGroup(
@@ -298,14 +342,14 @@ abstract final class AppNavCatalog {
       icon: Icons.settings_outlined,
       items: [
         AppNavItem(
-          id: 'settings_logs',
-          label: 'Settings & Logs',
-          icon: Icons.settings_outlined,
+          id: 'my_portal',
+          label: 'My Portal',
+          icon: Icons.person_outline_rounded,
           module: AppNavModule.system,
-          // Settings is a personal workspace screen (theme, profile, logout),
+          // My Portal is a personal workspace screen (profile, leave balance, work, access requests),
           // so it stays visible to every role.
           permissionKey: null,
-          targetMenu: 'Settings & Logs',
+          targetMenu: 'My Portal',
         ),
       ],
     ),
@@ -315,6 +359,9 @@ abstract final class AppNavCatalog {
   static Widget _openProjectTasks() => const ProjectTasksScreen();
   static Widget _openProjectEdit() => const ProjectEditScreen();
   static Widget _openTaskForm() => const TaskFormScreen();
+  static Widget _openPayrollProcessing() => const PayrollProcessingScreen();
+  static Widget _openSalaryTemplates() => const SalaryTemplatesScreen();
+  static Widget _openSalaryComponents() => const SalaryComponentsScreen();
 
   static List<AppNavItem> get allItems =>
       groups.expand((group) => group.items).toList();
@@ -385,7 +432,7 @@ abstract final class AppNavResolver {
     // permissions tell us which module that manager owns.
     final seededProjectsManager = lower == 'module manager' &&
         (permissions['tasks_view'] ?? false) &&
-        !(permissions['hr_view_directory'] ?? false);
+        !(permissions['hr_manage_staff'] ?? false);
 
     return roleNamesProjectManager || seededProjectsManager;
   }

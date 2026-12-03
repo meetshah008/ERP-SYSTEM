@@ -10,13 +10,17 @@ import '../../core/utils/display_name.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../02_auth/login_screen.dart';
 import '../04_hr_module/employee_management_screen.dart';
+import '../04_hr_module/employee_onboarding_screen.dart';
 import '../04_hr_module/attendance_screen.dart';
+import '../04_hr_module/biometric_import_screen.dart';
 import '../../core/theme/theme_controller.dart';
 import '../04_hr_module/leave_management_screen.dart';
 import '../../core/widgets/animated_donut_chart.dart';
 import '../../core/widgets/mobile_ui.dart';
 import '../../core/widgets/mobile_carousel.dart';
 import '../05_tasks/project_tasks_screen.dart';
+import '../05_tasks/project_edit_screen.dart';
+import '../05_tasks/task_review_screen.dart';
 import '../04_hr_module/employee_details_screen.dart';
 import '../04_hr_module/salary_increment_screen.dart';
 import '../04_hr_module/departments_screen.dart';
@@ -26,14 +30,15 @@ import '../../core/navigation/app_navigation.dart';
 import '../../core/widgets/permission_sidebar.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../04_hr_module/attendance_settings_screen.dart';
-import '../04_hr_module/attendance_master_screen.dart';
 import '../06_finance/finance_screen.dart';
 import '../06_finance/finance_hub_screen.dart';
 import '../06_finance/bank_expenses/quick_bank_expense_tab.dart';
 import '../06_finance/salary_components/salary_components_screen.dart';
+import '../06_finance/salary_rules/salary_rules_screen.dart';
 import '../06_finance/salary_payroll/payroll_processing_screen.dart';
 import '../06_finance/salary_templates/salary_templates_screen.dart';
-import '../04_hr_module/hr_category_master_screen.dart';
+import 'my_portal_screen.dart';
+// import '../04_hr_module/hr_category_master_screen.dart'; // HR Category disabled
 /// Dashboard cards are a company-wide overview, so they never send
 /// role/employee narrowing filters. Those filters belong to the detailed
 /// Projects/Tasks screens; sending them here made every non-admin role's
@@ -140,6 +145,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // Kaunsa tab abhi active hai
   String _selectedMenu = 'Dashboard';
+  String? _selectedSubMenu;
+  Widget? _workspaceCustomScreen;
+  final GlobalKey<NavigatorState> _contentNavigatorKey = GlobalKey<NavigatorState>();
+  final ValueNotifier<int> _workspaceVersion = ValueNotifier<int>(0);
   final Set<String> _expandedNavGroups = {'HR & Employees', 'Accounts & Finance'};
 
   // Blur-out transition between bottom-nav tabs (mobile only).
@@ -154,6 +163,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   bool _isLoadingStats = true;
   List<dynamic> _employees = [];
   List<dynamic> _departments = [];
+  List<dynamic> _pendingApprovals = [];
   bool _isLoadingDepts = true;
   int _totalProjects = 0;
   int _pendingProjects = 0;
@@ -166,12 +176,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   int _unreadNotifCount = 0;
   List<dynamic> _notifications = [];
   Timer? _notifTimer;
+  bool _hasPendingReviewTasks = false;
 
   bool get _hasReviewTaskDot {
+    if (_hasPendingReviewTasks) return true;
     return _notifications.any(
           (n) =>
       (n['is_read'] == 0 || n['is_read'] == false) &&
-          n['type'] == 'TASK_REVIEW_REQUEST',
+          (n['type'] == 'TASK_REVIEW_REQUEST' || n['type'] == 'TASK_REVIEW_ASSIGNED'),
+    );
+  }
+
+  bool get _hasLeaveDot {
+    if (_hasPermission('leaves_approve') &&
+        _pendingApprovals.any((a) => a is Map && a['kind'] == 'leave')) {
+      return true;
+    }
+    return _notifications.any(
+      (n) =>
+          (n['is_read'] == 0 || n['is_read'] == false) &&
+          ((_hasPermission('leaves_approve') && n['type'] == 'LEAVE_REQUEST') ||
+              n['type'] == 'LEAVE_STATUS'),
     );
   }
 
@@ -185,7 +210,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<AppNavGroup> _navGroups = const [];
   String _activeNavId = 'dashboard';
 
-  bool get _useDynamicSidebar => widget.role != 'Super Admin';
+  bool get _useDynamicSidebar => false;
 
   @override
   void initState() {
@@ -320,6 +345,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   bool get _hasAnyHrAccess {
     if (widget.role == 'Super Admin') return true;
     return _hasPermission('hr_view_directory') ||
+        _hasPermission('hr_manage_departments') ||
         _hasPermission('attendance_view_logs') ||
         _hasPermission('leaves_apply') ||
         _hasPermission('leaves_approve');
@@ -327,32 +353,50 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   /// Guards the older dashboard shortcuts as well. Super Admin resolves to
   /// `true` for every key, so its navigation behaviour stays identical.
+  void _openWorkspaceModule(
+    String menu, {
+    String? subMenu,
+    Widget? customScreen,
+  }) {
+    setState(() {
+      _selectedMenu = menu;
+      _selectedSubMenu = subMenu;
+      _workspaceCustomScreen = customScreen;
+      if (subMenu != null) {
+        _expandedNavGroups.add(menu);
+      }
+    });
+    _workspaceVersion.value++;
+    final nav = _contentNavigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+  }
+
+  Future<T?> _pushInWorkspace<T>(Widget screen) {
+    final nav = _contentNavigatorKey.currentState;
+    if (nav != null) {
+      return nav.push<T>(MaterialPageRoute(builder: (_) => screen));
+    }
+    return Navigator.push<T>(
+      context,
+      MaterialPageRoute(builder: (_) => screen),
+    );
+  }
+
   Future<void> _pushGuarded(
     Widget screen, {
     required String permissionKey,
     required String moduleTitle,
   }) async {
     if (!_hasPermission(permissionKey)) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AccessDeniedScreen(moduleTitle: moduleTitle),
-        ),
-      );
+      await _pushInWorkspace(AccessDeniedScreen(moduleTitle: moduleTitle));
       return;
     }
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => screen),
-    );
+    await _pushInWorkspace(screen);
   }
 
   /// Single entry point for the permission-driven sidebar.
-  ///
-  /// The permission is checked again on click so a revoked permission is
-  /// honoured even before the next session reload. Target tabs still use the
-  /// existing dashboard content switcher; screen items push the same existing
-  /// pages as before, wrapped in a guard so direct pushes are also blocked.
   Future<void> _onDynamicNavSelected(AppNavItem item) async {
     if (!AppNavResolver.canOpen(
       widget.role,
@@ -360,12 +404,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       item.permissionKey,
     )) {
       if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => AccessDeniedScreen(moduleTitle: item.label),
-          ),
-        );
+        await _pushInWorkspace(AccessDeniedScreen(moduleTitle: item.label));
       }
       return;
     }
@@ -373,7 +412,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     setState(() => _activeNavId = item.id);
 
     if (item.targetMenu != null) {
-      setState(() => _selectedMenu = item.targetMenu!);
+      _openWorkspaceModule(item.targetMenu!);
       return;
     }
 
@@ -389,13 +428,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             child: screen,
           );
 
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => routedScreen),
+    final parentMenu = switch (item.module) {
+      AppNavModule.hr => 'HR & Employees',
+      AppNavModule.finance => 'Accounts & Finance',
+      AppNavModule.projects => 'Projects & Tasks',
+      AppNavModule.inventory => 'Inventory & Stock',
+      AppNavModule.manufacturing => 'Manufacturing & BOM',
+      AppNavModule.system => 'My Portal',
+      AppNavModule.general => 'Dashboard',
+    };
+    _openWorkspaceModule(
+      parentMenu,
+      subMenu: item.label,
+      customScreen: routedScreen,
     );
-    if (mounted) {
-      setState(() => _activeNavId = 'dashboard');
-    }
   }
 
   // 1. BACKEND SE LIVE DATA FETCH KARNA
@@ -463,6 +509,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         }
       } catch (e) {
         debugPrint('Dashboard departments fetch failed: $e');
+      }
+
+      // 4B. Pending Approvals (Leaves & Module Access)
+      try {
+        final appRes = await ApiClient.get(Uri.parse('$_apiHost/api/hr/pending-approvals'), headers: headers);
+        if (appRes.statusCode == 200) {
+          final appData = jsonDecode(appRes.body);
+          if (appData['success'] == true && appData['data'] is List) {
+            _pendingApprovals = appData['data'];
+          }
+        } else {
+          final lvRes = await ApiClient.get(Uri.parse('$_apiHost/api/hr/leaves'), headers: headers);
+          if (lvRes.statusCode == 200) {
+            final lvData = jsonDecode(lvRes.body);
+            if (lvData['success'] == true && lvData['data'] is List) {
+              _pendingApprovals = (lvData['data'] as List)
+                  .where((l) => l is Map && (l['status'] ?? '').toString().trim().toLowerCase() == 'pending')
+                  .map((l) {
+                    final days = int.tryParse('${l['total_days'] ?? 1}') ?? 1;
+                    return {
+                      'kind': 'leave',
+                      'id': l['leave_id'],
+                      'name': l['full_name'] ?? 'Employee',
+                      'subtitle': '${l['leave_type'] ?? 'Leave'}, $days ${days == 1 ? 'day' : 'days'}',
+                    };
+                  })
+                  .toList();
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Dashboard pending approvals fetch failed: $e');
       }
 
       // 5. Projects Fetch Karna & Stats Calculate Karna
@@ -537,147 +615,374 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           });
         }
       }
+
+      if (_hasPermission('leaves_approve') || widget.role.trim().toLowerCase().contains('admin')) {
+        final appRes = await ApiClient.get(Uri.parse('$_apiHost/api/hr/pending-approvals'));
+        if (appRes.statusCode == 200 && mounted) {
+          final appJson = jsonDecode(appRes.body);
+          if (appJson['success'] == true && appJson['data'] is List) {
+            setState(() => _pendingApprovals = appJson['data']);
+          }
+        }
+      }
+
+      if (_hasPermission('tasks_review') || _hasPermission('tasks_approve')) {
+        final tParams = buildTaskQueryParams(
+          role: role,
+          permissions: _permissions,
+          employeeId: _sessionEmployeeId,
+          userId: userId,
+        );
+        final tQuery = tParams.isNotEmpty ? '?${tParams.join('&')}' : '';
+        final tRes = await ApiClient.get(Uri.parse('$_apiHost/api/tasks$tQuery'));
+        if (tRes.statusCode == 200 && mounted) {
+          final tJson = jsonDecode(tRes.body);
+          final list = (tJson['data'] as List?) ?? [];
+          final isAdm = role.trim().toLowerCase() == 'super admin' || role.trim().toLowerCase() == 'admin';
+          final hasPending = list.any((t) {
+            final st = (t['status'] ?? '').toString().trim().toUpperCase();
+            if (st != 'REVIEW') return false;
+            if (isAdm || _hasPermission('tasks_approve')) return true;
+            final revs = (t['reviewers'] as List?) ?? [];
+            if (revs.isEmpty || _sessionEmployeeId == null) return true;
+            return revs.any((r) => int.tryParse('${r['employee_id'] ?? ''}') == _sessionEmployeeId);
+          });
+          if (_hasPendingReviewTasks != hasPending && mounted) {
+            setState(() => _hasPendingReviewTasks = hasPending);
+          }
+        }
+      }
     } catch (_) {}
   }
 
-  // 🔔 NOTIFICATIONS POPUP DIALOG
+  // 🔔 NOTIFICATIONS POPOVER PANEL
   void _showNotificationsDialog() {
+    String filterTab = 'ALL'; // 'ALL' | 'UNREAD'
     showDialog(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.25),
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           final isDark = ThemeController.isDarkMode.value;
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF059669).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+          final isDesktop = MediaQuery.sizeOf(context).width >= 700;
+          final panelBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+          final borderCol = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+          final titleCol = isDark ? Colors.white : const Color(0xFF0F172A);
+          final subCol = isDark ? Colors.white60 : const Color(0xFF64748B);
+
+          final unreadList = _notifications.where((n) => n['is_read'] == 0 || n['is_read'] == false).toList();
+          final visibleList = filterTab == 'UNREAD' ? unreadList : _notifications;
+
+          IconData iconForType(String type) {
+            if (type == 'LEAVE_REQUEST') return Icons.event_note_rounded;
+            if (type == 'TASK_REVIEW_REQUEST' || type == 'TASK_REVIEW_ASSIGNED') return Icons.fact_check_rounded;
+            if (type == 'TASK_ASSIGNED' || type == 'TASK_APPROVED' || type == 'PROJECT_ASSIGNED') {
+              return Icons.assignment_turned_in_rounded;
+            }
+            return Icons.notifications_rounded;
+          }
+
+          Color colorForType(String type) {
+            if (type == 'LEAVE_REQUEST') return const Color(0xFFD97706);
+            if (type == 'TASK_REVIEW_REQUEST' || type == 'TASK_REVIEW_ASSIGNED') return const Color(0xFF7C3AED);
+            if (type == 'TASK_ASSIGNED' || type == 'TASK_APPROVED' || type == 'PROJECT_ASSIGNED') {
+              return const Color(0xFF059669);
+            }
+            return const Color(0xFF0284C7);
+          }
+
+          return Align(
+            alignment: isDesktop ? Alignment.topRight : Alignment.center,
+            child: Padding(
+              padding: isDesktop
+                  ? const EdgeInsets.only(top: 58, right: 20, left: 20)
+                  : const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: isDesktop ? 420 : double.infinity,
+                  constraints: BoxConstraints(maxHeight: isDesktop ? 500 : 460),
+                  decoration: BoxDecoration(
+                    color: panelBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderCol),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
                       ),
-                      child: const Icon(Icons.notifications_active_rounded, color: Color(0xFF10B981), size: 18),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Notifications',
-                      style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A), fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                TextButton(
-                  onPressed: () async {
-                    try {
-                      final session = await SessionManager.getUserSession();
-                      final userId = session['userId'];
-                      final role = widget.role;
-                      final canApproveLeaves = _hasPermission('leaves_approve');
-
-                      final queryParts = <String>[];
-                      if (userId != null) queryParts.add('user_id=$userId');
-                      if (role.isNotEmpty) queryParts.add('role=${Uri.encodeComponent(role)}');
-                      queryParts.add('can_approve_leaves=$canApproveLeaves');
-
-                      String url = '$_apiHost/api/hr/notifications/mark-all-read';
-                      if (queryParts.isNotEmpty) {
-                        url += '?${queryParts.join('&')}';
-                      }
-
-                      await ApiClient.put(Uri.parse(url));
-                      _fetchNotifications();
-                    } catch (_) {}
-                    if (mounted) Navigator.pop(ctx);
-                  },
-                  child: const Text('Mark all read', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
-            content: SizedBox(
-              width: 420,
-              height: 380,
-              child: _notifications.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.notifications_off_outlined, size: 48, color: isDark ? Colors.white24 : Colors.black26),
-                          const SizedBox(height: 10),
-                          Text('No notifications yet', style: TextStyle(color: isDark ? Colors.white54 : Colors.black54, fontSize: 13)),
-                        ],
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: _notifications.length,
-                      separatorBuilder: (_, __) => Divider(height: 1, color: isDark ? Colors.white10 : Colors.black12),
-                      itemBuilder: (ctx, i) {
-                        final n = _notifications[i];
-                        final isRead = n['is_read'] == 1 || n['is_read'] == true;
-                        final type = n['type'] ?? 'GENERAL';
-                        final dateStr = n['created_at'] != null ? n['created_at'].toString().split('T')[0] : '';
-
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                          leading: CircleAvatar(
-                            radius: 18,
-                            backgroundColor: isRead
-                                ? (isDark ? Colors.white10 : Colors.black12)
-                                : const Color(0xFF059669).withValues(alpha: 0.2),
-                            child: Icon(
-                              type == 'LEAVE_REQUEST' ? Icons.event_note_rounded : Icons.notifications_rounded,
-                              color: isRead ? (isDark ? Colors.white38 : Colors.black38) : const Color(0xFF10B981),
-                              size: 18,
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF059669).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.notifications_active_rounded, color: Color(0xFF059669), size: 18),
                             ),
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
+                            const SizedBox(width: 10),
+                            Text(
+                              'Notifications',
+                              style: TextStyle(color: titleCol, fontSize: 15.5, fontWeight: FontWeight.w700),
+                            ),
+                            if (_unreadNotifCount > 0) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF059669).withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
                                 child: Text(
-                                  n['title'] ?? '',
-                                  style: TextStyle(
-                                    color: isDark ? (isRead ? Colors.white70 : Colors.white) : (isRead ? Colors.black54 : const Color(0xFF0F172A)),
-                                    fontSize: 13,
-                                    fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
-                                  ),
+                                  '$_unreadNotifCount new',
+                                  style: const TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.w700),
                                 ),
                               ),
-                              if (dateStr.isNotEmpty)
-                                Text(dateStr, style: TextStyle(color: isDark ? Colors.white38 : Colors.black38, fontSize: 10.5)),
                             ],
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Text(
-                              n['message'] ?? '',
-                              style: TextStyle(
-                                color: isDark ? (isRead ? Colors.white38 : Colors.white70) : (isRead ? Colors.black38 : Colors.black87),
-                                fontSize: 11.5,
+                            const Spacer(),
+                            if (unreadList.isNotEmpty)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () async {
+                                  try {
+                                    final session = await SessionManager.getUserSession();
+                                    final userId = session['userId'];
+                                    final role = widget.role;
+                                    final canApproveLeaves = _hasPermission('leaves_approve');
+
+                                    final queryParts = <String>[];
+                                    if (userId != null) queryParts.add('user_id=$userId');
+                                    if (role.isNotEmpty) queryParts.add('role=${Uri.encodeComponent(role)}');
+                                    queryParts.add('can_approve_leaves=$canApproveLeaves');
+
+                                    String url = '$_apiHost/api/hr/notifications/mark-all-read';
+                                    if (queryParts.isNotEmpty) {
+                                      url += '?${queryParts.join('&')}';
+                                    }
+
+                                    await ApiClient.put(Uri.parse(url));
+                                    await _fetchNotifications();
+                                    setDialogState(() {});
+                                  } catch (_) {}
+                                },
+                                child: const Text(
+                                  'Mark all read',
+                                  style: TextStyle(color: Color(0xFF059669), fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
                               ),
+                            IconButton(
+                              icon: Icon(Icons.close_rounded, size: 18, color: subCol),
+                              padding: const EdgeInsets.all(6),
+                              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                              onPressed: () => Navigator.pop(ctx),
                             ),
-                          ),
-                          onTap: () async {
-                            try {
-                              await ApiClient.put(Uri.parse('$_apiHost/api/hr/notifications/${n['notification_id']}/read'));
-                              _fetchNotifications();
-                            } catch (_) {}
-                            if (mounted) {
-                              Navigator.pop(ctx);
-                              if (type == 'LEAVE_REQUEST') {
-                                await _pushGuarded(
-                                  const LeaveManagementScreen(),
-                                  permissionKey: 'leaves_approve',
-                                  moduleTitle: 'Staff Leave Approvals',
-                                );
-                              }
-                            }
-                          },
-                        );
-                      },
-                    ),
+                          ],
+                        ),
+                      ),
+
+                      // Filter Pills (All / Unread)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Row(
+                          children: [
+                            _notifFilterChip(
+                              label: 'All (${_notifications.length})',
+                              selected: filterTab == 'ALL',
+                              onTap: () => setDialogState(() => filterTab = 'ALL'),
+                              isDark: isDark,
+                            ),
+                            const SizedBox(width: 8),
+                            _notifFilterChip(
+                              label: 'Unread (${unreadList.length})',
+                              selected: filterTab == 'UNREAD',
+                              onTap: () => setDialogState(() => filterTab = 'UNREAD'),
+                              isDark: isDark,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: borderCol),
+
+                      // List
+                      Flexible(
+                        child: visibleList.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 52,
+                                      height: 52,
+                                      decoration: BoxDecoration(
+                                        color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(Icons.notifications_none_rounded, size: 26, color: subCol),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      filterTab == 'UNREAD' ? 'All caught up!' : 'No notifications yet',
+                                      style: TextStyle(color: titleCol, fontSize: 14, fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      filterTab == 'UNREAD'
+                                          ? 'You have no unread notifications.'
+                                          : 'New updates for tasks and leaves will appear here.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: subCol, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                shrinkWrap: true,
+                                itemCount: visibleList.length,
+                                separatorBuilder: (_, _) => Divider(height: 1, color: borderCol),
+                                itemBuilder: (ctx, i) {
+                                  final n = visibleList[i];
+                                  final isRead = n['is_read'] == 1 || n['is_read'] == true;
+                                  final type = (n['type'] ?? 'GENERAL').toString();
+                                  final dateStr = n['created_at'] != null
+                                      ? n['created_at'].toString().split('T')[0]
+                                      : '';
+                                  final accent = colorForType(type);
+
+                                  return InkWell(
+                                    onTap: () async {
+                                      try {
+                                        await ApiClient.put(
+                                          Uri.parse('$_apiHost/api/hr/notifications/${n['notification_id']}/read'),
+                                        );
+                                        _fetchNotifications();
+                                      } catch (_) {}
+                                      if (mounted) {
+                                        Navigator.pop(ctx);
+                                        if (type == 'LEAVE_REQUEST') {
+                                          await _pushGuarded(
+                                            const LeaveManagementScreen(),
+                                            permissionKey: 'leaves_approve',
+                                            moduleTitle: 'Staff Leave Approvals',
+                                          );
+                                        } else if (type == 'TASK_REVIEW_REQUEST' || type == 'TASK_REVIEW_ASSIGNED') {
+                                          _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review');
+                                        } else if (type == 'TASK_ASSIGNED') {
+                                          if (_hasPermission('tasks_view') ||
+                                              _hasPermission('tasks_create_assign')) {
+                                            _openWorkspaceModule('General Tasks');
+                                          } else {
+                                            _openWorkspaceModule('Projects & Tasks');
+                                          }
+                                        }
+                                      }
+                                    },
+                                    child: Container(
+                                      color: isRead
+                                          ? Colors.transparent
+                                          : (isDark
+                                              ? const Color(0xFF059669).withValues(alpha: 0.08)
+                                              : const Color(0xFFF0FDF4)),
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Container(
+                                            width: 36,
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              color: isRead
+                                                  ? (isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF1F5F9))
+                                                  : accent.withValues(alpha: 0.14),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(
+                                              iconForType(type),
+                                              color: isRead ? subCol : accent,
+                                              size: 18,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        '${n['title'] ?? ''}',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(
+                                                          color: isRead ? subCol : titleCol,
+                                                          fontSize: 13,
+                                                          fontWeight: isRead ? FontWeight.w500 : FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (dateStr.isNotEmpty) ...[
+                                                      const SizedBox(width: 8),
+                                                      Text(
+                                                        dateStr,
+                                                        style: TextStyle(color: subCol, fontSize: 10.5),
+                                                      ),
+                                                    ],
+                                                    if (!isRead) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        width: 7,
+                                                        height: 7,
+                                                        decoration: BoxDecoration(
+                                                          color: accent,
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  '${n['message'] ?? ''}',
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: isRead ? subCol : (isDark ? Colors.white70 : const Color(0xFF334155)),
+                                                    fontSize: 12,
+                                                    height: 1.35,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           );
         },
@@ -685,63 +990,107 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
+  Widget _notifFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    required bool isDark,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFF059669).withValues(alpha: 0.12)
+              : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC)),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF059669).withValues(alpha: 0.4)
+                : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? const Color(0xFF059669) : (isDark ? Colors.white70 : const Color(0xFF64748B)),
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
   // 🔔 NOTIFICATION BELL BUTTON WITH RED BADGE WIDGET
   Widget _buildNotificationBell(bool isDark) {
+    final badgeText = _unreadNotifCount > 99 ? '99+' : '$_unreadNotifCount';
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.16) : Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.2) : const Color(0xFFE2E8F0),
-            ),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-          ),
-          child: IconButton(
-            icon: Icon(
-              Icons.notifications_outlined,
-              size: 17,
-              color: isDark ? Colors.white : const Color(0xFF475569),
-            ),
-            padding: EdgeInsets.zero,
-            tooltip: 'Notifications',
-            onPressed: () {
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
               _fetchNotifications();
               _showNotificationsDialog();
             },
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark ? Colors.white.withValues(alpha: 0.18) : const Color(0xFFE2E8F0),
+                ),
+                boxShadow: isDark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: Icon(
+                Icons.notifications_none_rounded,
+                size: 20,
+                color: isDark ? Colors.white : const Color(0xFF334155),
+              ),
+            ),
           ),
         ),
         if (_unreadNotifCount > 0)
           Positioned(
-            top: -3,
-            right: -3,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
-                color: Colors.redAccent,
-                shape: BoxShape.circle,
-              ),
-              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-              child: Text(
-                '$_unreadNotifCount',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.bold,
+            top: -5,
+            right: -5,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                    width: 1.5,
+                  ),
                 ),
-                textAlign: TextAlign.center,
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                child: Text(
+                  badgeText,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ),
@@ -767,10 +1116,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         return 0;
       case 'HR & Employees':
         return 1;
+      case 'Accounts & Finance':
+      case 'Inventory & Stock':
+      case 'Manufacturing & BOM':
+        return _hasAnyHrAccess ? 3 : 1;
       case 'Projects & Tasks':
       case 'General Tasks':
+      case 'Personal Tasks':
+      case 'Task Review':
         return 2;
-      case 'Settings & Logs':
+      case 'My Portal':
       default:
         return 3;
     }
@@ -787,14 +1142,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         target = 'Dashboard';
         break;
       case 1:
-        target = 'HR & Employees';
+        if (_hasAnyHrAccess) {
+          target = 'HR & Employees';
+        } else if (_hasPermission('finance_view_reports') ||
+            _hasPermission('finance_manage_accounts')) {
+          target = 'Accounts & Finance';
+        } else if (_hasPermission('inventory_view_stock')) {
+          target = 'Inventory & Stock';
+        } else if (_hasPermission('manufacturing_view_bom')) {
+          target = 'Manufacturing & BOM';
+        } else {
+          target = 'HR & Employees';
+        }
         break;
       case 2:
-        target = 'Projects & Tasks';
+        if (_hasPermission('tasks_view')) {
+          target = 'Projects & Tasks';
+        } else if (_hasPermission('tasks_create_self')) {
+          target = 'Personal Tasks';
+        } else if (_hasPermission('tasks_review') || _hasPermission('tasks_approve')) {
+          target = 'Task Review';
+        } else {
+          target = 'Projects & Tasks';
+        }
         break;
       case 3:
       default:
-        target = 'Settings & Logs';
+        target = 'My Portal';
         break;
     }
 
@@ -816,7 +1190,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final next = _pendingMenu;
     _pendingMenu = null;
     if (next != null) {
-      setState(() => _selectedMenu = next);
+      _openWorkspaceModule(next);
     }
     // New screen starts fully sharp.
     _tabBlurController.value = 0;
@@ -859,6 +1233,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                 role: widget.role,
                                 userName: _effectiveUserName,
                                 hasGeneralTaskDot: _hasReviewTaskDot,
+                                hasLeaveDot: _hasLeaveDot,
                                 activeNavId: _activeNavId,
                                 activeMenu: _selectedMenu,
                                 onItemSelected: _onDynamicNavSelected,
@@ -873,40 +1248,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         children: [
                           if (isDesktop) _buildDesktopHeader(isDark),
                           Expanded(
-                            child: RefreshIndicator(
-                              color: isMobileDevice
-                                  ? (isDark ? Colors.white : const Color(0xFF18181B))
-                                  : MobilePalette.emerald,
-                              backgroundColor: isDark
-                                  ? const Color(0xFF111C2E)
-                                  : Colors.white,
-                              displacement: 26,
-                              onRefresh: () async {
-                                await Future.wait([
-                                  _fetchLiveStats(),
-                                  _fetchNotifications(),
-                                ]);
-                              },
-                              child: SingleChildScrollView(
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(
-                                  parent: BouncingScrollPhysics(),
+                            child: Navigator(
+                              key: _contentNavigatorKey,
+                              reportsRouteUpdateToEngine: false,
+                              onGenerateRoute: (_) => MaterialPageRoute(
+                                builder: (_) => ValueListenableBuilder<int>(
+                                  valueListenable: _workspaceVersion,
+                                  builder: (context, _, __) => _buildWorkspaceRoot(
+                                    isDesktop: MediaQuery.sizeOf(context).width >= 900,
+                                    isDashboard: _selectedMenu == 'Dashboard',
+                                    isMobileDevice: !kIsWeb && MediaQuery.sizeOf(context).width < 900,
+                                    isDark: ThemeController.isDarkMode.value,
+                                  ),
                                 ),
-                                padding: EdgeInsets.fromLTRB(
-                                  isDesktop ? 22.0 : (isDashboard ? 0.0 : 16.0),
-                                  isDesktop ? 22.0 : (isDashboard ? 0.0 : 8.0),
-                                  isDesktop ? 22.0 : (isDashboard ? 0.0 : 16.0),
-                                  isDesktop ? 22.0 : (isMobileDevice ? 96.0 : 126.0), // <-- ~96px on mobile device
-                                ),
-                                // Finance screen has its own TabBarView, which needs a
-                                // bounded height. Giving it an explicit box prevents the
-                                // infinite-height layout crash (white screen).
-                                child: _selectedMenu == 'Accounts & Finance'
-                                    ? SizedBox(
-                                        height: MediaQuery.of(context).size.height * 0.74,
-                                        child: const FinanceHubScreen()
-                                      )
-                                    : _buildSelectedTabContent(isDesktop),
                               ),
                             ),
                           ),
@@ -924,6 +1278,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           canPop: false,
           onPopInvokedWithResult: (didPop, result) async {
             if (didPop) return;
+
+            final innerNav = _contentNavigatorKey.currentState;
+            if (innerNav != null && innerNav.canPop()) {
+              innerNav.pop();
+              return;
+            }
+
+            if (_selectedSubMenu != null || _workspaceCustomScreen != null) {
+              _openWorkspaceModule(_selectedMenu);
+              return;
+            }
+
+            if (_selectedMenu != 'Dashboard') {
+              _openWorkspaceModule('Dashboard');
+              return;
+            }
 
             // Agar dashboard tab par hain to exit confirm karo
             if (_selectedMenu == 'Dashboard') {
@@ -1025,16 +1395,49 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // ================= 📱 FLOATING GLASS BOTTOM NAV =================
   Widget _buildMobileBottomNav(bool isDark) {
-    const labels = ['Home', 'HR & Team', 'Projects', 'Profile'];
-    const icons = [
+    final tab1Label = _hasAnyHrAccess
+        ? 'HR & Team'
+        : (_hasPermission('finance_view_reports') ||
+                _hasPermission('finance_manage_accounts')
+            ? 'Finance'
+            : (_hasPermission('inventory_view_stock')
+                ? 'Inventory'
+                : (_hasPermission('manufacturing_view_bom')
+                    ? 'Production'
+                    : 'HR & Team')));
+    final tab2Label = _hasPermission('tasks_view')
+        ? 'Projects'
+        : (_hasPermission('tasks_create_self') ? 'My Tasks' : 'Projects');
+    final labels = ['Home', tab1Label, tab2Label, 'Profile'];
+    final tab1Icon = _hasAnyHrAccess
+        ? Icons.groups_outlined
+        : (_hasPermission('finance_view_reports') ||
+                _hasPermission('finance_manage_accounts')
+            ? Icons.account_balance_wallet_outlined
+            : (_hasPermission('inventory_view_stock')
+                ? Icons.inventory_2_outlined
+                : (_hasPermission('manufacturing_view_bom')
+                    ? Icons.factory_outlined
+                    : Icons.groups_outlined)));
+    final tab1ActiveIcon = _hasAnyHrAccess
+        ? Icons.groups_rounded
+        : (_hasPermission('finance_view_reports') ||
+                _hasPermission('finance_manage_accounts')
+            ? Icons.account_balance_wallet_rounded
+            : (_hasPermission('inventory_view_stock')
+                ? Icons.inventory_2_rounded
+                : (_hasPermission('manufacturing_view_bom')
+                    ? Icons.factory_rounded
+                    : Icons.groups_rounded)));
+    final icons = [
       Icons.home_outlined,
-      Icons.groups_outlined,
+      tab1Icon,
       Icons.assignment_outlined,
       Icons.person_outline_rounded,
     ];
-    const activeIcons = [
+    final activeIcons = [
       Icons.home_rounded,
-      Icons.groups_rounded,
+      tab1ActiveIcon,
       Icons.assignment_rounded,
       Icons.person_rounded,
     ];
@@ -1095,10 +1498,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
-                              selected ? activeIcons[index] : icons[index],
-                              size: 20,
-                              color: selected ? activeColor : idleColor,
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Icon(
+                                  selected ? activeIcons[index] : icons[index],
+                                  size: 20,
+                                  color: selected ? activeColor : idleColor,
+                                ),
+                                if (index == 2 && _hasReviewTaskDot)
+                                  Positioned(
+                                    top: -2,
+                                    right: -4,
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFEF4444),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                             const SizedBox(height: 3),
                             Text(
@@ -1134,7 +1555,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         return 'HR & Team';
       case 'Projects & Tasks':
         return 'Projects & Tasks';
-      case 'Settings & Logs':
+      case 'My Portal':
         return 'Profile & Settings';
       default:
         return _selectedMenu;
@@ -1147,8 +1568,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         return Icons.groups_rounded;
       case 'Projects & Tasks':
       case 'General Tasks':
+      case 'Personal Tasks':
         return Icons.assignment_rounded;
-      case 'Settings & Logs':
+      case 'My Portal':
         return Icons.person_rounded;
       case 'Inventory & Stock':
         return Icons.inventory_2_rounded;
@@ -1303,74 +1725,124 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       _buildExpandableNavGroup(
                         icon: Icons.people_alt_outlined,
                         title: 'HR & Employees',
+                        showDot: _hasLeaveDot,
                         children: [
                           if (_hasPermission('hr_view_directory'))
                             _buildSubNavItem(
                               Icons.badge_outlined,
                               'Employee Directory',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Employee Directory',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Employee Directory'),
+                            ),
+                          if (_hasPermission('hr_manage_departments'))
+                            _buildSubNavItem(
+                              Icons.domain_rounded,
+                              'Departments',
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Departments',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Departments'),
                             ),
                           if (_hasPermission('attendance_view_logs') || _hasPermission('attendance_import_excel'))
                             _buildSubNavItem(
                               Icons.fingerprint_rounded,
                               'Biometric Import',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Biometric Import',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Biometric Import'),
                             ),
                           if (_hasPermission('leaves_apply') || _hasPermission('leaves_approve'))
                             _buildSubNavItem(
                               Icons.event_busy_rounded,
                               'Staff Leaves',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaveManagementScreen())),
+                              showDot: _hasLeaveDot,
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Staff Leaves',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Staff Leaves'),
                             ),
                           if (_hasPermission('salary_manage_increment'))
                             _buildSubNavItem(
                               Icons.trending_up_rounded,
                               'Salary Increment',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryIncrementScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Salary Increment',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Salary Increment'),
                             ),
-                          if (_hasPermission('attendance_override')) ...[
+                          if (_hasPermission('attendance_settings_manage') || _hasPermission('attendance_override'))
                             _buildSubNavItem(
                               Icons.tune_rounded,
                               'Attendance Setting',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceSettingsScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Attendance Setting',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Attendance Setting'),
                             ),
-                            _buildSubNavItem(
-                              Icons.dataset_rounded,
-                              'Attendance Master',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceMasterScreen())),
-                            ),
-                          ],
-                          if (_hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                          if (_hasPermission('salary_templates_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
                             _buildSubNavItem(
                               Icons.layers_outlined,
                               'Salary Templates',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryTemplatesScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Salary Templates',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Salary Templates'),
                             ),
+                          if (_hasPermission('salary_components_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                            _buildSubNavItem(
+                              Icons.tune_outlined,
+                              'Salary Components',
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Salary Components',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Salary Components'),
+                            ),
+                          /* HR Category disabled
                           if (_hasPermission('hr_manage_staff') || _hasPermission('hr_manage_departments'))
                             _buildSubNavItem(
                               Icons.badge_outlined,
                               'HR Category Master',
-                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HrCategoryMasterScreen())),
+                              isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'HR Category Master',
+                              onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'HR Category Master'),
                             ),
+                          */
                         ],
                       ),
-                    if (_hasPermission('tasks_view'))
+                    if (_hasPermission('tasks_view') ||
+                        _hasPermission('tasks_create_assign') ||
+                        _hasPermission('tasks_review') ||
+                        _hasPermission('tasks_approve') ||
+                        _hasPermission('tasks_create_self'))
                       _buildExpandableNavGroup(
                         icon: Icons.assignment_outlined,
                         title: 'Projects & Tasks',
+                        showDot: _hasReviewTaskDot,
                         children: [
-                          _buildSubNavItem(
-                            Icons.folder_outlined,
-                            'Projects',
-                            isSelected: _selectedMenu == 'Projects & Tasks',
-                            onTap: () => setState(() => _selectedMenu = 'Projects & Tasks'),
-                          ),
-                          if (_hasPermission('tasks_create_self'))
+                          if (_hasPermission('tasks_view'))
                             _buildSubNavItem(
-                              Icons.bolt_rounded,
+                              Icons.view_kanban_outlined,
+                              'Projects & Tasks',
+                              isSelected: _selectedMenu == 'Projects & Tasks' &&
+                                  _selectedSubMenu != 'Task Review',
+                              onTap: () => _openWorkspaceModule('Projects & Tasks'),
+                            ),
+                          if (widget.role != 'Super Admin' &&
+                              (_hasPermission('tasks_view') ||
+                                  _hasPermission('tasks_create_assign')))
+                            _buildSubNavItem(
+                              Icons.list_alt_rounded,
                               'General Tasks',
                               isSelected: _selectedMenu == 'General Tasks',
-                              onTap: () => setState(() => _selectedMenu = 'General Tasks'),
+                              onTap: () => _openWorkspaceModule('General Tasks'),
+                            ),
+                          if (widget.role != 'Super Admin' &&
+                              _hasPermission('tasks_create_self'))
+                            _buildSubNavItem(
+                              Icons.checklist_rounded,
+                              'Personal Tasks',
+                              isSelected: _selectedMenu == 'Personal Tasks',
+                              onTap: () => _openWorkspaceModule('Personal Tasks'),
+                            ),
+                          if (_hasPermission('tasks_review') ||
+                              _hasPermission('tasks_approve'))
+                            _buildSubNavItem(
+                              Icons.fact_check_outlined,
+                              'Task Review',
+                              isSelected: (_selectedMenu == 'Projects & Tasks' &&
+                                      _selectedSubMenu == 'Task Review') ||
+                                  _selectedMenu == 'Task Review',
+                              showDot: _hasReviewTaskDot,
+                              onTap: () => _openWorkspaceModule(
+                                'Projects & Tasks',
+                                subMenu: 'Task Review',
+                              ),
                             ),
                         ],
                       ),
@@ -1380,52 +1852,42 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       _buildNavItem(Icons.factory_outlined, 'Manufacturing & BOM'),
                     if (_hasPermission('finance_view_reports') ||
                         _hasPermission('finance_manage_accounts') ||
-                        _hasPermission('finance_create_voucher'))
+                        _hasPermission('finance_create_voucher') ||
+                        _hasPermission('payroll_view') ||
+                        _hasPermission('payroll_manage') ||
+                        _hasPermission('salary_rules_view'))
                       _buildExpandableNavGroup(
                         icon: Icons.account_balance_wallet_outlined,
                         title: 'Accounts & Finance',
                         children: [
-                          _buildSubNavItem(
-                            Icons.account_balance_outlined,
-                            'Bank & Expenses',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => Scaffold(
-                                  backgroundColor: Colors.white,
-                                  appBar: AppBar(
-                                    title: const Text('Bank & Expenses'),
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Colors.black,
-                                    surfaceTintColor: Colors.white,
-                                    elevation: 0,
-                                  ),
-                                  body: QuickBankExpenseTab(
-                                    canAddExpense: _hasPermission('finance_create_voucher'),
-                                    onExpenseAdded: () {},
-                                  ),
-                                ),
-                              ),
+                          if (_hasPermission('finance_view_reports') ||
+                              _hasPermission('finance_manage_accounts') ||
+                              _hasPermission('finance_create_voucher'))
+                            _buildSubNavItem(
+                              Icons.account_balance_outlined,
+                              'Bank & Expenses',
+                              isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Bank & Expenses',
+                              onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Bank & Expenses'),
                             ),
-                          ),
-                          _buildSubNavItem(
-                            Icons.payments_outlined,
-                            'Salary & Payroll',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayrollProcessingScreen())),
-                          ),
-                          _buildSubNavItem(
-                            Icons.layers_outlined,
-                            'Salary Templates',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryTemplatesScreen())),
-                          ),
-                          _buildSubNavItem(
-                            Icons.tune_outlined,
-                            'Salary Components',
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SalaryComponentsScreen())),
-                          ),
+                          if (_hasPermission('payroll_view') ||
+                              _hasPermission('payroll_manage') ||
+                              _hasPermission('finance_view_reports'))
+                            _buildSubNavItem(
+                              Icons.payments_outlined,
+                              'Salary & Payroll',
+                              isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Salary & Payroll',
+                              onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Salary & Payroll'),
+                            ),
+                          if (_hasPermission('salary_rules_view'))
+                            _buildSubNavItem(
+                              Icons.gavel_outlined,
+                              'Salary Rules & Rates',
+                              isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Salary Rules & Rates',
+                              onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Salary Rules & Rates'),
+                            ),
                         ],
                       ),
-                    _buildNavItem(Icons.settings_outlined, 'Settings & Logs'),
+                    _buildNavItem(Icons.person_outline_rounded, 'My Portal'),
                   ],
                 ),
               ),
@@ -1434,9 +1896,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: EnterpriseColors.sidebarDeep,
-                  borderRadius: BorderRadius.circular(EnterpriseRadius.lg),
-                  border: Border.all(color: EnterpriseColors.sidebarHover),
+                  color: const Color(0xFF1A3125),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF2B4C3B)),
                 ),
                 child: Row(
                   children: [
@@ -1485,10 +1947,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     required IconData icon,
     required String title,
     required List<Widget> children,
+    bool showDot = false,
   }) {
     final isExpanded = _expandedNavGroups.contains(title);
-    final isSelected = _selectedMenu == title ||
-        (title == 'Projects & Tasks' && _selectedMenu == 'General Tasks');
+    const isSelected = false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1496,14 +1958,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           padding: const EdgeInsets.only(bottom: 4.0),
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: () => setState(() {
-              _selectedMenu = title;
-              if (isExpanded) {
-                _expandedNavGroups.remove(title);
-              } else {
-                _expandedNavGroups.add(title);
-              }
-            }),
+            onTap: () {
+              setState(() {
+                if (isExpanded) {
+                  _expandedNavGroups.remove(title);
+                } else {
+                  _expandedNavGroups.add(title);
+                }
+              });
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
@@ -1540,6 +2003,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (showDot)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   if (children.isNotEmpty)
                     Icon(
                       isExpanded
@@ -1580,6 +2053,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     String title, {
     required VoidCallback onTap,
     bool isSelected = false,
+    bool showDot = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2.0),
@@ -1617,6 +2091,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (showDot)
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.only(left: 6),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEF4444),
+                    shape: BoxShape.circle,
+                  ),
+                ),
             ],
           ),
         ),
@@ -1630,7 +2114,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       padding: const EdgeInsets.only(bottom: 6.0),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => _selectedMenu = title),
+        onTap: () => _openWorkspaceModule(title),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
@@ -1699,14 +2183,65 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           const Spacer(),
           // 🔔 Live Notification Bell (with unread badge)
           _buildNotificationBell(isDark),
-          const SizedBox(width: 145), // Space for the theme toggle pill
         ],
       ),
     );
   }
 
   // ================= 4. DYNAMIC VIEW SWITCHER =================
+  Widget _buildWorkspaceRoot({
+    required bool isDesktop,
+    required bool isDashboard,
+    required bool isMobileDevice,
+    required bool isDark,
+  }) {
+    if (_workspaceCustomScreen != null) {
+      return _workspaceCustomScreen!;
+    }
+    if (_selectedMenu == 'Accounts & Finance' ||
+        (_selectedMenu == 'HR & Employees' && _selectedSubMenu != null)) {
+      return _buildSelectedTabContent(isDesktop);
+    }
+    return Container(
+      color: (!isDark &&
+              (_selectedMenu == 'Dashboard' ||
+                  _selectedMenu == 'Projects & Tasks' ||
+                  _selectedMenu == 'General Tasks' ||
+                  _selectedMenu == 'Personal Tasks'))
+          ? Colors.white
+          : null,
+      child: RefreshIndicator(
+        color: isMobileDevice
+            ? (isDark ? Colors.white : const Color(0xFF18181B))
+            : MobilePalette.emerald,
+        backgroundColor: isDark ? const Color(0xFF111C2E) : Colors.white,
+        displacement: 26,
+        onRefresh: () async {
+          await Future.wait([
+            _fetchLiveStats(),
+            _fetchNotifications(),
+          ]);
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            isDesktop ? 22.0 : (isDashboard ? 0.0 : 16.0),
+            isDesktop ? 22.0 : (isDashboard ? 0.0 : 8.0),
+            isDesktop ? 22.0 : (isDashboard ? 0.0 : 16.0),
+            isDesktop ? 22.0 : (isMobileDevice ? 96.0 : 126.0),
+          ),
+          child: _buildSelectedTabContent(isDesktop),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSelectedTabContent(bool isDesktop) {
+    if (_workspaceCustomScreen != null) {
+      return _workspaceCustomScreen!;
+    }
     switch (_selectedMenu) {
       case 'Dashboard':
         return isDesktop ? _buildDashboardOverview() : _buildMobileDashboardView();
@@ -1714,10 +2249,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         if (!_hasAnyHrAccess) {
           return _buildAccessDeniedView('HR & Employees');
         }
-        return MediaQuery.sizeOf(context).width < 700
-            ? _buildMobileHrHub()
-            : _buildHRHub();
+        switch (_selectedSubMenu) {
+          case 'Employee Directory':
+            return const EmployeeManagementScreen();
+          case 'Departments':
+            return const DepartmentsScreen();
+          case 'Biometric Import':
+            return const AttendanceScreen();
+          case 'Staff Leaves':
+            return const LeaveManagementScreen();
+          case 'Salary Increment':
+            return const SalaryIncrementScreen();
+          case 'Attendance Setting':
+            return const AttendanceSettingsScreen();
+          case 'Salary Templates':
+            return const SalaryTemplatesScreen();
+          case 'Salary Components':
+            return const SalaryComponentsScreen();
+          // case 'HR Category Master':
+          //   return const HrCategoryMasterScreen();
+          default:
+            if (!isDesktop) {
+              return _buildMobileHrHub();
+            }
+            // Desktop hub page commented out — parent group only expands/collapses sub-items
+            // return _buildHRHub();
+            return const EmployeeManagementScreen();
+        }
       case 'Projects & Tasks':
+        if (_selectedSubMenu == 'Task Review') {
+          if (!_hasPermission('tasks_review') && !_hasPermission('tasks_approve')) {
+            return _buildAccessDeniedView('Task Review');
+          }
+          return TaskReviewScreen(onReviewChanged: _fetchNotifications);
+        }
         if (!_hasPermission('tasks_view')) {
           return _buildAccessDeniedView('Projects & Tasks');
         }
@@ -1725,14 +2290,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           key: ValueKey('project_tasks_projects_view'),
           initialTopView: 0,
         );
+      case 'Task Review':
+        if (!_hasPermission('tasks_review') && !_hasPermission('tasks_approve')) {
+          return _buildAccessDeniedView('Task Review');
+        }
+        return TaskReviewScreen(onReviewChanged: _fetchNotifications);
       case 'General Tasks':
-        if (!_hasPermission('tasks_create_self')) {
+        if (!_hasPermission('tasks_view') && !_hasPermission('tasks_create_assign')) {
           return _buildAccessDeniedView('General Tasks');
         }
         // Same existing board, opened directly on its General Tasks tab.
         return const ProjectTasksScreen(
           key: ValueKey('project_tasks_general_view'),
           initialTopView: 1,
+        );
+      case 'Personal Tasks':
+        if (!_hasPermission('tasks_create_self')) {
+          return _buildAccessDeniedView('Personal Tasks');
+        }
+        return const ProjectTasksScreen(
+          key: ValueKey('project_tasks_personal_view'),
+          initialTopView: 2,
         );
       case 'Inventory & Stock':
         if (!_hasPermission('inventory_view_stock')) {
@@ -1750,10 +2328,41 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             !_hasPermission('finance_create_voucher')) {
           return _buildAccessDeniedView('Accounts & Finance');
         }
-        return const FinanceHubScreen();
-      case 'Settings & Logs':
-        // Reachable by all users so they can switch theme, inspect their workspace, and log out.
-        return _buildSettingsAndMoreView();
+        switch (_selectedSubMenu) {
+          case 'Bank & Expenses':
+            return Scaffold(
+              backgroundColor: Colors.white,
+              appBar: AppBar(
+                title: const Text('Bank & Expenses'),
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                surfaceTintColor: Colors.white,
+                elevation: 0,
+                automaticallyImplyLeading: false,
+              ),
+              body: QuickBankExpenseTab(
+                canAddExpense: _hasPermission('finance_create_voucher'),
+                onExpenseAdded: () {},
+              ),
+            );
+          case 'Salary & Payroll':
+            return const PayrollProcessingScreen();
+          case 'Salary Templates':
+            return const SalaryTemplatesScreen();
+          case 'Salary Components':
+            return const SalaryComponentsScreen();
+          case 'Salary Rules & Rates':
+            return const SalaryRulesScreen();
+          default:
+            if (!isDesktop) {
+              return const FinanceHubScreen();
+            }
+            // Desktop hub page commented out — parent group only expands/collapses sub-items
+            // return const FinanceHubScreen();
+            return const PayrollProcessingScreen();
+        }
+      case 'My Portal':
+        return _buildMyPortalView();
       default:
         return isDesktop ? _buildDashboardOverview() : _buildMobileDashboardView();
     }
@@ -2197,7 +2806,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             isDark: isDark,
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            onTap: () => setState(() => _selectedMenu = 'Settings & Logs'),
+            onTap: () => setState(() => _selectedMenu = 'My Portal'),
             child: Row(
               children: [
                 MobileGradientIcon(
@@ -2269,11 +2878,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
         onSelected: (value) {
           switch (value) {
-            case 'theme':
-              ThemeController.toggleTheme();
+            case 'personal_tasks':
+              _openWorkspaceModule('Personal Tasks');
+              break;
+            case 'task_review':
+              _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review');
+              break;
+            case 'finance':
+              _openWorkspaceModule('Accounts & Finance');
+              break;
+            case 'payroll':
+              _pushInWorkspace(const PayrollProcessingScreen());
+              break;
+            case 'salary_templates':
+              _pushInWorkspace(const SalaryTemplatesScreen());
+              break;
+            case 'salary_components':
+              _pushInWorkspace(const SalaryComponentsScreen());
+              break;
+            case 'inventory':
+              _openWorkspaceModule('Inventory & Stock');
+              break;
+            case 'manufacturing':
+              _openWorkspaceModule('Manufacturing & BOM');
               break;
             case 'settings':
-              setState(() => _selectedMenu = 'Settings & Logs');
+              setState(() => _selectedMenu = 'My Portal');
               break;
             case 'logout':
               _handleLogout();
@@ -2281,22 +2911,118 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           }
         },
         itemBuilder: (context) => [
-          PopupMenuItem(
-            value: 'theme',
-            child: Row(
-              children: [
-                Icon(
-                  isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                  size: 17,
-                  color: isDark
-                      ? MobilePalette.amber
-                      : const Color(0xFF475569),
-                ),
-                const SizedBox(width: 10),
-                Text(isDark ? 'Switch to light' : 'Switch to dark'),
-              ],
+          if (_hasPermission('tasks_create_self'))
+            const PopupMenuItem(
+              value: 'personal_tasks',
+              child: Row(
+                children: [
+                  Icon(Icons.checklist_outlined, size: 17, color: Color(0xFF059669)),
+                  SizedBox(width: 10),
+                  Text('Personal Tasks'),
+                ],
+              ),
             ),
-          ),
+          if (_hasPermission('tasks_review') || _hasPermission('tasks_approve'))
+            PopupMenuItem(
+              value: 'task_review',
+              child: Row(
+                children: [
+                  const Icon(Icons.fact_check_outlined, size: 17, color: Color(0xFF7C3AED)),
+                  const SizedBox(width: 10),
+                  const Expanded(child: Text('Task Review')),
+                  if (_hasReviewTaskDot)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (_hasPermission('finance_view_reports') ||
+              _hasPermission('finance_manage_accounts') ||
+              _hasPermission('finance_create_voucher'))
+            const PopupMenuItem(
+              value: 'finance',
+              child: Row(
+                children: [
+                  Icon(Icons.account_balance_wallet_outlined, size: 17, color: Color(0xFF059669)),
+                  SizedBox(width: 10),
+                  Text('Accounts & Finance'),
+                ],
+              ),
+            ),
+          if (_hasPermission('payroll_view') ||
+              _hasPermission('payroll_manage') ||
+              _hasPermission('finance_view_reports'))
+            const PopupMenuItem(
+              value: 'payroll',
+              child: Row(
+                children: [
+                  Icon(Icons.payments_outlined, size: 17, color: Color(0xFF0284C7)),
+                  SizedBox(width: 10),
+                  Text('Salary & Payroll'),
+                ],
+              ),
+            ),
+          if (_hasPermission('salary_templates_manage') ||
+              _hasPermission('payroll_manage') ||
+              _hasPermission('finance_view_reports'))
+            const PopupMenuItem(
+              value: 'salary_templates',
+              child: Row(
+                children: [
+                  Icon(Icons.layers_outlined, size: 17, color: Color(0xFF0EA5E9)),
+                  SizedBox(width: 10),
+                  Text('Salary Templates'),
+                ],
+              ),
+            ),
+          if (_hasPermission('salary_components_manage') ||
+              _hasPermission('payroll_manage') ||
+              _hasPermission('finance_view_reports'))
+            const PopupMenuItem(
+              value: 'salary_components',
+              child: Row(
+                children: [
+                  Icon(Icons.tune_outlined, size: 17, color: Color(0xFF6366F1)),
+                  SizedBox(width: 10),
+                  Text('Salary Components'),
+                ],
+              ),
+            ),
+          if (_hasPermission('inventory_view_stock'))
+            const PopupMenuItem(
+              value: 'inventory',
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 17, color: Color(0xFF0D9488)),
+                  SizedBox(width: 10),
+                  Text('Inventory & Stock'),
+                ],
+              ),
+            ),
+          if (_hasPermission('manufacturing_view_bom'))
+            const PopupMenuItem(
+              value: 'manufacturing',
+              child: Row(
+                children: [
+                  Icon(Icons.factory_outlined, size: 17, color: Color(0xFFD97706)),
+                  SizedBox(width: 10),
+                  Text('Manufacturing & BOM'),
+                ],
+              ),
+            ),
+          if (_hasPermission('tasks_review') ||
+              _hasPermission('tasks_approve') ||
+              _hasPermission('finance_view_reports') ||
+              _hasPermission('payroll_view') ||
+              _hasPermission('inventory_view_stock') ||
+              _hasPermission('manufacturing_view_bom'))
+            const PopupMenuDivider(),
           const PopupMenuItem(
             value: 'settings',
             child: Row(
@@ -2433,7 +3159,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           metricLabel: 'visibility',
           icon: Icons.auto_awesome_rounded,
           accent: MobilePalette.emerald,
-          onTap: () => setState(() => _selectedMenu = 'Settings & Logs'),
+          onTap: () => setState(() => _selectedMenu = 'My Portal'),
         ),
       );
     }
@@ -2529,7 +3255,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       subtitle: 'Profile, theme & security',
       icon: Icons.tune_rounded,
       accent: MobilePalette.violet,
-      onTap: () => setState(() => _selectedMenu = 'Settings & Logs'),
+      onTap: () => setState(() => _selectedMenu = 'My Portal'),
     );
 
     return Column(
@@ -2539,7 +3265,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           title: 'Explore Modules',
           subtitle: 'Swipe through your connected workspace',
           actionLabel: 'All',
-          onAction: () => setState(() => _selectedMenu = 'Settings & Logs'),
+          onAction: () => setState(() => _selectedMenu = 'My Portal'),
           isDark: isDark,
         ),
         const SizedBox(height: 10),
@@ -2578,12 +3304,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         initials: '+',
         color: MobilePalette.emerald,
         add: true,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const EmployeeManagementScreen(),
-          ),
-        ).then((_) => _fetchLiveStats()),
+        onTap: () => _pushInWorkspace(const EmployeeManagementScreen()).then((_) => _fetchLiveStats()),
       ),
     ];
 
@@ -2747,10 +3468,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           icon: Icons.fingerprint_rounded,
           color: MobilePalette.rose,
           isDark: isDark,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AttendanceScreen()),
-          ),
+          onTap: () => _pushInWorkspace(const AttendanceScreen()),
         ),
       );
     }
@@ -2761,10 +3479,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           icon: Icons.event_available_rounded,
           color: MobilePalette.violet,
           isDark: isDark,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const LeaveManagementScreen()),
-          ),
+          onTap: () => _pushInWorkspace(const LeaveManagementScreen()),
         ),
       );
     }
@@ -2780,6 +3495,51 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               : null,
           onTap: () =>
               setState(() => _selectedMenu = 'Projects & Tasks'),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_view') || _hasPermission('tasks_create_assign')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'General Tasks',
+          icon: Icons.list_alt_rounded,
+          color: const Color(0xFF0284C7),
+          isDark: isDark,
+          onTap: () => _openWorkspaceModule('General Tasks'),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_create_self')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Personal Tasks',
+          icon: Icons.checklist_rounded,
+          color: const Color(0xFF059669),
+          isDark: isDark,
+          onTap: () => _openWorkspaceModule('Personal Tasks'),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_review') || _hasPermission('tasks_approve')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Task Review',
+          icon: Icons.fact_check_rounded,
+          color: const Color(0xFF7C3AED),
+          isDark: isDark,
+          badge: _hasReviewTaskDot ? '•' : null,
+          onTap: () => _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review'),
+        ),
+      );
+    }
+    if (_hasPermission('hr_manage_departments')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Departments',
+          icon: Icons.account_tree_outlined,
+          color: const Color(0xFF8B5CF6),
+          isDark: isDark,
+          onTap: () => _pushInWorkspace(const DepartmentsScreen()),
         ),
       );
     }
@@ -2806,6 +3566,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
+    if ((_hasPermission('payroll_view') || _hasPermission('payroll_manage')) &&
+        !_hasPermission('finance_view_reports')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Payroll',
+          icon: Icons.payments_rounded,
+          color: MobilePalette.emerald,
+          isDark: isDark,
+          onTap: () => _pushInWorkspace(const PayrollProcessingScreen()),
+        ),
+      );
+    }
     if (_hasPermission('finance_view_reports')) {
       tiles.add(
         MobileActionTile(
@@ -2823,7 +3595,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         icon: Icons.grid_view_rounded,
         color: const Color(0xFF64748B),
         isDark: isDark,
-        onTap: () => setState(() => _selectedMenu = 'Settings & Logs'),
+        onTap: () => setState(() => _selectedMenu = 'My Portal'),
       ),
     );
 
@@ -2950,12 +3722,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           isDark: isDark,
           radius: 20,
           padding: const EdgeInsets.all(16),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const EmployeeManagementScreen(),
-            ),
-          ).then((_) => _fetchLiveStats()),
+          onTap: () => _pushInWorkspace(const EmployeeManagementScreen()).then((_) => _fetchLiveStats()),
           child: Row(
             children: [
               MobileGradientIcon(
@@ -3167,12 +3934,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (!mounted) return;
 
     if (canViewLifecycle || isOwnProfile) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => EmployeeDetailsScreen(employeeId: emp['employee_id']),
-        ),
-      );
+      _pushInWorkspace(EmployeeDetailsScreen(employeeId: emp['employee_id']));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -3187,6 +3949,349 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ================= 📊 EXECUTIVE COMMAND DASHBOARD OVERVIEW (FROSTED GLASS) =================
+  Widget _buildEmployeesByDepartmentCard(
+    Color cardBg,
+    Color cardBorder,
+    Color textTitle,
+    Color textSub,
+    bool isDark,
+  ) {
+    final counts = <String, int>{};
+    for (final raw in _employees) {
+      if (raw is! Map) continue;
+      final deptRaw = (raw['department_name'] ?? raw['department'] ?? '').toString().trim();
+      final dept = deptRaw.isEmpty ? 'Other' : deptRaw;
+      counts[dept] = (counts[dept] ?? 0) + 1;
+    }
+
+    final sorted = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    const palette = [
+      Color(0xFF0B6E4F), // Deep Emerald
+      Color(0xFF2563EB), // Royal Blue
+      Color(0xFF7C3AED), // Violet
+      Color(0xFFD97706), // Amber
+      Color(0xFF0EA5E9), // Sky
+      Color(0xFFEC4899), // Pink
+    ];
+
+    final totalStaff = _employees.length;
+    final segments = sorted.isEmpty
+        ? [
+            ChartSegment(
+              label: 'No staff',
+              value: 1,
+              color: isDark ? Colors.white24 : const Color(0xFFE2E8F0),
+            ),
+          ]
+        : [
+            for (int i = 0; i < sorted.length; i++)
+              ChartSegment(
+                label: sorted[i].key,
+                value: sorted[i].value.toDouble(),
+                color: palette[i % palette.length],
+              ),
+          ];
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: cardBorder, width: 1),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Employees by department',
+                style: TextStyle(
+                  color: textTitle,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Active headcount',
+                style: TextStyle(color: textSub, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: AnimatedDonutChart(
+              centerTitle: '$totalStaff',
+              centerSubtitle: 'staff',
+              size: 160,
+              strokeWidth: 22,
+              showLegend: false,
+              segments: segments,
+            ),
+          ),
+          const SizedBox(height: 18),
+          if (sorted.isEmpty)
+            Center(
+              child: Text(
+                'No employees yet',
+                style: TextStyle(color: textSub, fontSize: 12),
+              ),
+            )
+          else
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < (sorted.length > 5 ? 5 : sorted.length); i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: palette[i % palette.length],
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                sorted[i].key,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textSub,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${sorted[i].value}',
+                              style: TextStyle(
+                                color: textTitle,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppraisalOverviewSection(
+    Color cardBg,
+    Color cardBorder,
+    Color textTitle,
+    Color textSub,
+    bool isDark,
+  ) {
+    final donutCard = Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: cardBorder, width: 1),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Appraisal Index',
+                      style: TextStyle(
+                        color: textTitle,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Live workforce attendance, tasks & quality',
+                      style: TextStyle(color: textSub, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF059669).withValues(alpha: isDark ? 0.2 : 0.10),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Live Score',
+                  style: TextStyle(
+                    color: Color(0xFF059669),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: AnimatedDonutChart(
+              centerTitle: _hasPerformanceData ? '${_appraisalIndex.toStringAsFixed(1)}%' : '0%',
+              centerSubtitle: 'Appraisal Index',
+              size: 184,
+              strokeWidth: 22,
+              segments: [
+                ChartSegment(
+                  label: 'Attendance (${_attendanceRate.toStringAsFixed(0)}%)',
+                  value: _hasPerformanceData ? (_attendanceRate > 0 ? _attendanceRate : 1.0) : 33.3,
+                  color: const Color(0xFF22C55E),
+                ),
+                ChartSegment(
+                  label: 'Tasks (${_taskRate.toStringAsFixed(0)}%)',
+                  value: _hasPerformanceData ? (_taskRate > 0 ? _taskRate : 1.0) : 33.3,
+                  color: const Color(0xFF0284C7),
+                ),
+                ChartSegment(
+                  label: 'Quality (${_qualityRate.toStringAsFixed(0)}%)',
+                  value: _hasPerformanceData ? (_qualityRate > 0 ? _qualityRate : 1.0) : 33.3,
+                  color: const Color(0xFFF59E0B),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final breakdownColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          child: Text(
+            'Performance Breakdown',
+            style: TextStyle(
+              color: textTitle,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        _buildBreakdownCard(
+          icon: Icons.fingerprint_rounded,
+          title: 'Attendance & Punctuality',
+          subtitle: _hasPerformanceData
+              ? '${_attendanceRate.toStringAsFixed(0)}% on-time shift record'
+              : 'No biometric check-in data yet',
+          percentText: '${_attendanceRate.toStringAsFixed(0)}%',
+          trendText: _attendanceRate >= 90 ? '+2.4%' : (_attendanceRate > 0 ? 'Normal' : '0%'),
+          progressValue: (_attendanceRate / 100.0).clamp(0.0, 1.0),
+          progressColor: const Color(0xFF22C55E),
+          cardBg: cardBg,
+          cardBorder: cardBorder,
+          textTitle: textTitle,
+          textSub: textSub,
+          isDark: isDark,
+        ),
+        const SizedBox(height: 12),
+        _buildBreakdownCard(
+          icon: Icons.assignment_turned_in_rounded,
+          title: 'Production Tasks Done',
+          subtitle: _hasPerformanceData
+              ? '${_taskRate.toStringAsFixed(0)}% work orders completed'
+              : 'No tasks assigned yet',
+          percentText: '${_taskRate.toStringAsFixed(0)}%',
+          trendText: _taskRate >= 80 ? '+3.1%' : (_taskRate > 0 ? 'Active' : '0%'),
+          progressValue: (_taskRate / 100.0).clamp(0.0, 1.0),
+          progressColor: const Color(0xFF0284C7),
+          cardBg: cardBg,
+          cardBorder: cardBorder,
+          textTitle: textTitle,
+          textSub: textSub,
+          isDark: isDark,
+        ),
+        const SizedBox(height: 12),
+        _buildBreakdownCard(
+          icon: Icons.verified_rounded,
+          title: 'Quality & Zero Defects',
+          subtitle: _hasPerformanceData
+              ? '${_qualityRate.toStringAsFixed(0)}% defect-free QA output'
+              : 'No QA logs recorded yet',
+          percentText: '${_qualityRate.toStringAsFixed(0)}%',
+          trendText: _qualityRate >= 90 ? 'Top' : (_qualityRate > 0 ? 'Good' : '0%'),
+          progressValue: (_qualityRate / 100.0).clamp(0.0, 1.0),
+          progressColor: const Color(0xFFF59E0B),
+          cardBg: cardBg,
+          cardBorder: cardBorder,
+          textTitle: textTitle,
+          textSub: textSub,
+          isDark: isDark,
+        ),
+      ],
+    );
+
+    final deptCard = _buildEmployeesByDepartmentCard(
+      cardBg,
+      cardBorder,
+      textTitle,
+      textSub,
+      isDark,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 980) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              deptCard,
+              const SizedBox(height: 16),
+              donutCard,
+              const SizedBox(height: 16),
+              breakdownColumn,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 4, child: deptCard),
+              const SizedBox(width: 16),
+              Expanded(flex: 4, child: donutCard),
+              const SizedBox(width: 16),
+              Expanded(flex: 4, child: breakdownColumn),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildDashboardOverview() {
     final isDark = ThemeController.isDarkMode.value;
 
@@ -3205,18 +4310,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. WELCOME HEADER BANNER (NO PLANT WORD!)
-        Container(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(EnterpriseRadius.lg),
-                border: Border.all(color: cardBorder, width: 1),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x0D000000), blurRadius: 3, offset: Offset(0, 1)),
-                ],
-              ),
-              child: Row(
+        // 1. WELCOME HEADER (Direct on background, no card box)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -3285,7 +4382,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         // 2. 4 LUXURY FROSTED GLASS KPI CARDS
         LayoutBuilder(
@@ -3311,7 +4408,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
                 // 2. Assigned Tasks Card (Ab Clickable hai & "/" ke sath dikhega)
                 InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(22),
                   onTap: () => setState(() => _selectedMenu = 'Projects & Tasks'),
                   child: _buildGlassKpiCard(
                     'Assigned Tasks',
@@ -3325,7 +4422,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
                 // 3. Departments Card (Clickable)
                 InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(22),
                   onTap: _openDepartmentManagementDialog,
                   child: _buildGlassKpiCard(
                     'Departments',
@@ -3339,7 +4436,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
                 // 4. Pending Projects Card (Ab "/" ke sath: 2 / 2 In-Progress)
                 InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(22),
                   onTap: () => setState(() => _selectedMenu = 'Projects & Tasks'),
                   child: _buildGlassKpiCard(
                     'Pending Projects',
@@ -3357,33 +4454,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             );
           },
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        // 3. TWO RICH PANELS WITH FROSTED BLUR
+        // 3. APPRAISAL INDEX DONUT & PERFORMANCE BREAKDOWN
+        _buildAppraisalOverviewSection(cardBg, cardBorder, textTitle, textSub, isDark),
+        const SizedBox(height: 22),
+
+        // 4. PENDING APPROVALS & QUICK ACTIONS
         LayoutBuilder(
           builder: (context, constraints) {
             final isNarrow = constraints.maxWidth < 900;
             return isNarrow
                 ? Column(
               children: [
-                _buildLiveAttendanceFeedPanel(cardBg, cardBorder, textTitle, textSub, isDark),
+                _buildPendingApprovalsPanel(cardBg, cardBorder, textTitle, textSub, isDark),
                 const SizedBox(height: 18),
                 _buildQuickOperationsPanel(cardBg, cardBorder, textTitle, textSub, isDark),
               ],
             )
-                : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 6,
-                  child: _buildLiveAttendanceFeedPanel(cardBg, cardBorder, textTitle, textSub, isDark),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  flex: 5,
-                  child: _buildQuickOperationsPanel(cardBg, cardBorder, textTitle, textSub, isDark),
-                ),
-              ],
+                : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: _buildPendingApprovalsPanel(cardBg, cardBorder, textTitle, textSub, isDark),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    flex: 5,
+                    child: _buildQuickOperationsPanel(cardBg, cardBorder, textTitle, textSub, isDark),
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -4002,7 +5105,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(EnterpriseRadius.lg),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(color: border, width: 1),
             boxShadow: const [
               BoxShadow(
@@ -4046,244 +5149,365 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
     );
   }
-  // 📋 PANEL 1: LIVE BIOMETRIC ATTENDANCE FEED TABLE
-  Widget _buildLiveAttendanceFeedPanel(Color bg, Color border, Color textTitle, Color textSub, bool isDark) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(EnterpriseRadius.lg),
-            border: Border.all(color: border),
-            boxShadow: const [
-              BoxShadow(color: Color(0x0D000000), blurRadius: 3, offset: Offset(0, 1)),
-            ],
+  Future<void> _handlePendingApprovalAction(Map<String, dynamic> item, bool approve) async {
+    final kind = (item['kind'] ?? 'access').toString();
+    final id = item['id'];
+    final status = kind == 'leave'
+        ? (approve ? 'APPROVED' : 'REJECTED')
+        : (approve ? 'Approved' : 'Rejected');
+    final url = kind == 'leave'
+        ? '$_apiHost/api/hr/leaves/$id/status'
+        : '$_apiHost/api/hr/access-requests/$id/status';
+
+    setState(() {
+      _pendingApprovals.removeWhere((e) => e is Map && e['kind'] == kind && e['id'] == id);
+    });
+
+    try {
+      final res = await ApiClient.put(
+        Uri.parse(url),
+        body: jsonEncode({
+          'status': status,
+          if (kind == 'leave' && _sessionUserId != null) 'approved_by': _sessionUserId,
+        }),
+      );
+      _fetchNotifications();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              res.statusCode == 200
+                  ? '${item['name'] ?? 'Request'} ${status.toLowerCase()}'
+                  : 'Failed to update request',
+            ),
+            behavior: SnackBarBehavior.floating,
           ),
-          child: Column(
+        );
+      }
+    } catch (_) {}
+  }
+
+  // 📋 PANEL 1: PENDING APPROVALS (LEAVES & MODULE ACCESS)
+  Widget _buildPendingApprovalsPanel(Color bg, Color border, Color textTitle, Color textSub, bool isDark) {
+    final visible = _pendingApprovals.take(4).toList();
+    final softBg = isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF3F4F1);
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Live Biometric Check-in Roster', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text('Machine verification records for today', style: TextStyle(color: textSub, fontSize: 12)),
-                    ],
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.arrow_forward, size: 14),
-                    label: const Text('View All Logs'),
-                    style: TextButton.styleFrom(foregroundColor: const Color(0xFF10B981)),
-                    onPressed: () {
-                      if (_hasPermission('attendance_view_logs')) {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
-                      } else {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AccessDeniedScreen(moduleTitle: 'Biometric Punch Logs')));
-                      }
-                    },
+                  Text('Pending approvals', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text('Leaves and module access', style: TextStyle(color: textSub, fontSize: 12.5)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCF58A),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${_pendingApprovals.length} new',
+                  style: const TextStyle(color: Color(0xFF101714), fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (visible.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+              decoration: BoxDecoration(
+                color: softBg,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                children: [
+                  Icon(Icons.check_circle_outline_rounded, size: 28, color: textSub),
+                  const SizedBox(height: 8),
+                  Text(
+                    'All caught up! No pending approvals.',
+                    style: TextStyle(color: textSub, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-
-              // Biometric Check-In Roster (Dynamic per company)
-              if (_employees.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
+            )
+          else
+            Column(
+              children: [
+                for (int i = 0; i < visible.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _buildPendingApprovalRow(
+                    Map<String, dynamic>.from(visible[i] as Map),
+                    softBg,
+                    textTitle,
+                    textSub,
+                    isDark,
                   ),
-                  child: Center(
-                    child: Text(
-                      'No biometric check-in logs for today yet.',
-                      style: TextStyle(color: textSub, fontSize: 13),
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: const Color(0xFF059669).withValues(alpha: 0.2),
-                        child: Text(
-                          (_employees[0]['full_name'] != null && _employees[0]['full_name'].toString().isNotEmpty)
-                              ? _employees[0]['full_name'].toString().substring(0, 1).toUpperCase()
-                              : 'E',
-                          style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_employees[0]['full_name'] ?? 'Staff Member', style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.bold)),
-                            Text('${_employees[0]['emp_code'] ?? 'EMP-001'} • Biometric Machine #1001', style: TextStyle(color: textSub, fontSize: 11.5)),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const EnterpriseStatusChip(
-                            '09:15 AM • Present',
-                            status: EnterpriseStatus.active,
-                          ),
-                          const SizedBox(height: 3),
-                          Text('Shift: On-Time', style: TextStyle(color: textSub, fontSize: 11)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 12),
-
-              // Audit Summary Tag
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.2)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline, color: Color(0xFF0284C7), size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '100% of staff registered on offline biometric machine. No late penalties today.',
-                        style: TextStyle(color: isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0369A1), fontSize: 11.5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+                ],
+              ],
+            ),
+        ],
       ),
     );
   }
 
-  // ⚡ PANEL 2: FAST SHORTCUT OPERATIONS & WORK ORDERS
+  Widget _buildPendingApprovalRow(
+    Map<String, dynamic> item,
+    Color softBg,
+    Color textTitle,
+    Color textSub,
+    bool isDark,
+  ) {
+    final name = (item['name'] ?? 'Staff').toString().trim();
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'S';
+    final subtitle = (item['subtitle'] ?? '').toString();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: softBg,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: Color(0xFFDFF3EA),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initial,
+              style: const TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: textSub, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => _handlePendingApprovalAction(item, false),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white10 : Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFE5483B)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => _handlePendingApprovalAction(item, true),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: Color(0xFF0F9D58),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ⚡ PANEL 2: QUICK ACTIONS (2x2 GRID)
   Widget _buildQuickOperationsPanel(Color bg, Color border, Color textTitle, Color textSub, bool isDark) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(EnterpriseRadius.lg),
-            border: Border.all(color: border),
-            boxShadow: const [
-              BoxShadow(color: Color(0x0D000000), blurRadius: 3, offset: Offset(0, 1)),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final softBg = isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF3F4F1);
+
+    Widget quickTile({
+      required String title,
+      required IconData icon,
+      required VoidCallback onTap,
+    }) {
+      bool isHovered = false;
+      return StatefulBuilder(
+        builder: (context, setTileState) {
+          final tileBg = isHovered ? const Color(0xFFDCF58A) : softBg;
+          final fg = isHovered ? const Color(0xFF101714) : textTitle;
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setTileState(() => isHovered = true),
+            onExit: (_) => setTileState(() => isHovered = false),
+            child: GestureDetector(
+              onTap: onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: tileBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isHovered ? const Color(0xFF101714).withValues(alpha: 0.25) : Colors.transparent,
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: isHovered
+                            ? Colors.white
+                            : (isDark ? Colors.white10 : Colors.white),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon, size: 19, color: fg),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: fg, fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Quick actions', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text('Jump straight in', style: TextStyle(color: textSub, fontSize: 12.5)),
+          const SizedBox(height: 16),
+          Row(
             children: [
-              Text('Quick Management Shortcuts', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text('One-click access to active business modules', style: TextStyle(color: textSub, fontSize: 12)),
-              const SizedBox(height: 16),
-
-              // 1. Employee Directory Shortcut
-              _buildShortcutTile(
-                title: 'Employee Directory',
-                subtitle: 'Add new workers, update salaries & codes',
-                icon: Icons.person_add_alt_1,
-                color: const Color(0xFF2563EB),
-                isDark: isDark,
-                textTitle: textTitle,
-                textSub: textSub,
-                onTap: () {
-                  if (_hasPermission('hr_view_directory')) {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen()));
-                  } else {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AccessDeniedScreen(moduleTitle: 'Employee Directory')));
-                  }
-                },
+              Expanded(
+                child: quickTile(
+                  title: 'Add employee',
+                  icon: Icons.person_add_alt_1_outlined,
+                  onTap: () {
+                    if (_hasPermission('hr_manage_staff')) {
+                      _pushInWorkspace(
+                        EmployeeOnboardingScreen(
+                          departments: _departments,
+                          onEmployeeAdded: _fetchLiveStats,
+                        ),
+                      );
+                    } else {
+                      _pushInWorkspace(const AccessDeniedScreen(moduleTitle: 'Onboard Employee'));
+                    }
+                  },
+                ),
               ),
-              const SizedBox(height: 10),
-
-              // 2. Biometric Upload Shortcut
-              _buildShortcutTile(
-                title: 'Upload Biometric Excel',
-                subtitle: 'Process offline face machine log dump',
-                icon: Icons.upload_file_outlined,
-                color: const Color(0xFF059669),
-                isDark: isDark,
-                textTitle: textTitle,
-                textSub: textSub,
-                onTap: () {
-                  if (_hasPermission('attendance_import_excel')) {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen()));
-                  } else {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AccessDeniedScreen(moduleTitle: 'Biometric Attendance Upload')));
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-
-              // 3. Leave Approvals Shortcut
-              _buildShortcutTile(
-                title: 'Staff Leave Approvals',
-                subtitle: 'Manage casual, sick & unpaid leaves',
-                icon: Icons.event_available_outlined,
-                color: const Color(0xFFD97706),
-                isDark: isDark,
-                textTitle: textTitle,
-                textSub: textSub,
-                onTap: () {
-                  if (_hasPermission('leaves_approve')) {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaveManagementScreen()));
-                  } else {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AccessDeniedScreen(moduleTitle: 'Staff Leave Approvals')));
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-
-              // 4. Department Hierarchy Shortcut
-              _buildShortcutTile(
-                title: 'Department Hierarchy & Units',
-                subtitle: 'Manage corporate divisions & staff rosters',
-                icon: Icons.apartment_rounded,
-                color: const Color(0xFF7C3AED),
-                isDark: isDark,
-                textTitle: textTitle,
-                textSub: textSub,
-                onTap: () {
-                  _pushGuarded(
-                    const DepartmentsScreen(),
-                    permissionKey: 'hr_manage_departments',
-                    moduleTitle: 'Department Management',
-                  ).then((_) => _fetchLiveStats());
-                },
+              const SizedBox(width: 12),
+              Expanded(
+                child: quickTile(
+                  title: 'Upload biometric',
+                  icon: Icons.upload_rounded,
+                  onTap: () {
+                    if (_hasPermission('attendance_import_excel')) {
+                      _pushInWorkspace(const BiometricImportScreen());
+                    } else {
+                      _pushInWorkspace(const AccessDeniedScreen(moduleTitle: 'Biometric Attendance Upload'));
+                    }
+                  },
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: quickTile(
+                  title: 'Approve leaves',
+                  icon: Icons.calendar_today_outlined,
+                  onTap: () {
+                    if (_hasPermission('leaves_approve')) {
+                      _pushInWorkspace(const LeaveManagementScreen());
+                    } else {
+                      _pushInWorkspace(const AccessDeniedScreen(moduleTitle: 'Staff Leave Approvals'));
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: quickTile(
+                  title: 'New project',
+                  icon: Icons.check_box_outlined,
+                  onTap: () {
+                    if (_hasPermission('projects_create')) {
+                      _pushInWorkspace(
+                        ProjectEditScreen(
+                          onProjectUpdated: _fetchLiveStats,
+                        ),
+                      );
+                    } else {
+                      _pushInWorkspace(const AccessDeniedScreen(moduleTitle: 'Create Deliverable Project'));
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -4351,12 +5575,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           subtitle: '${_employees.length} staff enrolled',
           icon: Icons.badge_outlined,
           color: MobilePalette.blue,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const EmployeeManagementScreen(),
-            ),
-          ).then((_) => _fetchLiveStats()),
+          onTap: () => _pushInWorkspace(const EmployeeManagementScreen()).then((_) => _fetchLiveStats()),
         ),
       );
     }
@@ -4369,10 +5588,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           subtitle: 'Daily machine punches',
           icon: Icons.fingerprint_rounded,
           color: MobilePalette.emerald,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AttendanceScreen()),
-          ),
+          onTap: () => _pushInWorkspace(const AttendanceScreen()),
         ),
       );
     }
@@ -4384,12 +5600,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           subtitle: 'Apply & approvals',
           icon: Icons.event_busy_rounded,
           color: MobilePalette.amber,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const LeaveManagementScreen(),
-            ),
-          ),
+          onTap: () => _pushInWorkspace(const LeaveManagementScreen()),
         ),
       );
     }
@@ -4401,16 +5612,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           subtitle: 'Hike & appraisals',
           icon: Icons.trending_up_rounded,
           color: MobilePalette.violet,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const SalaryIncrementScreen(),
-            ),
-          ),
+          onTap: () => _pushInWorkspace(const SalaryIncrementScreen()),
         ),
       );
     }
-    if (_hasPermission('attendance_override')) {
+    if (_hasPermission('attendance_settings_manage') || _hasPermission('attendance_override')) {
       tiles.add(
         _buildMobileHrTile(
           isDark: isDark,
@@ -4418,27 +5624,95 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           subtitle: 'Rules & cutoffs',
           icon: Icons.tune_rounded,
           color: MobilePalette.sky,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const AttendanceSettingsScreen(),
-            ),
-          ),
+          onTap: () => _pushInWorkspace(const AttendanceSettingsScreen()),
         ),
       );
+    }
+    if (_hasPermission('salary_templates_manage') ||
+        _hasPermission('salary_manage_increment') ||
+        _hasPermission('hr_manage_staff')) {
       tiles.add(
         _buildMobileHrTile(
           isDark: isDark,
-          title: 'Attendance Master',
-          subtitle: 'Holiday calendar',
-          icon: Icons.dataset_rounded,
+          title: 'Salary Templates',
+          subtitle: 'Templates & members',
+          icon: Icons.layers_outlined,
+          color: const Color(0xFF0EA5E9),
+          onTap: () => _pushInWorkspace(const SalaryTemplatesScreen()),
+        ),
+      );
+    }
+    if (_hasPermission('hr_manage_departments')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Departments',
+          subtitle: 'Units & hierarchy',
+          icon: Icons.account_tree_outlined,
+          color: const Color(0xFF8B5CF6),
+          onTap: () => _pushInWorkspace(const DepartmentsScreen()),
+        ),
+      );
+    }
+    if (_hasPermission('payroll_view') ||
+        _hasPermission('payroll_manage') ||
+        _hasPermission('finance_view_reports')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Salary & Payroll',
+          subtitle: 'Process & payslips',
+          icon: Icons.payments_outlined,
+          color: MobilePalette.emerald,
+          onTap: () => _pushInWorkspace(const PayrollProcessingScreen()),
+        ),
+      );
+    }
+    if (_hasPermission('salary_components_manage') ||
+        _hasPermission('payroll_manage') ||
+        _hasPermission('finance_view_reports')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Salary Components',
+          subtitle: 'Earnings & deductions',
+          icon: Icons.tune_outlined,
           color: const Color(0xFF6366F1),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const AttendanceMasterScreen(),
-            ),
-          ),
+          onTap: () => _pushInWorkspace(const SalaryComponentsScreen()),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_view') || _hasPermission('tasks_create_assign')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'General Tasks',
+          icon: Icons.list_alt_rounded,
+          color: const Color(0xFF0284C7),
+          isDark: isDark,
+          onTap: () => _openWorkspaceModule('General Tasks'),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_create_self')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Personal Tasks',
+          icon: Icons.checklist_rounded,
+          color: const Color(0xFF059669),
+          isDark: isDark,
+          onTap: () => _openWorkspaceModule('Personal Tasks'),
+        ),
+      );
+    }
+    if (_hasPermission('tasks_review') || _hasPermission('tasks_approve')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Task Review',
+          subtitle: 'Approve pending tasks',
+          icon: Icons.fact_check_outlined,
+          color: const Color(0xFF7C3AED),
+          onTap: () => _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review'),
         ),
       );
     }
@@ -4971,7 +6245,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     subtitle: 'Manage staff profiles, designations, contacts & onboarding.',
                     icon: Icons.badge_outlined,
                     color: const Color(0xFF2563EB),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen())),
+                    onTap: () => _pushInWorkspace(const EmployeeManagementScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
@@ -4987,7 +6261,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     subtitle: 'Upload Excel biometric punch dumps & track staff punctuality.',
                     icon: Icons.fingerprint_rounded,
                     color: const Color(0xFF059669),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceScreen())),
+                    onTap: () => _pushInWorkspace(const AttendanceScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
@@ -5003,7 +6277,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     subtitle: 'Submit leave requests & view time-off status.',
                     icon: Icons.event_busy_rounded,
                     color: const Color(0xFFD97706),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaveManagementScreen())),
+                    onTap: () => _pushInWorkspace(const LeaveManagementScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
@@ -5019,10 +6293,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     subtitle: 'Manage salary increments, performance appraisals & promotion letters.',
                     icon: Icons.trending_up_rounded,
                     color: const Color(0xFF8B5CF6),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SalaryIncrementScreen()),
-                    ),
+                    onTap: () => _pushInWorkspace(const SalaryIncrementScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
@@ -5030,35 +6301,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     isDark: isDark,
                   ),
                 // 5. Attendance Setting Card (Admin Rules & Biometric Sync)
-                if (_hasPermission('attendance_override'))
+                if (_hasPermission('attendance_settings_manage') || _hasPermission('attendance_override'))
                   _buildHrFeatureCard(
                     title: 'Attendance Setting',
                     badgeText: 'Rules & Cutoffs',
                     subtitle: 'Configure late warning quota, missing punch & OT calculation.',
                     icon: Icons.tune_rounded,
                     color: const Color(0xFF0EA5E9),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AttendanceSettingsScreen()),
-                    ),
-                    cardBg: cardBg,
-                    cardBorder: cardBorder,
-                    textTitle: textTitle,
-                    textSub: textSub,
-                    isDark: isDark,
-                  ),
-                // 6. Attendance Master Card (Holiday Master active; other masters paused)
-                if (_hasPermission('attendance_override'))
-                  _buildHrFeatureCard(
-                    title: 'Attendance Master',
-                    badgeText: 'Holiday Calendar',
-                    subtitle: 'Manage company holidays via 1-click presets, Excel import, or date picker.',
-                    icon: Icons.dataset_rounded,
-                    color: const Color(0xFF6366F1),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AttendanceMasterScreen()),
-                    ),
+                    onTap: () => _pushInWorkspace(const AttendanceSettingsScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
@@ -5066,24 +6316,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     isDark: isDark,
                   ),
                 // 7. Salary Templates Card (Shared with Accounts & Finance)
-                if (_hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                if (_hasPermission('salary_templates_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
                   _buildHrFeatureCard(
                     title: 'Salary Templates',
                     badgeText: 'HR & Accounts',
                     subtitle: 'Create company salary templates and assign breakup in 1 click.',
                     icon: Icons.layers_outlined,
                     color: const Color(0xFF0EA5E9),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SalaryTemplatesScreen()),
-                    ),
+                    onTap: () => _pushInWorkspace(const SalaryTemplatesScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
                     textSub: textSub,
                     isDark: isDark,
                   ),
-                // 8. HR Category Master Card
+                /* 8. HR Category Master Card (disabled)
                 if (_hasPermission('hr_manage_staff') || _hasPermission('hr_manage_departments'))
                   _buildHrFeatureCard(
                     title: 'HR Category Master',
@@ -5091,16 +6338,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     subtitle: 'Manage role categories like Junior Developer, Senior Developer & Team Leader.',
                     icon: Icons.badge_outlined,
                     color: const Color(0xFF0F766E),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const HrCategoryMasterScreen()),
-                    ),
+                    onTap: () => _pushInWorkspace(const HrCategoryMasterScreen()),
                     cardBg: cardBg,
                     cardBorder: cardBorder,
                     textTitle: textTitle,
                     textSub: textSub,
                     isDark: isDark,
                   ),
+                */
               ],
             );
           },
@@ -5121,7 +6366,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
             ),
             TextButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen())),
+              onPressed: () => _pushInWorkspace(const EmployeeManagementScreen()),
               icon: const Icon(Icons.arrow_forward_rounded, size: 14, color: Color(0xFF10B981)),
               label: const Text('View All Staff', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold)),
             ),
@@ -5176,12 +6421,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     final canViewLifecycle = _hasPermission('hr_view_lifecycle');
 
                     if (canViewLifecycle || isOwnProfile) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => EmployeeDetailsScreen(employeeId: emp['employee_id']),
-                        ),
-                      );
+                      _pushInWorkspace(EmployeeDetailsScreen(employeeId: emp['employee_id']));
                     } else {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -5425,7 +6665,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                       ),
                                       onPressed: () {
                                         Navigator.pop(ctx);
-                                        Navigator.push(context, MaterialPageRoute(builder: (_) => const EmployeeManagementScreen()));
+                                        _pushInWorkspace(const EmployeeManagementScreen());
                                       },
                                       icon: const Icon(Icons.person_search_rounded, size: 16),
                                       label: const Text('Full Profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
@@ -5529,7 +6769,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: cardBorder),
         boxShadow: [
           BoxShadow(
@@ -6056,6 +7296,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
+  Widget _buildMyPortalView() {
+    final profile = currentEmployeeFrom(
+      _employees,
+      employeeId: _sessionEmployeeId,
+      userId: _sessionUserId,
+      email: widget.adminEmail,
+    );
+    final roleFallback = widget.role.trim().isNotEmpty ? widget.role : 'Employee';
+    final roleLabel = niceNameLabel(profile?['role_name'], roleFallback);
+    final designation = designationLabel(profile, roleLabel);
+
+    return MyPortalScreen(
+      displayName: _effectiveUserName,
+      email: widget.adminEmail,
+      roleLabel: roleLabel,
+      designation: designation,
+      companyName: _companyLabel,
+      initialProfile: profile,
+      onSignOut: _handleLogout,
+    );
+  }
+
   // ⚙️ PROFILE & SETTINGS (Adaptive, mobile-first)
   Widget _buildSettingsAndMoreView() {
     final isDark = ThemeController.isDarkMode.value;
@@ -6176,63 +7438,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-
-            // Appearance
-            MobileSectionHeader(title: 'Appearance', isDark: isDark),
-            const SizedBox(height: 10),
-            MobileGlassCard(
-              isDark: isDark,
-              radius: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  MobileGradientIcon(
-                    icon: isDark
-                        ? Icons.dark_mode_rounded
-                        : Icons.light_mode_rounded,
-                    color: isDark
-                        ? MobilePalette.violet
-                        : MobilePalette.amber,
-                    isDark: isDark,
-                    size: 40,
-                    iconSize: 18,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isDark ? 'Dark mode' : 'Light mode',
-                          style: TextStyle(
-                            color: textTitle,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isDark
-                              ? 'Slate surfaces with calmer contrast'
-                              : 'Neutral surfaces with emerald accents',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: textSub,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: isDark,
-                    onChanged: (_) => ThemeController.toggleTheme(),
                   ),
                 ],
               ),
@@ -6413,9 +7618,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _workspaceVersion.value++;
+  }
+
+  @override
   void dispose() {
     _notifTimer?.cancel();
     _tabBlurController.dispose();
+    _workspaceVersion.dispose();
     super.dispose();
   }
 }

@@ -20,9 +20,11 @@ class PermissionSidebar extends StatefulWidget {
     required this.onItemSelected,
     required this.onLogout,
     this.hasGeneralTaskDot = false,
+    this.hasLeaveDot = false,
   });
 
   final bool hasGeneralTaskDot;
+  final bool hasLeaveDot;
   final List<AppNavGroup> groups;
   final String companyName;
   final String role;
@@ -187,6 +189,16 @@ class _PermissionSidebarState extends State<PermissionSidebar> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (group.id == 'projects' && widget.hasGeneralTaskDot)
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEF4444),
+                    shape: BoxShape.circle,
+                  ),
+                ),
               Icon(
                 expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                 size: 16,
@@ -248,13 +260,14 @@ class _PermissionSidebarState extends State<PermissionSidebar> {
                   ),
 
                 ),
-                if (item.id == 'general_tasks' && widget.hasGeneralTaskDot)
+                if ((item.id == 'tasks_review' && widget.hasGeneralTaskDot) ||
+                    (item.id == 'hr_leaves' && widget.hasLeaveDot))
                   Container(
                     width: 8,
                     height: 8,
                     margin: const EdgeInsets.only(right: 6),
                     decoration: const BoxDecoration(
-                      color: Color(0xFFEF4444), // Red dot (ya 0xFF8B5CF6 purple dot ke liye)
+                      color: Color(0xFFEF4444),
                       shape: BoxShape.circle,
                     ),
                   ),

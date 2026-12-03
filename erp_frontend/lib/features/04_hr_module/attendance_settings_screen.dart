@@ -168,7 +168,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     return ValueListenableBuilder<bool>(
       valueListenable: ThemeController.isDarkMode,
       builder: (context, isDark, _) {
-        final bg = isDark ? const Color(0xFF0B1120) : EnterpriseColors.canvas;
+        final bg = isDark ? const Color(0xFF0B1120) : Colors.white;
         final cardBg = isDark ? const Color(0xFF111827) : EnterpriseColors.surface;
         final borderColor = isDark ? Colors.white12 : EnterpriseColors.border;
         final textTitle = isDark ? Colors.white : EnterpriseColors.textPrimary;

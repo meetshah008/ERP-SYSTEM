@@ -192,16 +192,17 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
         ? Math.max(1, calendarDays - holidaySet.size - weeklyOffCount)
         : calendarDays);
 
-  // Active employees + assigned salary structure + template + department + HR category
+  // Active employees + assigned salary structure + template + department
   const [employees] = await conn.query(
     `SELECT e.employee_id, e.emp_code, e.full_name, e.salary_base,
-            d.name AS department_name, hc.category_name,
+            d.name AS department_name,
             s.structure_id, s.template_id, t.template_name, s.salary_type,
             s.base_pay, s.gross_monthly, s.pf_applicable, s.esi_applicable, s.pt_applicable, s.tds_monthly,
-            t.basic_percent, t.hra_percent, t.conveyance_fixed, t.custom_allowances_json
+            t.basic_percent, t.hra_percent, t.conveyance_fixed, t.custom_allowances_json,
+            t.pf_employer_applicable, t.esi_employer_applicable
      FROM EMPLOYEE e
      LEFT JOIN DEPARTMENT d ON d.department_id = e.department_id
-     LEFT JOIN hr_categories hc ON hc.category_id = e.hr_category_id AND hc.company_id = e.company_id
+     -- LEFT JOIN hr_categories hc ON hc.category_id = e.hr_category_id AND hc.company_id = e.company_id
      LEFT JOIN employee_salary_structures s
        ON s.employee_id = e.employee_id AND s.company_id = e.company_id AND s.is_current = 1
      LEFT JOIN salary_templates t ON t.template_id = s.template_id
@@ -364,33 +365,34 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
 
     const grossEarnings = round2(monthlyGross + otAmount + bonusAmount + arrearsAmount + manualAdjustment);
 
-       // Read PF_EE, ESI_EE, PT, TDS directly from Salary Components (Single Source of Truth)
-       const [masterComps] = await conn.query(
-         'SELECT code, component_type, calc_mode, default_value, is_active FROM salary_components WHERE company_id = ?',
-         [companyId]
-       );
-       const mcMap = Object.fromEntries(masterComps.map((c) => [String(c.code || '').toUpperCase(), c]));
+       // Read statutory deductions from Admin-managed Salary Rules & Rates (statutory_settings)
+       const [[sSet]] = await conn.query('SELECT * FROM statutory_settings WHERE company_id = ? LIMIT 1', [companyId]);
 
-       const calcFromComp = (code, fallbackZero = true) => {
-         const mc = mcMap[code];
-         if (!mc || mc.is_active !== 1) return 0;
-         const val = num(mc.default_value);
-         if (mc.calc_mode === 'PERCENT_OF_BASIC') {
-           const base = code === 'PF_EE' ? Math.min(basic, 15000) : basic;
-           return round2((base * val) / 100);
-         }
-         return round2(val);
-       };
-
-       const pfEmployee = emp.pf_applicable ? calcFromComp('PF_EE') : 0;
-       const pfEmployer = (mcMap.PF_EE?.is_active === 1 && emp.pf_applicable) ? pfEmployee : 0;
-       const esiFromComp = calcFromComp('ESI_EE');
-       const esiEmployee = emp.esi_applicable
-         ? (esiFromComp > 0 ? esiFromComp : round2(monthlyGross * 0.0075))
+       const pfBase = Math.min(basic, num(sSet?.pf_wage_ceiling || 15000));
+       const pfEmployee = (sSet?.pf_enabled && emp.pf_applicable)
+         ? round2((pfBase * num(sSet.pf_employee_rate ?? 12)) / 100)
          : 0;
-       const esiEmployer = 0;
-       const ptAmount = emp.pt_applicable ? calcFromComp('PT') : 0;
-       const tdsAmount = round2(num(emp.tds_monthly) > 0 ? emp.tds_monthly : calcFromComp('TDS'));
+       const pfEmployer = (sSet?.pf_enabled && (emp.pf_employer_applicable ?? emp.pf_applicable))
+         ? round2((pfBase * num(sSet.pf_employer_rate ?? 12)) / 100)
+         : 0;
+
+       const esiCeiling = num(sSet?.esi_wage_ceiling || 21000);
+       const esiEligible = esiCeiling <= 0 || monthlyGross <= esiCeiling;
+       const esiEmployee = (sSet?.esi_enabled && emp.esi_applicable && esiEligible)
+         ? round2((grossEarnings * num(sSet.esi_employee_rate ?? 0.75)) / 100)
+         : 0;
+       const esiEmployer = (sSet?.esi_enabled && (emp.esi_employer_applicable ?? emp.esi_applicable) && esiEligible)
+         ? round2((grossEarnings * num(sSet.esi_employer_rate ?? 3.25)) / 100)
+         : 0;
+
+       const ptAmount = (sSet?.pt_enabled && emp.pt_applicable)
+         ? calcPtFromSlabs(grossEarnings, sSet.pt_slabs_json)
+         : 0;
+       const tdsAmount = round2(
+         num(emp.tds_monthly) > 0
+           ? emp.tds_monthly
+           : (sSet?.tds_enabled ? round2((grossEarnings * num(sSet.tds_default_rate || 0)) / 100) : 0)
+       );
 
            const totalDeductions = round2(
              attendanceDeduction + pfEmployee + esiEmployee + ptAmount + tdsAmount + advanceRecovery + otherDedSum

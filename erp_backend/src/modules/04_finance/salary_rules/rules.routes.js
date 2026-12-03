@@ -1,0 +1,20 @@
+const express = require('express');
+const router = express.Router();
+const { authenticate, requirePermission } = require('../../../utils/auth');
+const rules = require('./rules.controller');
+
+const canView = requirePermission(
+  'salary_rules_view',
+  'salary_components_manage',
+  'hr_manage_staff',
+  'payroll_view',
+  'finance_view_reports',
+  'finance_manage_accounts'
+);
+
+router.use(authenticate);
+
+router.get('/', canView, rules.getSalaryRules);
+router.put('/', rules.saveSalaryRules);
+
+module.exports = router;

@@ -3,8 +3,8 @@ const router = express.Router();
 const { authenticate, requirePermission } = require('../../../utils/auth');
 const components = require('./components.controller');
 
-const canView = requirePermission('payroll_view', 'finance_view_reports', 'finance_manage_accounts');
-const canManage = requirePermission('payroll_manage', 'finance_manage_accounts');
+const canView = requirePermission('salary_components_manage', 'payroll_view', 'finance_view_reports', 'finance_manage_accounts');
+const canManage = requirePermission('salary_components_manage', 'payroll_manage', 'finance_manage_accounts');
 
 router.use(authenticate);
 

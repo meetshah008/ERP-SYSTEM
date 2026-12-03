@@ -41,6 +41,17 @@ async function ensureDefaultTemplates(companyId) {
   try {
     await db.query('ALTER TABLE salary_templates ADD COLUMN ot_eligible TINYINT(1) NOT NULL DEFAULT 1 AFTER pt_applicable');
   } catch (_) {}
+  for (const col of [
+    'test_gross DECIMAL(12,2) NOT NULL DEFAULT 35000.00',
+    'pf_employer_applicable TINYINT(1) NOT NULL DEFAULT 1',
+    'esi_employer_applicable TINYINT(1) NOT NULL DEFAULT 1',
+    'tds_applicable TINYINT(1) NOT NULL DEFAULT 0',
+    'gratuity_applicable TINYINT(1) NOT NULL DEFAULT 0',
+    'min_wage_applicable TINYINT(1) NOT NULL DEFAULT 0',
+    'statutory_bonus_applicable TINYINT(1) NOT NULL DEFAULT 0'
+  ]) {
+    try { await db.query(`ALTER TABLE salary_templates ADD COLUMN ${col}`); } catch (_) {}
+  }
   await db.query(`
     CREATE TABLE IF NOT EXISTS salary_template_items (
       item_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -55,6 +66,7 @@ async function ensureDefaultTemplates(companyId) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  /* Default salary templates auto-seeding disabled — templates are only created by admin
   const [cnt] = await db.query(
     'SELECT COUNT(*) AS cnt FROM salary_templates WHERE company_id = ?',
     [companyId]
@@ -74,6 +86,7 @@ async function ensureDefaultTemplates(companyId) {
       [companyId, name, desc, sType, basicPct, hraPct, conv, pf, esi, pt]
     );
   }
+  */
 }
 
 exports.getSalaryTemplates = async (req, res) => {
@@ -104,6 +117,7 @@ exports.getSalaryTemplates = async (req, res) => {
       byTpl[it.template_id].push(it);
     }
 
+    /* HR Category link disabled
     const [catLinks] = await db.query(
       'SELECT category_id, default_template_id FROM hr_categories WHERE company_id = ? AND default_template_id IS NOT NULL',
       [companyId]
@@ -113,6 +127,8 @@ exports.getSalaryTemplates = async (req, res) => {
       if (!catsByTpl[c.default_template_id]) catsByTpl[c.default_template_id] = [];
       catsByTpl[c.default_template_id].push(c.category_id);
     }
+    */
+    const catsByTpl = {};
 
     const data = rows.map((r) => ({
       ...r,
@@ -138,12 +154,19 @@ exports.saveSalaryTemplate = async (req, res) => {
       basic_percent = 50,
       hra_percent = 40,
       conveyance_fixed = 1600,
+      test_gross = 35000,
       custom_allowances = [],
       items = [],
       category_ids,
       pf_applicable = true,
+      pf_employer_applicable = true,
       esi_applicable = true,
+      esi_employer_applicable = true,
       pt_applicable = true,
+      tds_applicable = false,
+      gratuity_applicable = false,
+      min_wage_applicable = false,
+      statutory_bonus_applicable = false,
       ot_eligible = true
     } = req.body || {};
 
@@ -160,8 +183,9 @@ exports.saveSalaryTemplate = async (req, res) => {
       await conn.query(
         `UPDATE salary_templates
          SET template_name = ?, description = ?, salary_type = ?, basic_percent = ?, hra_percent = ?,
-             conveyance_fixed = ?, custom_allowances_json = ?, pf_applicable = ?, esi_applicable = ?,
-             pt_applicable = ?, ot_eligible = ?
+             conveyance_fixed = ?, test_gross = ?, custom_allowances_json = ?, pf_applicable = ?, pf_employer_applicable = ?,
+             esi_applicable = ?, esi_employer_applicable = ?, pt_applicable = ?, tds_applicable = ?,
+             gratuity_applicable = ?, min_wage_applicable = ?, statutory_bonus_applicable = ?, ot_eligible = ?
          WHERE template_id = ? AND company_id = ?`,
         [
           cleanName,
@@ -170,10 +194,17 @@ exports.saveSalaryTemplate = async (req, res) => {
           num(basic_percent),
           num(hra_percent),
           round2(conveyance_fixed),
+          round2(test_gross || 35000),
           customJson,
           pf_applicable ? 1 : 0,
+          pf_employer_applicable ? 1 : 0,
           esi_applicable ? 1 : 0,
+          esi_employer_applicable ? 1 : 0,
           pt_applicable ? 1 : 0,
+          tds_applicable ? 1 : 0,
+          gratuity_applicable ? 1 : 0,
+          min_wage_applicable ? 1 : 0,
+          statutory_bonus_applicable ? 1 : 0,
           ot_eligible ? 1 : 0,
           targetTplId,
           companyId
@@ -183,8 +214,10 @@ exports.saveSalaryTemplate = async (req, res) => {
       const [ins] = await conn.query(
         `INSERT INTO salary_templates
           (company_id, template_name, description, salary_type, basic_percent, hra_percent, conveyance_fixed,
-           custom_allowances_json, pf_applicable, esi_applicable, pt_applicable, ot_eligible, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           test_gross, custom_allowances_json, pf_applicable, pf_employer_applicable, esi_applicable, esi_employer_applicable,
+           pt_applicable, tds_applicable, gratuity_applicable, min_wage_applicable, statutory_bonus_applicable,
+           ot_eligible, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           companyId,
           cleanName,
@@ -193,10 +226,17 @@ exports.saveSalaryTemplate = async (req, res) => {
           num(basic_percent),
           num(hra_percent),
           round2(conveyance_fixed),
+          round2(test_gross || 35000),
           customJson,
           pf_applicable ? 1 : 0,
+          pf_employer_applicable ? 1 : 0,
           esi_applicable ? 1 : 0,
+          esi_employer_applicable ? 1 : 0,
           pt_applicable ? 1 : 0,
+          tds_applicable ? 1 : 0,
+          gratuity_applicable ? 1 : 0,
+          min_wage_applicable ? 1 : 0,
+          statutory_bonus_applicable ? 1 : 0,
           ot_eligible ? 1 : 0,
           req.user.userId
         ]
@@ -216,6 +256,7 @@ exports.saveSalaryTemplate = async (req, res) => {
       }
     }
 
+    /* HR Category link disabled
     if (Array.isArray(category_ids)) {
       await conn.query(
         'UPDATE hr_categories SET default_template_id = NULL WHERE company_id = ? AND default_template_id = ?',
@@ -230,6 +271,7 @@ exports.saveSalaryTemplate = async (req, res) => {
         );
       }
     }
+    */
 
     await conn.commit();
     return res.status(template_id ? 200 : 201).json({
@@ -271,14 +313,13 @@ exports.getSalaryStructures = async (req, res) => {
         `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.status,
                 DATE_FORMAT(e.join_date, '%Y-%m-%d') AS join_date,
                 e.salary_base, e.bank_name, e.bank_account_no, e.bank_ifsc, e.pan_no, e.pf_uan, e.esi_no,
-                e.hr_category_id, hc.category_name AS hr_category_name, hc.category_code AS hr_category_code,
                 d.name AS department_name,
                 s.structure_id, s.template_id, t.template_name, s.salary_type, s.base_pay, s.gross_monthly,
                 DATE_FORMAT(s.effective_from, '%Y-%m-%d') AS effective_from,
                 s.pf_applicable, s.esi_applicable, s.pt_applicable, s.tds_monthly
          FROM EMPLOYEE e
          LEFT JOIN DEPARTMENT d ON d.department_id = e.department_id
-         LEFT JOIN hr_categories hc ON hc.category_id = e.hr_category_id AND hc.company_id = e.company_id
+         -- LEFT JOIN hr_categories hc ON hc.category_id = e.hr_category_id AND hc.company_id = e.company_id
          LEFT JOIN employee_salary_structures s
            ON s.employee_id = e.employee_id AND s.company_id = e.company_id AND s.is_current = 1
          LEFT JOIN salary_templates t
@@ -512,13 +553,16 @@ exports.bulkApplyTemplate = async (req, res) => {
     }
 
     let targetIds = Array.isArray(employee_ids) ? employee_ids.map((id) => parseInt(id, 10)).filter((id) => id > 0) : [];
+    /* HR Category link disabled
     if (category_id) {
       const [catEmps] = await conn.query(
         `SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND hr_category_id = ? AND LOWER(COALESCE(status, 'active')) = 'active'`,
         [companyId, category_id]
       );
       targetIds = catEmps.map((e) => e.employee_id);
-    } else if (department_id) {
+    } else
+    */
+    if (department_id) {
       const [deptEmps] = await conn.query(
         `SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND department_id = ? AND LOWER(COALESCE(status, 'active')) = 'active'`,
         [companyId, department_id]

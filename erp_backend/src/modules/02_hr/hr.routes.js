@@ -48,6 +48,7 @@ router.put('/employees/:id/role', hrController.updateEmployeeRole);   // Promote
 router.put('/employees/:id/status', hrController.updateEmployeeStatus); // Terminate / Ban / Activate
 router.put('/employees/:id', hrController.updateEmployee);             // Edit Profile
 router.delete('/employees/:id', hrController.deleteEmployee);          // Delete
+router.get('/increments/overview', authenticate, requirePermission('salary_manage_increment', 'hr_view_directory'), hrController.getIncrementOverview);
 
 // Employee Live Performance Analysis
 router.get('/employees/:id/performance', hrController.getEmployeePerformance);
@@ -71,20 +72,28 @@ router.get('/notifications', hrController.getNotifications);
 router.put('/notifications/mark-all-read', hrController.markAllNotificationsAsRead);
 router.put('/notifications/:id/read', hrController.markNotificationAsRead);
 
+// My Portal & Module Access Requests
+router.get('/my-portal', authenticate, hrController.getMyPortal);
+router.post('/access-requests', authenticate, hrController.createAccessRequest);
+router.get('/pending-approvals', authenticate, hrController.getPendingApprovals);
+router.put('/access-requests/:id/status', authenticate, hrController.updateAccessRequestStatus);
+
 
 // Employee Lifecycle & Role Routes
 router.put('/employees/:id/role', hrController.updateEmployeeRole);   // Promote / Change Role (Admin/Manager/Employee)
 router.put('/employees/:id/status', hrController.updateEmployeeStatus); // Terminate / Ban / Activate
 router.put('/employees/:id', hrController.updateEmployee);             // Edit Profile
 router.delete('/employees/:id', hrController.deleteEmployee);          // Delete
+router.get('/increments/overview', authenticate, requirePermission('salary_manage_increment', 'hr_view_directory'), hrController.getIncrementOverview);
 
 
-// HR Category Master Routes
+/* HR Category Master Routes (disabled)
 router.get('/categories', authenticate, requirePermission('hr_view_directory', 'hr_manage_staff'), hrController.getHrCategories);
 router.post('/categories', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.createHrCategory);
 router.put('/categories/:id', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.updateHrCategory);
 router.delete('/categories/:id', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.deleteHrCategory);
 router.post('/categories/:id/assign-members', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.assignCategoryMembers);
+*/
 
 
 module.exports = router;

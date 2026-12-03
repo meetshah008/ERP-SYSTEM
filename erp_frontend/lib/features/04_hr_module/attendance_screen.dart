@@ -92,7 +92,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   // 1. Backend se Attendance fetch karna (With Filters)
   Future<void> _fetchAttendance() async {
     setState(() => _isLoading = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       String url = '${ApiClient.apiHost}/api/hr/attendance?';
       if (_customDateRange != null) {
@@ -112,18 +111,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           return;
         }
         if (mounted) {
-          messenger?.showSnackBar(
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(content: Text('Attendance load failed: ${json['message'] ?? 'Unknown error'}')),
           );
         }
       } else if (mounted) {
-        messenger?.showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('Attendance load failed (HTTP ${res.statusCode}).')),
         );
       }
     } catch (e) {
       debugPrint('Error fetching attendance: $e');
-      if (mounted) messenger?.showSnackBar(SnackBar(content: Text('Attendance load error: $e')));
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Attendance load error: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -862,8 +865,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final isDark = ThemeController.isDarkMode.value;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF475569);
-    final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.65);
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.8);
+    final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white;
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
     // Phones get a card list instead of the wide 10-column DataTable.
     final isMobileView = MediaQuery.of(context).size.width < 650;
 
@@ -873,12 +876,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final totalAbsent = _filteredRecords.where((r) => r['status'] == 'Absent' && !isSundayAttendanceRecord(r)).length;
     final totalHalfDay = _filteredRecords.where((r) => r['status'] == 'Half-Day').length;
 
-    return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: SafeArea(
-          child: Column(
-            children: [
+    final mainBody = SafeArea(
+      child: Column(
+        children: [
               // 1. TOP HEADER + UPLOAD BUTTON (Responsive)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -981,106 +981,127 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
               // 2. FILTER & SEARCH BAR (Mobile-Friendly)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final isMobile = constraints.maxWidth < 650;
 
-                    final searchField = TextField(
-                      onChanged: (val) {
-                        _searchQuery = val;
-                        _applySearchFilter();
-                      },
-                      style: TextStyle(color: textTitle, fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: 'Search by employee or machine code...',
-                        hintStyle: TextStyle(color: textSub, fontSize: 12),
-                        prefixIcon: Icon(Icons.search, size: 18, color: textSub),
-                        filled: true,
-                        fillColor: cardBg,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                    final searchField = SizedBox(
+                      height: 36,
+                      child: TextField(
+                        onChanged: (val) {
+                          _searchQuery = val;
+                          _applySearchFilter();
+                        },
+                        style: TextStyle(color: textTitle, fontSize: 12.5),
+                        textAlignVertical: TextAlignVertical.center,
+                        decoration: InputDecoration(
+                          hintText: 'Search staff / code...',
+                          hintStyle: TextStyle(color: textSub, fontSize: 12),
+                          prefixIcon: Icon(Icons.search, size: 16, color: textSub),
+                          prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          isDense: true,
+                          filled: true,
+                          fillColor: cardBg,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: cardBorder)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: cardBorder)),
+                        ),
                       ),
                     );
 
                     final dropdownRow = SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          // Month Dropdown
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                          // Month Dropdown (36px)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: cardBorder),
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<int>(
-                                value: _selectedMonth,
-                                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                                style: TextStyle(color: textTitle, fontSize: 12),
-                                items: [
-                                  const DropdownMenuItem(value: 0, child: Text('All Months')),
-                                  ...List.generate(12, (i) => i + 1).map((m) {
-                                    return DropdownMenuItem(value: m, child: Text(_monthNames[m - 1]));
-                                  }),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() {
-                                      _selectedMonth = val;
-                                      _customDateRange = null;
-                                    });
-                                    _fetchAttendance();
-                                  }
-                                },
-                              ),
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: cardBorder),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<int>(
+                              value: _selectedMonth,
+                              isDense: true,
+                              dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                              style: TextStyle(color: textTitle, fontSize: 12),
+                              items: [
+                                const DropdownMenuItem(value: 0, child: Text('All Months')),
+                                ...List.generate(12, (i) => i + 1).map((m) {
+                                  return DropdownMenuItem(value: m, child: Text(_monthNames[m - 1]));
+                                }),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _selectedMonth = val;
+                                    _customDateRange = null;
+                                  });
+                                  _fetchAttendance();
+                                }
+                              },
                             ),
                           ),
-                          const SizedBox(width: 8),
+                        ),
+                        const SizedBox(width: 8),
 
-                          // Year Dropdown
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: cardBorder),
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<int>(
-                                value: _selectedYear,
-                                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                                style: TextStyle(color: textTitle, fontSize: 12),
-                                items: [2024, 2025, 2026, 2027].map((y) {
+                        // Year Dropdown (36px)
+                        Container(
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: cardBorder),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<int>(
+                              value: _selectedYear,
+                              isDense: true,
+                              dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                              style: TextStyle(color: textTitle, fontSize: 12),
+                              items: (() {
+                                final maxY = DateTime.now().year + 1;
+                                final years = <int>{
+                                  for (int y = 2024; y <= maxY; y++) y,
+                                  _selectedYear,
+                                }.toList()..sort();
+                                return years.map((y) {
                                   return DropdownMenuItem(value: y, child: Text('$y'));
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() {
-                                      _selectedYear = val;
-                                      _customDateRange = null;
-                                    });
-                                    _fetchAttendance();
-                                  }
-                                },
-                              ),
+                                }).toList();
+                              })(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _selectedYear = val;
+                                    _customDateRange = null;
+                                  });
+                                  _fetchAttendance();
+                                }
+                              },
                             ),
                           ),
-                          const SizedBox(width: 8),
+                        ),
+                        const SizedBox(width: 8),
 
-                          // Custom Date Range Button
-                          OutlinedButton.icon(
+                        // Custom Date Range Button (36px)
+                        SizedBox(
+                          height: 36,
+                          child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: textTitle,
                               side: BorderSide(color: cardBorder),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                             ),
                             icon: const Icon(Icons.date_range_rounded, size: 15),
-                            label: Text(_customDateRange == null ? 'Custom Range' : 'Active Range', style: const TextStyle(fontSize: 11.5)),
+                            label: Text(_customDateRange == null ? 'Custom Range' : 'Active Range', style: const TextStyle(fontSize: 12)),
                             onPressed: () async {
                               final picked = await showDateRangePicker(
                                 context: context,
@@ -1093,21 +1114,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               }
                             },
                           ),
+                        ),
 
-                          if (_customDateRange != null) ...[
-                            const SizedBox(width: 4),
-                            IconButton(
-                              tooltip: 'Reset Custom Range',
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                              onPressed: () {
-                                setState(() => _customDateRange = null);
-                                _fetchAttendance();
-                              },
-                            ),
-                          ],
+                        if (_customDateRange != null) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Reset Custom Range',
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            onPressed: () {
+                              setState(() => _customDateRange = null);
+                              _fetchAttendance();
+                            },
+                          ),
                         ],
-                      ),
-                    );
+                      ],
+                    ),
+                  );
 
                     if (isMobile) {
                       return Column(
@@ -1122,8 +1144,33 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
                     return Row(
                       children: [
-                        Expanded(flex: 2, child: searchField),
-                        const SizedBox(width: 10),
+                        SizedBox(width: 240, child: searchField),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Center(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
+                                  const SizedBox(width: 8),
+                                  _buildStatPill('Absent', totalAbsent, Colors.redAccent),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
                         dropdownRow,
                       ],
                     );
@@ -1131,29 +1178,34 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ),
               ),
 
-              // 3. STATS KPI STRIP (Horizontally Scrollable)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          // 3. STATS KPI STRIP (Mobile only — Desktop par upar wali line mein hai)
+          if (isMobileView)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
                       _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
+                      const SizedBox(width: 10),
                       _buildStatPill('Absent', totalAbsent, Colors.redAccent),
                     ],
                   ),
                 ),
               ),
+            ),
 
               // 4. MONTHLY EMPLOYEE ATTENDANCE SUMMARY TABLE (1 Row Per Staff Member)
               Expanded(
@@ -1166,6 +1218,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Container(
+                    width: double.infinity,
                     decoration: BoxDecoration(
                       color: cardBg,
                       borderRadius: BorderRadius.circular(12),
@@ -1179,14 +1232,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       ],
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.vertical,
-                        child: DataTable(
-                          headingRowColor: WidgetStateProperty.all(
-                            isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                          ),
+                    child: LayoutBuilder(
+                      builder: (context, tableConstraints) => SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minWidth: tableConstraints.maxWidth),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.vertical,
+                            child: DataTable(
+                              headingRowColor: WidgetStateProperty.all(
+                                isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                              ),
                           headingTextStyle: TextStyle(
                             color: textTitle,
                             fontWeight: FontWeight.bold,
@@ -1414,6 +1470,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ],
                             );
                           }),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1422,8 +1480,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ),
             ],
           ),
-        ),
-      ),
+        );
+
+    return Scaffold(
+      backgroundColor: isDark ? null : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainBody,
+            )
+          : mainBody,
     );
   }
 

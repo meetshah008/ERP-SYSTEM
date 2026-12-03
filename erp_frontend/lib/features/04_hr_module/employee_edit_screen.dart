@@ -446,54 +446,60 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     final isMobile = MediaQuery.of(context).size.width < 700;
     final cardBg = isDark
         ? const Color(0xFF0F172A).withValues(alpha: 0.85)
-        : Colors.white.withValues(alpha: 0.95);
+        : Colors.white;
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.12)
         : const Color(0xFFE2E8F0);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: SafeArea(
-          child: _isLoading
-              ? const Center(
-            child: CircularProgressIndicator(color: Color(0xFF059669)),
-          )
-              : Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                _buildHeader(textTitle, textSub, borderColor, isDark, isMobile),
-                _buildTabsRow(isDark, borderColor, textTitle, textSub, isMobile),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isMobile ? 12 : 24,
-                      vertical: isMobile ? 12 : 16,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1000),
-                        child: _buildActiveTabContent(
-                          isDark,
-                          cardBg,
-                          borderColor,
-                          textTitle,
-                          textSub,
-                          isMobile,
-                        ),
-                      ),
+    final mainBody = SafeArea(
+      child: _isLoading
+          ? const Center(
+        child: CircularProgressIndicator(color: Color(0xFF059669)),
+      )
+          : Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            _buildHeader(textTitle, textSub, borderColor, isDark, isMobile),
+            _buildTabsRow(isDark, borderColor, textTitle, textSub, isMobile),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 24,
+                  vertical: isMobile ? 12 : 16,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1000),
+                    child: _buildActiveTabContent(
+                      isDark,
+                      cardBg,
+                      borderColor,
+                      textTitle,
+                      textSub,
+                      isMobile,
                     ),
                   ),
                 ),
-                _buildBottomBar(isDark, borderColor, isMobile),
-              ],
+              ),
             ),
-          ),
+            _buildBottomBar(isDark, borderColor, isMobile),
+          ],
         ),
       ),
+    );
+
+    return Scaffold(
+      backgroundColor: isDark ? null : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainBody,
+            )
+          : mainBody,
     );
   }
 
@@ -513,7 +519,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       decoration: BoxDecoration(
         color: isDark
             ? const Color(0xFF0F172A).withValues(alpha: 0.8)
-            : Colors.white.withValues(alpha: 0.85),
+            : Colors.white,
         border: Border(bottom: BorderSide(color: borderColor)),
       ),
       child: Row(
@@ -776,7 +782,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                                           ? modColor.withValues(alpha: isDark ? 0.2 : 0.08)
                                           : (isDark
                                               ? Colors.white.withValues(alpha: 0.04)
-                                              : const Color(0xFFF8FAFC)),
+                                              : Colors.white),
                                       borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
                                         color: isSelected
@@ -903,7 +909,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         decoration: BoxDecoration(
           color: isDark
               ? Colors.white.withValues(alpha: 0.02)
-              : Colors.grey.withValues(alpha: 0.04),
+              : Colors.white,
           border: Border(bottom: BorderSide(color: borderColor)),
         ),
         child: SingleChildScrollView(
@@ -929,7 +935,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.02)
-            : Colors.grey.withValues(alpha: 0.04),
+            : Colors.white,
         border: Border(bottom: BorderSide(color: borderColor)),
       ),
       child: Center(
@@ -2011,7 +2017,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
               decoration: BoxDecoration(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.03)
-                    : const Color(0xFFF8FAFC),
+                    : Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: borderColor),
               ),
@@ -2355,7 +2361,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
             filled: true,
             fillColor: isDark
                 ? Colors.white.withValues(alpha: 0.04)
-                : const Color(0xFFF8FAFC),
+                : Colors.white,
             contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             border: OutlineInputBorder(
@@ -2409,7 +2415,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           decoration: BoxDecoration(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.04)
-                : const Color(0xFFF8FAFC),
+                : Colors.white,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isDark
@@ -2475,7 +2481,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
             decoration: BoxDecoration(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.04)
-                  : const Color(0xFFF8FAFC),
+                  : Colors.white,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: isDark

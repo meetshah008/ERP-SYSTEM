@@ -192,11 +192,14 @@ exports.createTask = async (req, res) => {
         );
         for (const ru of reviewerUsers) {
           if (ru.user_id) {
+            const isImmediateReview = initialStatus === 'REVIEW';
             await sendNotification({
               companyId: effCompanyId,
-              title: 'Task Review Assigned 🔎',
-              message: `You are a reviewer for task "${title}". You can approve it once it is sent for review.`,
-              type: 'TASK_REVIEW_ASSIGNED',
+              title: isImmediateReview ? 'Task Ready for Review 🔎' : 'Task Review Assigned 🔎',
+              message: isImmediateReview
+                ? `Task "${title}" is waiting for your approval.`
+                : `You are a reviewer for task "${title}". You can approve it once it is sent for review.`,
+              type: isImmediateReview ? 'TASK_REVIEW_REQUEST' : 'TASK_REVIEW_ASSIGNED',
               referenceId: taskId,
               targetUserId: ru.user_id
             });
@@ -502,24 +505,49 @@ exports.updateTaskStatus = async (req, res) => {
       );
     }
 
-    // F. Notify reviewers when the task is sent for review.
-    if (targetStatus === 'REVIEW' && reviewerIds.length > 0) {
+    // F. Notify reviewers (or project leader / admins if no specific reviewer) when sent for review.
+    if (targetStatus === 'REVIEW') {
       try {
-        const [reviewerUsers] = await db.query(
-          `SELECT employee_id, user_id FROM EMPLOYEE WHERE employee_id IN (?)`,
-          [reviewerIds]
-        );
-        for (const ru of reviewerUsers) {
-          if (ru.user_id) {
-            await sendNotification({
-              companyId: currentTask.company_id || 1,
-              title: 'Task Sent for Review 🔎',
-              message: `Task "${currentTask.title}" is waiting for your approval.`,
-              type: 'TASK_REVIEW_REQUEST',
-              referenceId: id,
-              targetUserId: ru.user_id
-            });
+        const targetUserIds = new Set();
+        if (reviewerIds.length > 0) {
+          const [reviewerUsers] = await db.query(
+            `SELECT employee_id, user_id FROM EMPLOYEE WHERE employee_id IN (?)`,
+            [reviewerIds]
+          );
+          for (const ru of reviewerUsers) {
+            if (ru.user_id) targetUserIds.add(ru.user_id);
           }
+        } else {
+          const [taskMeta] = await db.query(
+            `SELECT p.project_leader_id, e.user_id AS leader_user_id
+             FROM task t
+             LEFT JOIN project p ON p.project_id = t.project_id
+             LEFT JOIN EMPLOYEE e ON e.employee_id = p.project_leader_id
+             WHERE t.task_id = ? LIMIT 1`,
+            [id]
+          );
+          if (taskMeta[0]?.leader_user_id) {
+            targetUserIds.add(taskMeta[0].leader_user_id);
+          }
+          const [adminUsers] = await db.query(
+            `SELECT u.user_id FROM USER u
+             JOIN ROLE r ON u.role_id = r.role_id
+             WHERE u.company_id = ? AND LOWER(r.name) IN ('super admin', 'admin')`,
+            [currentTask.company_id || 1]
+          );
+          for (const au of adminUsers) {
+            if (au.user_id) targetUserIds.add(au.user_id);
+          }
+        }
+        for (const uid of targetUserIds) {
+          await sendNotification({
+            companyId: currentTask.company_id || 1,
+            title: 'Task Sent for Review 🔎',
+            message: `Task "${currentTask.title}" is waiting for your approval.`,
+            type: 'TASK_REVIEW_REQUEST',
+            referenceId: id,
+            targetUserId: uid
+          });
         }
       } catch (err) {
         console.warn('Review request notification failed:', err.message);

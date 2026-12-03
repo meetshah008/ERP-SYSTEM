@@ -366,34 +366,6 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                               first: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _buildLabel('Responsible Department', isDark),
-                                  DropdownButtonFormField<int?>(
-                                    value: _selectedDeptId,
-                                    isExpanded: true,
-                                    dropdownColor: cardBg,
-                                    style: TextStyle(color: textTitle, fontSize: 13.5),
-                                    decoration: _inputDecoration('Department', Icons.apartment_rounded, isDark),
-                                      items: [
-                                        const DropdownMenuItem<int?>(
-                                          value: null,
-                                          child: Text('General / Cross-functional', style: TextStyle(color: Colors.grey)),
-                                        ),
-                                        ..._departments.map<DropdownMenuItem<int?>>((d) {
-                                          final deptId = int.tryParse(d['department_id']?.toString() ?? '') ?? (d['department_id'] as int?);
-                                          final deptName = (d['name'] ?? d['department_name'] ?? 'Department').toString();
-                                          return DropdownMenuItem<int?>(
-                                            value: deptId,
-                                            child: Text(deptName),
-                                          );
-                                        }),
-                                      ],
-                                    onChanged: (val) => setState(() => _selectedDeptId = val),
-                                  ),
-                                ],
-                              ),
-                              second: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
                                   _buildLabel('Client / Customer Name', isDark),
                                   TextFormField(
                                     controller: _clientCtrl,
@@ -402,39 +374,28 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(height: 14),
-
-                            // Project Leader Dropdown
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildLabel('Project Leader / Manager', isDark),
-                                DropdownButtonFormField<int?>(
-                                  value: _selectedLeaderId,
-                                  isExpanded: true,
-                                  dropdownColor: cardBg,
-                                  style: TextStyle(color: textTitle, fontSize: 13.5),
-                                  decoration: _inputDecoration('Select Project Lead', Icons.shield_outlined, isDark),
-                                  items: [
-                                    const DropdownMenuItem<int?>(
-                                      value: null,
-                                      child: Text('Unassigned (No Leader)', style: TextStyle(color: Colors.grey)),
-                                    ),
-                                    ..._employees.map<DropdownMenuItem<int?>>((e) {
-                                      return DropdownMenuItem<int?>(
-                                        value: e['employee_id'],
-                                        child: Text('${e['full_name']} (${e['emp_code'] ?? 'EMP'})'),
-                                      );
-                                    }),
-                                  ],
-                                  onChanged: (val) => setState(() => _selectedLeaderId = val),
-                                ),
-                              ],
+                              second: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildLabel('Project Leader / Manager', isDark),
+                                  _ProjectSearchableSingleDropdown(
+                                    hint: 'Unassigned (No Leader)',
+                                    icon: Icons.shield_outlined,
+                                    selectedId: _selectedLeaderId,
+                                    employees: _employees,
+                                    onChanged: (val) => setState(() => _selectedLeaderId = val),
+                                    isDark: isDark,
+                                    cardBg: cardBg,
+                                    borderColor: cardBorder,
+                                    textTitle: textTitle,
+                                    textSub: textSub,
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 16),
 
-                            // Multi-Select Team Members Chips
+                            // Multi-Select Searchable Team Members Dropdown + Selected Chips
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -443,61 +404,71 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                                   children: [
                                     _buildLabel('Assigned Team Members (${_selectedMemberIds.length})', isDark),
                                     if (_selectedMemberIds.isNotEmpty)
-                                      InkWell(
-                                        onTap: () => setState(() => _selectedMemberIds.clear()),
-                                        child: const Text('Clear All', style: TextStyle(color: Colors.redAccent, fontSize: 11.5)),
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 6),
+                                        child: InkWell(
+                                          onTap: () => setState(() => _selectedMemberIds.clear()),
+                                          child: const Text(
+                                            'Clear All',
+                                            style: TextStyle(
+                                              color: Colors.redAccent,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
-                                  ),
-                                  child: _employees.isEmpty
-                                      ? Text('No employees found', style: TextStyle(color: textSub, fontSize: 12))
-                                      : Wrap(
+                                _ProjectSearchableMultiDropdown(
+                                  hint: 'Select team members...',
+                                  icon: Icons.group_add_outlined,
+                                  selectedIds: _selectedMemberIds,
+                                  employees: _employees,
+                                  onToggle: (id, selected) {
+                                    setState(() {
+                                      if (selected) {
+                                        if (!_selectedMemberIds.contains(id)) {
+                                          _selectedMemberIds.add(id);
+                                        }
+                                      } else {
+                                        _selectedMemberIds.remove(id);
+                                      }
+                                    });
+                                  },
+                                  isDark: isDark,
+                                  cardBg: cardBg,
+                                  borderColor: cardBorder,
+                                  textTitle: textTitle,
+                                  textSub: textSub,
+                                ),
+                                if (_selectedMemberIds.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
                                     spacing: 8,
                                     runSpacing: 8,
-                                    children: _employees.map<Widget>((e) {
+                                    children: _employees
+                                        .where((e) => _selectedMemberIds.contains(e['employee_id']))
+                                        .map<Widget>((e) {
                                       final id = e['employee_id'] as int;
-                                      final isSelected = _selectedMemberIds.contains(id);
-                                      return FilterChip(
-                                        selected: isSelected,
-                                        showCheckmark: true,
-                                        checkmarkColor: Colors.white,
-                                        selectedColor: const Color(0xFF059669),
-                                        backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                      return Chip(
+                                        backgroundColor: const Color(0xFF059669).withValues(alpha: 0.1),
+                                        side: BorderSide(color: const Color(0xFF059669).withValues(alpha: 0.35)),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                         label: Text(
                                           '${e['full_name']} (${e['emp_code'] ?? 'EMP'})',
-                                          style: TextStyle(
-                                            color: isSelected ? Colors.white : textTitle,
+                                          style: const TextStyle(
+                                            color: Color(0xFF059669),
                                             fontSize: 12,
-                                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(8),
-                                          side: BorderSide(
-                                            color: isSelected ? const Color(0xFF059669) : (isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
-                                          ),
-                                        ),
-                                        onSelected: (selected) {
-                                          setState(() {
-                                            if (selected) {
-                                              _selectedMemberIds.add(id);
-                                            } else {
-                                              _selectedMemberIds.remove(id);
-                                            }
-                                          });
-                                        },
+                                        deleteIcon: const Icon(Icons.close_rounded, size: 15, color: Color(0xFF059669)),
+                                        onDeleted: () => setState(() => _selectedMemberIds.remove(id)),
                                       );
                                     }).toList(),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ],
@@ -596,16 +567,20 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
 
     if (isMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
         body: mainContent,
       );
     }
 
     return Scaffold(
-      body: BotanicalBackground(cleanDesktop: MediaQuery.sizeOf(context).width >= 900, 
-        showThemeToggle: false,
-        child: mainContent,
-      ),
+      backgroundColor: isDark ? null : Colors.white,
+      body: isDark
+          ? BotanicalBackground(
+              cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
+              showThemeToggle: false,
+              child: mainContent,
+            )
+          : mainContent,
     );
   }
 
@@ -848,7 +823,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
         decoration: BoxDecoration(
           color: isSelected
               ? color.withValues(alpha: isDark ? 0.25 : 0.12)
-              : (isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC)),
+              : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isSelected ? color : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
@@ -896,7 +871,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
+              color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
             ),
@@ -945,11 +920,568 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
           ? Icon(icon, color: const Color(0xFF059669), size: 18)
           : null,
       filled: true,
-      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
+      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0))),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0))),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5)),
+    );
+  }
+}
+
+class _ProjectSearchableSingleDropdown extends StatefulWidget {
+  const _ProjectSearchableSingleDropdown({
+    required this.hint,
+    required this.icon,
+    required this.selectedId,
+    required this.employees,
+    required this.onChanged,
+    required this.isDark,
+    required this.cardBg,
+    required this.borderColor,
+    required this.textTitle,
+    required this.textSub,
+  });
+
+  final String hint;
+  final IconData icon;
+  final int? selectedId;
+  final List<dynamic> employees;
+  final ValueChanged<int?> onChanged;
+  final bool isDark;
+  final Color cardBg;
+  final Color borderColor;
+  final Color textTitle;
+  final Color textSub;
+
+  @override
+  State<_ProjectSearchableSingleDropdown> createState() => _ProjectSearchableSingleDropdownState();
+}
+
+class _ProjectSearchableSingleDropdownState extends State<_ProjectSearchableSingleDropdown> {
+  final LayerLink _layerLink = LayerLink();
+  final TextEditingController _searchCtrl = TextEditingController();
+  OverlayEntry? _overlayEntry;
+  bool _isOpen = false;
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+    if (_isOpen && mounted) {
+      setState(() => _isOpen = false);
+    } else {
+      _isOpen = false;
+    }
+  }
+
+  void _toggle() {
+    if (_isOpen) {
+      _removeOverlay();
+    } else {
+      _openOverlay();
+    }
+  }
+
+  void _openOverlay() {
+    _searchCtrl.clear();
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final width = renderBox?.size.width ?? 320.0;
+    final overlay = Overlay.of(context);
+
+    _overlayEntry = OverlayEntry(
+      builder: (ctx) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _removeOverlay,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Positioned(
+            width: width,
+            child: CompositedTransformFollower(
+              link: _layerLink,
+              showWhenUnlinked: false,
+              offset: const Offset(0, 50),
+              child: Material(
+                color: Colors.transparent,
+                child: StatefulBuilder(
+                  builder: (ctx, setOverlayState) {
+                    final q = _searchCtrl.text.trim().toLowerCase();
+                    final filtered = widget.employees.where((e) {
+                      if (q.isEmpty) return true;
+                      final text = '${e['full_name'] ?? ''} ${e['emp_code'] ?? ''} ${e['department_name'] ?? ''}'.toLowerCase();
+                      return text.contains(q);
+                    }).toList();
+
+                    return Container(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      decoration: BoxDecoration(
+                        color: widget.isDark ? const Color(0xFF0F172A) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: widget.borderColor),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: widget.isDark ? 0.35 : 0.1),
+                            blurRadius: 16,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+                            child: SizedBox(
+                              height: 36,
+                              child: TextField(
+                                controller: _searchCtrl,
+                                autofocus: true,
+                                style: TextStyle(color: widget.textTitle, fontSize: 13),
+                                onChanged: (_) => setOverlayState(() {}),
+                                decoration: InputDecoration(
+                                  hintText: 'Search leader by name or ID...',
+                                  hintStyle: TextStyle(color: widget.textSub, fontSize: 12.5),
+                                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: widget.textSub),
+                                  prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  filled: true,
+                                  fillColor: widget.isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(color: Color(0xFF059669)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Divider(height: 1, color: widget.borderColor),
+                          Flexible(
+                            child: ListView(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              shrinkWrap: true,
+                              children: [
+                                InkWell(
+                                  onTap: () {
+                                    widget.onChanged(null);
+                                    _removeOverlay();
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Unassigned (No Leader)',
+                                            style: TextStyle(color: widget.textSub, fontSize: 13),
+                                          ),
+                                        ),
+                                        if (widget.selectedId == null)
+                                          const Icon(Icons.check_rounded, size: 16, color: Color(0xFF059669)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (filtered.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Center(
+                                      child: Text('No matching leader', style: TextStyle(color: widget.textSub, fontSize: 12.5)),
+                                    ),
+                                  )
+                                else
+                                  ...filtered.map((e) {
+                                    final id = e['employee_id'] as int;
+                                    final selected = widget.selectedId == id;
+                                    return InkWell(
+                                      onTap: () {
+                                        widget.onChanged(id);
+                                        _removeOverlay();
+                                      },
+                                      child: Container(
+                                        color: selected
+                                            ? const Color(0xFF059669).withValues(alpha: 0.08)
+                                            : Colors.transparent,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                '${e['full_name']} (${e['emp_code'] ?? 'EMP'})',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: selected ? const Color(0xFF059669) : widget.textTitle,
+                                                  fontSize: 13,
+                                                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                                                ),
+                                              ),
+                                            ),
+                                            if (selected)
+                                              const Icon(Icons.check_rounded, size: 16, color: Color(0xFF059669)),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    overlay.insert(_overlayEntry!);
+    setState(() => _isOpen = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedEmp = widget.selectedId == null
+        ? null
+        : widget.employees.cast<dynamic>().firstWhere(
+              (e) => e['employee_id'] == widget.selectedId,
+              orElse: () => null,
+            );
+    final label = selectedEmp != null
+        ? '${selectedEmp['full_name']} (${selectedEmp['emp_code'] ?? 'EMP'})'
+        : widget.hint;
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: InkWell(
+        onTap: _toggle,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: widget.isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _isOpen ? const Color(0xFF059669) : (widget.isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+              width: _isOpen ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(widget.icon, color: const Color(0xFF059669), size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selectedEmp != null ? widget.textTitle : widget.textSub,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              Icon(
+                _isOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                color: widget.textSub,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProjectSearchableMultiDropdown extends StatefulWidget {
+  const _ProjectSearchableMultiDropdown({
+    required this.hint,
+    required this.icon,
+    required this.selectedIds,
+    required this.employees,
+    required this.onToggle,
+    required this.isDark,
+    required this.cardBg,
+    required this.borderColor,
+    required this.textTitle,
+    required this.textSub,
+  });
+
+  final String hint;
+  final IconData icon;
+  final List<int> selectedIds;
+  final List<dynamic> employees;
+  final void Function(int id, bool selected) onToggle;
+  final bool isDark;
+  final Color cardBg;
+  final Color borderColor;
+  final Color textTitle;
+  final Color textSub;
+
+  @override
+  State<_ProjectSearchableMultiDropdown> createState() => _ProjectSearchableMultiDropdownState();
+}
+
+class _ProjectSearchableMultiDropdownState extends State<_ProjectSearchableMultiDropdown> {
+  final LayerLink _layerLink = LayerLink();
+  final TextEditingController _searchCtrl = TextEditingController();
+  OverlayEntry? _overlayEntry;
+  bool _isOpen = false;
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+    if (_isOpen && mounted) {
+      setState(() => _isOpen = false);
+    } else {
+      _isOpen = false;
+    }
+  }
+
+  void _toggle() {
+    if (_isOpen) {
+      _removeOverlay();
+    } else {
+      _openOverlay();
+    }
+  }
+
+  void _openOverlay() {
+    _searchCtrl.clear();
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final width = renderBox?.size.width ?? 360.0;
+    final overlay = Overlay.of(context);
+
+    _overlayEntry = OverlayEntry(
+      builder: (ctx) => Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _removeOverlay,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Positioned(
+            width: width,
+            child: CompositedTransformFollower(
+              link: _layerLink,
+              showWhenUnlinked: false,
+              offset: const Offset(0, 50),
+              child: Material(
+                color: Colors.transparent,
+                child: StatefulBuilder(
+                  builder: (ctx, setOverlayState) {
+                    final q = _searchCtrl.text.trim().toLowerCase();
+                    final filtered = widget.employees.where((e) {
+                      if (q.isEmpty) return true;
+                      final text = '${e['full_name'] ?? ''} ${e['emp_code'] ?? ''} ${e['department_name'] ?? ''}'.toLowerCase();
+                      return text.contains(q);
+                    }).toList();
+
+                    return Container(
+                      constraints: const BoxConstraints(maxHeight: 300),
+                      decoration: BoxDecoration(
+                        color: widget.isDark ? const Color(0xFF0F172A) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: widget.borderColor),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: widget.isDark ? 0.35 : 0.1),
+                            blurRadius: 16,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+                            child: SizedBox(
+                              height: 36,
+                              child: TextField(
+                                controller: _searchCtrl,
+                                autofocus: true,
+                                style: TextStyle(color: widget.textTitle, fontSize: 13),
+                                onChanged: (_) => setOverlayState(() {}),
+                                decoration: InputDecoration(
+                                  hintText: 'Search team member by name or ID...',
+                                  hintStyle: TextStyle(color: widget.textSub, fontSize: 12.5),
+                                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: widget.textSub),
+                                  prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  filled: true,
+                                  fillColor: widget.isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: widget.borderColor),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(color: Color(0xFF059669)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Divider(height: 1, color: widget.borderColor),
+                          Flexible(
+                            child: filtered.isEmpty
+                                ? Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Center(
+                                      child: Text('No matching member', style: TextStyle(color: widget.textSub, fontSize: 12.5)),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    shrinkWrap: true,
+                                    itemCount: filtered.length,
+                                    itemBuilder: (_, i) {
+                                      final e = filtered[i];
+                                      final id = e['employee_id'] as int;
+                                      final checked = widget.selectedIds.contains(id);
+                                      final dept = (e['department_name'] ?? '').toString().trim();
+                                      return InkWell(
+                                        onTap: () {
+                                          widget.onToggle(id, !checked);
+                                          setOverlayState(() {});
+                                        },
+                                        child: Container(
+                                          color: checked
+                                              ? const Color(0xFF059669).withValues(alpha: 0.08)
+                                              : Colors.transparent,
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                          child: Row(
+                                            children: [
+                                              Checkbox(
+                                                value: checked,
+                                                activeColor: const Color(0xFF059669),
+                                                visualDensity: VisualDensity.compact,
+                                                onChanged: (v) {
+                                                  widget.onToggle(id, v == true);
+                                                  setOverlayState(() {});
+                                                },
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  dept.isNotEmpty
+                                                      ? '${e['full_name']} (${e['emp_code'] ?? 'EMP'}) • $dept'
+                                                      : '${e['full_name']} (${e['emp_code'] ?? 'EMP'})',
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: checked ? const Color(0xFF059669) : widget.textTitle,
+                                                    fontSize: 13,
+                                                    fontWeight: checked ? FontWeight.w600 : FontWeight.normal,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    overlay.insert(_overlayEntry!);
+    setState(() => _isOpen = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.selectedIds.length;
+    final label = count == 0
+        ? widget.hint
+        : '$count team member${count == 1 ? '' : 's'} selected';
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: InkWell(
+        onTap: _toggle,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: widget.isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _isOpen ? const Color(0xFF059669) : (widget.isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+              width: _isOpen ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(widget.icon, color: const Color(0xFF059669), size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: count > 0 ? widget.textTitle : widget.textSub,
+                    fontSize: 13.5,
+                    fontWeight: count > 0 ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+              ),
+              Icon(
+                _isOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                color: widget.textSub,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
