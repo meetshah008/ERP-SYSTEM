@@ -103,19 +103,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       }
 
       final res = await ApiClient.get(Uri.parse(url));
+      if (!mounted) return;
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body);
-        if (json['success'] == true) {
-          _attendanceRecords = json['data'] ?? [];
+        if (json is Map && json['success'] == true) {
+          final rawData = json['data'];
+          _attendanceRecords = rawData is List ? rawData : [];
           _applySearchFilter();
           return;
         }
-        if (mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text('Attendance load failed: ${json['message'] ?? 'Unknown error'}')),
-          );
-        }
-      } else if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Attendance load failed: ${(json is Map ? json['message'] : null) ?? 'Unknown error'}')),
+        );
+      } else {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('Attendance load failed (HTTP ${res.statusCode}).')),
         );
@@ -133,6 +133,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   void _applySearchFilter() {
+    if (!mounted) return;
     setState(() {
       if (_searchQuery.trim().isEmpty) {
         _filteredRecords = _attendanceRecords;

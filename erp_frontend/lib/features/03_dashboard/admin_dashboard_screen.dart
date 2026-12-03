@@ -367,6 +367,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       }
     });
     _workspaceVersion.value++;
+    if (menu == 'Dashboard') {
+      _fetchLiveStats();
+      _fetchNotifications();
+    }
     final nav = _contentNavigatorKey.currentState;
     if (nav != null && nav.canPop()) {
       nav.popUntil((route) => route.isFirst);
@@ -1177,7 +1181,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
     // Keep the existing tab side effects: HR pulls fresh employees immediately
     // so the data is ready by the time the blur finishes.
-    if (index == 1) _fetchLiveStats();
+    if (index == 0 || index == 1) _fetchLiveStats();
 
     // Only swap the screen after the blur-out completes (hard cut).
     _pendingMenu = target;

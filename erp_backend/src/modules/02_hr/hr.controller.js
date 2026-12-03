@@ -882,8 +882,8 @@ exports.uploadBiometricSheet = async (req, res) => {
         );
       } else {
         await db.query(
-          'INSERT INTO ATTENDANCE (employee_id, work_date, check_in, check_out, status, overtime_hours, import_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          [employeeId, cleanDate, fullCheckIn, fullCheckOut, status, overtimeHours, importId]
+          'INSERT INTO ATTENDANCE (company_id, employee_id, work_date, check_in, check_out, status, overtime_hours, import_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [companyId, employeeId, cleanDate, fullCheckIn, fullCheckOut, status, overtimeHours, importId]
         );
       }
 
