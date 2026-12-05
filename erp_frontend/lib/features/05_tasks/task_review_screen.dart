@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/session_manager.dart';
@@ -77,7 +77,11 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
       final pending = all.where((t) {
         final status = (t['status'] ?? '').toString().trim().toUpperCase();
         if (status != 'REVIEW') return false;
-        if (_isAdmin || (_permissions['tasks_approve'] ?? false)) return true;
+        if (_isAdmin) return true;
+        final isAssignedBy =
+            _employeeId != null &&
+            int.tryParse('${t['assigned_by'] ?? ''}') == _employeeId;
+        if (isAssignedBy) return true;
         final reviewers = (t['reviewers'] as List?) ?? [];
         if (reviewers.isEmpty || _employeeId == null) return true;
         return reviewers.any(
@@ -176,44 +180,56 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
   Widget build(BuildContext context) {
     final isDark = ThemeController.isDarkMode.value;
     final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final border = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final border = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
     final list = _filteredTasks;
 
-    return Column(
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
+    final canPopMobile = isMobile && Navigator.canPop(context);
+
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 10,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Task Review',
-                  style: TextStyle(color: textTitle, fontSize: 22, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '${_reviewTasks.length} Pending',
-                    style: const TextStyle(
-                      color: Color(0xFF7C3AED),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+            if (canPopMobile) ...[
+              IconButton(
+                icon: Icon(Icons.arrow_back_rounded, size: 21, color: textTitle),
+                onPressed: () => Navigator.pop(context),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Task Review',
+                      style: TextStyle(color: textTitle, fontSize: isMobile ? 19 : 22, fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${_reviewTasks.length} Pending',
+                      style: const TextStyle(
+                        color: Color(0xFF7C3AED),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             IconButton(
               tooltip: 'Refresh',
@@ -465,11 +481,17 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
                             MaterialPageRoute(
                               builder: (_) => TaskDetailsScreen(
                                 taskId: taskId,
-                                onTaskUpdated: _loadReviewTasks,
+                                onTaskUpdated: () {
+                                  _loadReviewTasks();
+                                  widget.onReviewChanged?.call();
+                                },
                               ),
                             ),
                           );
-                          if (changed == true) _loadReviewTasks();
+                          if (changed == true) {
+                            _loadReviewTasks();
+                            widget.onReviewChanged?.call();
+                          }
                         },
                         icon: const Icon(Icons.visibility_outlined, size: 16),
                         label: const Text('Open Details', style: TextStyle(fontSize: 12.5)),
@@ -506,6 +528,29 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
             );
           }),
       ],
+    );
+
+    if (canPopMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+        body: SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 88),
+            child: content,
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 16 : 28,
+        isMobile ? 12 : 24,
+        isMobile ? 16 : 28,
+        32,
+      ),
+      child: content,
     );
   }
 }

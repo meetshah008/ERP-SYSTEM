@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -11,6 +11,7 @@ import '../../core/network/api_client.dart';
 import 'task_details_screen.dart';
 import 'project_edit_screen.dart';
 import 'task_form_screen.dart';
+import 'widgets/projects_tasks_board.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../../core/utils/task_status_flow.dart';
@@ -104,7 +105,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   final TextEditingController _taskSearchController = TextEditingController();
 
   // General Tasks Board: Search, filters & sorting
-  int? _genMemberFilterId;
   String _genTaskSearchQuery = '';
   final TextEditingController _genTaskSearchController = TextEditingController();
   String _genPriorityFilter = 'ALL';
@@ -497,7 +497,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   bool get _hasGeneralTaskFilters =>
-      _genMemberFilterId != null ||
       _genTaskSearchQuery.trim().isNotEmpty ||
       _genPriorityFilter != 'ALL' ||
       _genAssigneeFilter != 'ALL' ||
@@ -627,12 +626,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         return false;
       }
 
-      if (_genMemberFilterId != null &&
-          task is Map &&
-          !_taskMatchesMember(task, _genMemberFilterId!)) {
-        return false;
-      }
-
       final worker = (task['assigned_worker'] ?? '').toString().trim();
       if (_genAssigneeFilter != 'ALL' &&
           worker.toLowerCase() != _genAssigneeFilter.toLowerCase()) {
@@ -662,7 +655,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   void _resetGeneralTaskFilters() {
     _genTaskSearchController.clear();
     setState(() {
-      _genMemberFilterId = null;
       _genTaskSearchQuery = '';
       _genPriorityFilter = 'ALL';
       _genAssigneeFilter = 'ALL';
@@ -1084,7 +1076,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           final isDark = ThemeController.isDarkMode.value;
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final inputBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-          final inputBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+          final inputBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
           final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
           final subColor = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
 
@@ -1477,47 +1469,61 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     });
   }
 
-  // ================= 📝 CREATE TASK (DEDICATED FULL SCREEN) =================
+  // ================= 📝 CREATE TASK (SIDE DRAWER) =================
   void _openCreateTaskDialog({
     int? preselectedProjectId,
     Map<String, dynamic>? preselectedProject,
     bool? forcePrivate,
-  }) async {
-    final prj = preselectedProject ?? (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId ? _selectedProject : null);
-    final res = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TaskFormScreen(
-          preselectedProjectId: preselectedProjectId,
-          preselectedProject: prj,
-          projectDetails: (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId) ? _projectDetails : null,
-          projects: _projects,
-          employees: _employees,
-          forcePrivate: forcePrivate,
-          onTaskSaved: () {
-            _refreshAll();
-            if (_selectedProject != null) {
-              _fetchProjectDetails(_selectedProject!['project_id']);
-            }
-          },
-        ),
+  }) {
+    final prj = preselectedProject ??
+        (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId
+            ? _selectedProject
+            : null);
+    _openSideDrawer(
+      TaskFormScreen(
+        preselectedProjectId: preselectedProjectId,
+        preselectedProject: prj,
+        projectDetails:
+            (_selectedProject != null && _selectedProject!['project_id'] == preselectedProjectId)
+                ? _projectDetails
+                : null,
+        projects: _projects,
+        employees: _employees,
+        forcePrivate: forcePrivate,
+        isDrawer: true,
+        onTaskSaved: () {
+          _refreshAll();
+          if (_selectedProject != null) {
+            _fetchProjectDetails(_selectedProject!['project_id']);
+          }
+        },
       ),
     );
-    if (res == true) {
-      _refreshAll();
-      if (_selectedProject != null) {
-        _fetchProjectDetails(_selectedProject!['project_id']);
-      }
-    }
   }
 
   // ================= 🏗️ CREATE PROJECT (DEDICATED FULL SCREEN) =================
+  int _computeNextProjectNumber() {
+    int maxNum = 100;
+    final regex = RegExp(r'^PRJ-(\d+)$', caseSensitive: false);
+    for (final p in _projects) {
+      final code = (p['project_code'] ?? '').toString().trim();
+      final match = regex.firstMatch(code);
+      if (match != null) {
+        final parsed = int.tryParse(match.group(1) ?? '');
+        if (parsed != null && parsed > maxNum) {
+          maxNum = parsed;
+        }
+      }
+    }
+    return maxNum + 1;
+  }
+
   void _openCreateProjectDialog() async {
     final res = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ProjectEditScreen(
-          nextProjectNumber: 100 + _projects.length + 1,
+          nextProjectNumber: _computeNextProjectNumber(),
           onProjectUpdated: _refreshAll,
         ),
       ),
@@ -1552,11 +1558,27 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
 
     // AGAR KOI PROJECT KHULA HAI (card click se) TOH USKA WORKSPACE DIKHAO
     if (_selectedProject != null && _selectedProjectFilterId == null) {
-      return _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark);
+      final workspace = _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark);
+      if (!cleanDesktop && Navigator.canPop(context)) {
+        return Scaffold(
+          backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 88),
+              child: workspace,
+            ),
+          ),
+        );
+      }
+      return workspace;
     }
 
-    // MAIN SCREEN: TOP SWITCHER (Projects vs General Tasks)
-    return Column(
+    final isMobileScreen = !cleanDesktop;
+    final canPopMobile = isMobileScreen && Navigator.canPop(context);
+
+    // MAIN SCREEN: TOP SWITCHER (Desktop) / SEPARATE MOBILE HEADER
+    final mainContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 1. TOP HEADER & SWITCHER
@@ -1564,11 +1586,14 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           builder: (context, constraints) {
             final isNarrow = constraints.maxWidth < 620;
 
-            // 📱 MOBILE VIEW: Minimal monochrome tabs
+            // 📱 MOBILE VIEW: Separate screen header (no Projects/General Tasks switcher)
             if (isNarrow) {
+              final mobileTitle = _activeTopView == 0
+                  ? 'Projects'
+                  : (_activeTopView == 2 ? 'Personal Tasks' : 'General Tasks');
               return Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.fromLTRB(0, 4, 0, 10),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
@@ -1579,103 +1604,33 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                 ),
                 child: Row(
                   children: [
-                    // Tab 1: Projects
-                    InkWell(
-                      onTap: () => setState(() => _activeTopView = 0),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          border: _activeTopView == 0
-                              ? Border(
-                                  bottom: BorderSide(
-                                    color: isDark ? Colors.white : const Color(0xFF09090B),
-                                    width: 2.2,
-                                  ),
-                                )
-                              : null,
+                    if (Navigator.canPop(context)) ...[
+                      IconButton(
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          size: 21,
+                          color: isDark ? Colors.white : const Color(0xFF09090B),
                         ),
-                        child: Text(
-                          'Projects',
-                          style: TextStyle(
-                            color: _activeTopView == 0
-                                ? (isDark ? Colors.white : const Color(0xFF09090B))
-                                : (isDark ? Colors.white60 : const Color(0xFF71717A)),
-                            fontSize: 14.5,
-                            fontWeight: _activeTopView == 0 ? FontWeight.bold : FontWeight.w500,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
+                        onPressed: () => Navigator.pop(context),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Tab 2: General tasks
-                    InkWell(
-                      onTap: () => setState(() => _activeTopView = 1),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          border: _activeTopView == 1
-                              ? Border(
-                                  bottom: BorderSide(
-                                    color: isDark ? Colors.white : const Color(0xFF09090B),
-                                    width: 2.2,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        child: Text(
-                          'General tasks',
-                          style: TextStyle(
-                            color: _activeTopView == 1
-                                ? (isDark ? Colors.white : const Color(0xFF09090B))
-                                : (isDark ? Colors.white60 : const Color(0xFF71717A)),
-                            fontSize: 14.5,
-                            fontWeight: _activeTopView == 1 ? FontWeight.bold : FontWeight.w500,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Tab 3: Personal tasks (non-Super Admin with self-task access)
-                    if (_currentUserRole.trim().toLowerCase() != 'super admin' && _canCreateTask) ...[
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => setState(() => _activeTopView = 2),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            border: _activeTopView == 2
-                                ? Border(
-                                    bottom: BorderSide(
-                                      color: isDark ? Colors.white : const Color(0xFF09090B),
-                                      width: 2.2,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          child: Text(
-                            'Personal',
-                            style: TextStyle(
-                              color: _activeTopView == 2
-                                  ? (isDark ? Colors.white : const Color(0xFF09090B))
-                                  : (isDark ? Colors.white60 : const Color(0xFF71717A)),
-                              fontSize: 14.5,
-                              fontWeight: _activeTopView == 2 ? FontWeight.bold : FontWeight.w500,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                        ),
-                      ),
+                      const SizedBox(width: 4),
                     ],
+                    Expanded(
+                      child: Text(
+                        mobileTitle,
+                        style: TextStyle(
+                          color: isDark ? Colors.white : const Color(0xFF09090B),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
 
-                    const Spacer(),
-
-                    // 🟢 Permission Check: Sirf tabhi dikhao agar permission granted hai
+                    // Permission Check: + Project or + Task
                     if ((_activeTopView == 0 && _canCreateProject) ||
                         (_activeTopView == 1 && _canViewAllGeneralTasks) ||
                         (_activeTopView == 2 && _canCreateTask))
@@ -1690,12 +1645,12 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                             );
                           }
                         },
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(20),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF27272A) : const Color(0xFF18181B),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1724,7 +1679,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             // the sidebar entries instead, so their duplicate tabs stay hidden.
             final showSwitcher = shouldShowDesktopViewSwitcher(_currentUserRole);
             final canShowAddTaskBtn =
-                (_activeTopView == 0 && _canViewAllGeneralTasks) ||
                 (_activeTopView == 1 && _canViewAllGeneralTasks) ||
                 (_activeTopView == 2 && _canCreateTask);
             final canShowNewProjectBtn = _activeTopView == 0 && _canCreateProject;
@@ -1851,6 +1805,21 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           _buildGeneralTasksKanbanView(cardBg, cardBorder, textTitle, textSub),
       ],
     );
+
+    if (canPopMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+        body: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: SingleChildScrollView(child: mainContent),
+          ),
+        ),
+      );
+    }
+
+    return mainContent;
   }
 
   Widget _buildViewTabButton(int index, String label, IconData icon, Color textColor) {
@@ -2149,44 +2118,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         final isCompact = constraints.maxWidth < 750;
         final fill = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white;
 
-        final searchBarWidget = SizedBox(
-          height: 40,
-          child: TextField(
-            controller: _projectSearchController,
-            onChanged: (val) => setState(() => _projectSearchQuery = val),
-            style: TextStyle(color: textTitle, fontSize: 13),
-            decoration: InputDecoration(
-              hintText: 'Search projects or tasks...',
-              hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 12.5),
-              prefixIcon: Icon(Icons.search_rounded, color: textSub, size: 18),
-              suffixIcon: _projectSearchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: Icon(Icons.clear_rounded, color: textSub, size: 16),
-                      onPressed: () {
-                        _projectSearchController.clear();
-                        setState(() => _projectSearchQuery = '');
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: fill,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: cardBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: cardBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF059669), width: 1.2),
-              ),
-            ),
-          ),
-        );
-
         final projectDropdown = _SearchableOverlayDropdown<int>(
           hint: 'Select project',
           height: 40,
@@ -2261,20 +2192,12 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             : null;
 
         if (isCompact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              searchBarWidget,
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  projectDropdown,
-
-                  if (resetBtn != null) resetBtn,
-                ],
-              ),
+              projectDropdown,
+              if (resetBtn != null) resetBtn,
             ],
           );
         }
@@ -2282,14 +2205,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         return Row(
           children: [
             projectDropdown,
-            const SizedBox(width: 10),
-
             if (resetBtn != null) ...[
               const SizedBox(width: 10),
               resetBtn,
             ],
-            const Spacer(),
-            SizedBox(width: 280, child: searchBarWidget),
           ],
         );
       },
@@ -2297,117 +2216,130 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // ================= 📂 VIEW A: SIMPLIFIED PROJECTS + TASKS BOARD =================
-  Widget _buildProjectsGridView(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
-    final filteredProjects = _filteredProjects;
-    final boardTasks = _filteredHubTasks;
-    final isDark = ThemeController.isDarkMode.value;
-    final taskCardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+  void _openSideDrawer(Widget child) {
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    if (!isDesktop) {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.88,
+          child: child,
+        ),
+      );
+      return;
+    }
 
-    final todo = boardTasks.where((t) => _taskStatus(t) == 'TODO').toList();
-    final inProgress = boardTasks.where((t) => _taskStatus(t) == 'IN_PROGRESS').toList();
-    final review = boardTasks.where((t) => _taskStatus(t) == 'REVIEW').toList();
-    final done = boardTasks.where((t) => _taskStatus(t) == 'DONE').toList();
-
-    final selectedMemberName = _selectedMemberFilterId == null
-        ? null
-        : (_employees.firstWhere(
-            (e) => e['employee_id'] == _selectedMemberFilterId,
-            orElse: () => {'full_name': 'Member'},
-          )['full_name'] ?? 'Member').toString();
-
-    final hasProjectSelection = _selectedProjectFilterId != null ||
-        _selectedMemberFilterId != null ||
-        _projectSearchQuery.trim().isNotEmpty;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 1. Select Project + Select Member + Search Bar
-        _buildProjectFilterAndSearchBar(cardBg, cardBorder, textTitle, textSub, isDark),
-        const SizedBox(height: 18),
-
-        if (!hasProjectSelection)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Column(
-              children: [
-                Icon(Icons.folder_open_rounded, size: 40, color: textSub.withValues(alpha: 0.6)),
-                const SizedBox(height: 10),
-                Text(
-                  'Select a project or member to view projects',
-                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Choose a project or member from the dropdowns above, or use search.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: textSub, fontSize: 12.5),
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close drawer',
+      barrierColor: const Color(0x59101714),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, __) => Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            width: 440,
+            height: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                left: BorderSide(color: Color(0xFFCBD5E1), width: 1.0),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x24101714),
+                  blurRadius: 36,
+                  offset: Offset(-10, 0),
                 ),
               ],
             ),
-          )
-        else if (_selectedProjectFilterId != null && _selectedProject != null)
-          _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark)
-        else ...[
-         
-          const SizedBox(height: 10),
-          if (filteredProjects.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cardBorder),
-              ),
-              child: Text(
-                selectedMemberName != null
-                    ? 'No projects assigned to $selectedMemberName.'
-                    : 'No projects match your selection.',
-                style: TextStyle(color: textSub, fontSize: 13),
-              ),
-            )
-          else
-            GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            clipBehavior: Clip.none,
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 420,
-              mainAxisExtent: 200,
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-            ),
-            itemCount: filteredProjects.length,
-            itemBuilder: (context, index) {
-              final prj = filteredProjects[index];
-              final pid = prj['project_id'] as int?;
-              return _ProjectUnitCard(
-                prj: prj,
-                cardBg: cardBg,
-                cardBorder: cardBorder,
-                textTitle: textTitle,
-                textSub: textSub,
-                isDark: isDark,
-                canEdit: _canEditProject,
-                canDelete: _canDeleteProject,
-                onTap: () {
-                  setState(() => _selectedProject = prj);
-                  _fetchProjectDetails(prj['project_id']);
-                },
-                onEdit: () => _openEditProjectDialog(prj),
-                onDelete: () => _confirmDeleteProject(prj),
-              );
-            },
+            child: child,
           ),
-        ],
-      ],
+        ),
+      ),
+      transitionBuilder: (ctx, anim, _, page) {
+        final offset = Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
+        return SlideTransition(position: offset, child: page);
+      },
+    );
+  }
+
+  void _openTaskDetailsDrawer(Map<String, dynamic> task) {
+    final project = _projects
+        .where((p) => p['project_id'] == task['project_id'])
+        .map((p) => Map<String, dynamic>.from(p as Map))
+        .firstOrNull;
+    _openSideDrawer(
+      TaskFormScreen(
+        task: task,
+        preselectedProjectId: task['project_id'] as int?,
+        preselectedProject: project,
+        projects: _projects,
+        employees: _employees,
+        isDrawer: true,
+        onTaskSaved: () {
+          _refreshAll();
+          if (_selectedProject != null) {
+            _fetchProjectDetails(_selectedProject!['project_id']);
+          }
+        },
+      ),
+    );
+  }
+
+  void _openMembersDrawer(Map<String, dynamic> project) {
+    _openSideDrawer(
+      ProjectMembersSideDrawer(
+        project: project,
+        employees: _employees,
+        canEditProject: _canEditProject,
+        onClose: () => Navigator.of(context, rootNavigator: true).pop(),
+        onUpdated: () async {
+          await _refreshAll();
+        },
+      ),
+    );
+  }
+
+  Widget _buildProjectsGridView(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
+    final isDark = ThemeController.isDarkMode.value;
+    return ProjectsTasksBoard(
+      projects: _projects,
+      tasks: _allTasks,
+      employees: _employees,
+      isDark: isDark,
+      canCreateProject: _canCreateProject,
+      canEditProject: _canEditProject,
+      canDeleteProject: _canDeleteProject,
+      canCreateTask: _canCreateTask,
+      canEditTask: _canEditTask,
+      canDeleteTask: _canDeleteTask,
+      onCreateProject: _openCreateProjectDialog,
+      onDeleteProject: _confirmDeleteProject,
+      onCreateTask: (pid) => _openCreateTaskDialog(
+        preselectedProjectId: pid,
+        forcePrivate: false,
+      ),
+      onDeleteTask: _confirmDeleteTask,
+      onToggleTaskStatus: (task, nextStatus) async {
+        final tid = task['task_id'] as int?;
+        if (tid != null) {
+          await _updateTaskStatus(tid, nextStatus, task);
+        }
+      },
+      onRefreshAll: _refreshAll,
+      onOpenTaskDrawer: _openTaskDetailsDrawer,
+      onOpenMembersDrawer: _openMembersDrawer,
     );
   }
 
@@ -2444,32 +2376,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         const SizedBox(height: 12),
         if (allGeneral.isEmpty)
           _buildGeneralTasksEmptyState(cardBg, cardBorder, textTitle, textSub, isDark)
-        else if (_activeTopView != 2 && _canViewAllGeneralTasks && !_hasGeneralTaskFilters)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Column(
-              children: [
-                Icon(Icons.person_search_rounded, size: 40, color: textSub.withValues(alpha: 0.6)),
-                const SizedBox(height: 10),
-                Text(
-                  'Select a member to view general tasks',
-                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Choose a member from "Select member" above or use search/filters to display tasks.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: textSub, fontSize: 12.5),
-                ),
-              ],
-            ),
-          )
         else if (_genViewMode == 'LIST')
         // 3A. Modern Compact List / Table View
           _buildGeneralTasksListView(filtered, cardBg, cardBorder, textTitle, textSub, isDark)
@@ -2564,115 +2470,28 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           final doneCount = tasks.where((t) => _taskStatus(t) == 'DONE').length;
 
           return Container(
-            padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Title + Subtitle + Notification Bell Button Row
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'General tasks',
-                            style: TextStyle(
-                              color: isDark ? Colors.white : const Color(0xFF09090B),
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '$total tasks · ${(progress * 100).round()}% done',
-                            style: TextStyle(
-                              color: isDark ? Colors.white60 : const Color(0xFF71717A),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Notification Bell in rounded box
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFFAFAFA),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE4E4E7),
-                          width: 1.0,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        icon: Icon(
-                          Icons.notifications_none_rounded,
-                          size: 19,
-                          color: isDark ? Colors.white : const Color(0xFF09090B),
-                        ),
-                        onPressed: _isLoading ? null : _refreshAll,
-                        tooltip: 'Refresh',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // 2. Monochrome Progress Bar
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: SizedBox(
-                    height: 4.5,
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      backgroundColor: isDark
-                          ? Colors.white.withValues(alpha: 0.1)
-                          : const Color(0xFFE4E4E7),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDark ? Colors.white : const Color(0xFF18181B),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // 3. Status Tabs with Pill Badges (To do, In progress, Review, Done)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildMobileKanbanTabItem('To do', todoCount, _genMobileColumnTab == 'TODO', () {
-                        setState(() => _genMobileColumnTab = 'TODO');
-                      }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
-                      const SizedBox(width: 14),
-                      _buildMobileKanbanTabItem('In progress', inProgCount, _genMobileColumnTab == 'IN_PROGRESS', () {
-                        setState(() => _genMobileColumnTab = 'IN_PROGRESS');
-                      }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
-                      const SizedBox(width: 14),
-                      _buildMobileKanbanTabItem('Review', reviewCount, _genMobileColumnTab == 'REVIEW', () {
-                        setState(() => _genMobileColumnTab = 'REVIEW');
-                      }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
-                      const SizedBox(width: 14),
-                      _buildMobileKanbanTabItem('Done', doneCount, _genMobileColumnTab == 'DONE', () {
-                        setState(() => _genMobileColumnTab = 'DONE');
-                      }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
-                    ],
-                  ),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildMobileKanbanTabItem('To do', todoCount, _genMobileColumnTab == 'TODO', () {
+                    setState(() => _genMobileColumnTab = 'TODO');
+                  }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
+                  const SizedBox(width: 12),
+                  _buildMobileKanbanTabItem('In progress', inProgCount, _genMobileColumnTab == 'IN_PROGRESS', () {
+                    setState(() => _genMobileColumnTab = 'IN_PROGRESS');
+                  }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
+                  const SizedBox(width: 12),
+                  _buildMobileKanbanTabItem('Review', reviewCount, _genMobileColumnTab == 'REVIEW', () {
+                    setState(() => _genMobileColumnTab = 'REVIEW');
+                  }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
+                  const SizedBox(width: 12),
+                  _buildMobileKanbanTabItem('Done', doneCount, _genMobileColumnTab == 'DONE', () {
+                    setState(() => _genMobileColumnTab = 'DONE');
+                  }, isDark ? Colors.white : const Color(0xFF09090B), isDark ? Colors.white60 : const Color(0xFF71717A), isDark),
+                ],
+              ),
             ),
           );
         }
@@ -2717,13 +2536,13 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               label,
               style: TextStyle(
                 color: isSelected ? titleCol : mutedCol,
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.1)
@@ -2887,51 +2706,14 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           ),
         );
 
-        final memberDropdown = Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: _SearchableOverlayDropdown<int>(
-            hint: 'Select member',
-            height: 36,
-            fontSize: 12,
-            maxLabelWidth: 140,
-            dropdownWidth: 270,
-            selectedValue: _employees.any((e) => e['employee_id'] == _genMemberFilterId)
-                ? _genMemberFilterId
-                : null,
-            items: _employees.map((e) {
-              final id = int.tryParse(e['employee_id']?.toString() ?? '') ?? 0;
-              final name = (e['full_name'] ?? 'Member').toString().trim();
-              final code = (e['emp_code'] ?? '').toString().trim();
-              final dept = (e['department_name'] ?? '').toString().trim();
-              return _DropdownSearchItem<int>(
-                value: id,
-                label: name,
-                subtitle: [if (code.isNotEmpty) code, if (dept.isNotEmpty) dept].join(' · '),
-                searchText: '$name $code $dept',
-              );
-            }).toList(),
-            onSelected: (val) => setState(() => _genMemberFilterId = val),
-            isDark: isDark,
-            fillColor: isCompact
-                ? (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFAFAFA))
-                : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
-            borderColor: isCompact ? mBorder : cardBorder,
-            textTitle: isCompact ? mTitle : textTitle,
-            textSub: isCompact ? mBody : textSub,
-          ),
-        );
-
         final filterWidgets = <Widget>[
-          if (_activeTopView != 2 && _canViewAllGeneralTasks) memberDropdown,
           _buildGeneralPriorityMenu(isCompact ? mBorder : cardBorder, isCompact ? mTitle : textTitle, isCompact ? mBody : textSub, isDark, isMobile: isCompact),
           if (filtersActive) _buildGeneralResetButton(isCompact ? mBorder : cardBorder, isDark),
-          viewSwitcher,
         ];
 
         if (!isCompact) {
           return Row(
             children: [
-              if (_activeTopView != 2 && _canViewAllGeneralTasks) memberDropdown,
               _buildGeneralPriorityMenu(cardBorder, textTitle, textSub, isDark),
               if (filtersActive) _buildGeneralResetButton(cardBorder, isDark),
               const Spacer(),
@@ -2942,32 +2724,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           );
         }
 
-        return Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFFFFFF),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: mBorder, width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              searchField,
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(children: filterWidgets),
-              ),
-            ],
-          ),
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(children: filterWidgets),
         );
       },
     );
@@ -4034,7 +3794,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     bool isDark,
   ) {
     final softBank = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC);
-    final softBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+    final softBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
     final statusText = (prj['status'] ?? 'Active').toString();
 
     return Column(
@@ -4140,15 +3900,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         if (_canViewAllGeneralTasks)
           SizedBox(
             width: double.infinity,
-            height: 42,
+            height: 38,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('New Task', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('New Task', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
             ),
           ),
       ],
@@ -4411,22 +4172,26 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         // 2. MINIMAL FLAT UNDERLINE TABS (Directly on page, no card!)
         TabBar(
           controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
+          isScrollable: !isMobile,
+          tabAlignment: isMobile ? TabAlignment.fill : TabAlignment.start,
           onTap: (_) => setState(() {}),
           labelColor: const Color(0xFF10B981),
           unselectedLabelColor: textSub,
           indicatorColor: const Color(0xFF10B981),
           indicatorWeight: 2.5,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          labelStyle: TextStyle(fontSize: isMobile ? 13 : 13.5, fontWeight: FontWeight.w600),
+          unselectedLabelStyle: TextStyle(fontSize: isMobile ? 13 : 13.5, fontWeight: FontWeight.w500),
+          labelPadding: isMobile
+              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+              : const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
           dividerColor: cardBorder.withValues(alpha: 0.5),
           tabs: const [
-            Tab(text: 'Tasks & Checklist'),
-            Tab(text: 'Team Members'),
+            Tab(text: 'Tasks'),
+            Tab(text: 'Team'),
             Tab(text: 'Components'),
           ],
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: isMobile ? 12 : 20),
 
         if (_isLoadingDetails)
           const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: Color(0xFF10B981))))
@@ -4499,23 +4264,29 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       children: [
         // 1. CLEAN SEARCH & FILTER ROW (Directly on page, no wrapper card!)
           if (isMobile) ...[
-            // Mobile: Search on top
-            TextField(
-              controller: _taskSearchController,
-              onChanged: (val) => setState(() => _taskSearchQuery = val.trim().toLowerCase()),
-              style: TextStyle(color: textTitle, fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Search tasks...',
-                hintStyle: TextStyle(color: textSub, fontSize: 12),
-                prefixIcon: Icon(Icons.search, size: 18, color: textSub),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                filled: true,
-                fillColor: taskCardBg,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+            // Mobile: Slim Search on top
+            SizedBox(
+              height: 36,
+              child: TextField(
+                controller: _taskSearchController,
+                onChanged: (val) => setState(() => _taskSearchQuery = val.trim().toLowerCase()),
+                style: TextStyle(color: textTitle, fontSize: 12.5),
+                decoration: InputDecoration(
+                  hintText: 'Search tasks...',
+                  hintStyle: TextStyle(color: textSub, fontSize: 12),
+                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSub),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                  filled: true,
+                  fillColor: taskCardBg,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF10B981))),
+                ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             // Filter chips scrollable
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -4535,16 +4306,18 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
               children: [
                 SizedBox(
                   width: 240,
-                  height: 38,
+                  height: 36,
                   child: TextField(
                     controller: _taskSearchController,
                     onChanged: (val) => setState(() => _taskSearchQuery = val.trim().toLowerCase()),
-                    style: TextStyle(color: textTitle, fontSize: 13),
+                    style: TextStyle(color: textTitle, fontSize: 12.5),
                     decoration: InputDecoration(
                       hintText: 'Search tasks...',
                       hintStyle: TextStyle(color: textSub, fontSize: 12),
-                      prefixIcon: Icon(Icons.search, size: 17, color: textSub),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSub),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                       filled: true,
                       fillColor: taskCardBg,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
@@ -4744,42 +4517,54 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           // Top Toolbar: Header + Add Component Button
           Row(
             children: [
-              Text(
-                'Components & Parts (${materials.length})',
-                style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  'Components & Parts (${materials.length})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.bold),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  minimumSize: const Size(0, 34),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                   elevation: 0,
                 ),
                 onPressed: () => _openAddComponentDialog(prj['project_id']),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text(' Add Component', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                icon: const Icon(Icons.add_rounded, size: 15),
+                label: const Text('Add Component', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           if (materials.isEmpty)
             Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
+                padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Column(
                   children: [
-                    Icon(Icons.inventory_2_outlined, size: 40, color: textSub.withValues(alpha: 0.5)),
+                    Icon(Icons.inventory_2_outlined, size: 38, color: textSub.withValues(alpha: 0.5)),
                     const SizedBox(height: 10),
-                    Text('No components or parts assigned yet.', style: TextStyle(color: textSub)),
+                    Text('No components or parts assigned yet.', style: TextStyle(color: textSub, fontSize: 13)),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF2563EB), side: const BorderSide(color: Color(0xFF2563EB))),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF2563EB),
+                        side: const BorderSide(color: Color(0xFF2563EB)),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                       onPressed: () => _openAddComponentDialog(prj['project_id']),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add Component Now'),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Add Component Now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
@@ -5026,7 +4811,7 @@ class _ProjectUnitCardState extends State<_ProjectUnitCard> {
                                     color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0),
+                                      color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF0F172A),
                                     ),
                                   ),
                                   child: Icon(
@@ -5042,7 +4827,7 @@ class _ProjectUnitCardState extends State<_ProjectUnitCard> {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                   side: BorderSide(
-                                    color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0),
+                                    color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF0F172A),
                                     width: 1.2,
                                   ),
                                 ),
@@ -5491,7 +5276,7 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                               color: widget.isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(7),
                               border: Border.all(
-                                color: widget.isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                                color: widget.isDark ? Colors.white12 : const Color(0xFF0F172A),
                                 width: 0.8,
                               ),
                             ),
@@ -5766,8 +5551,8 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                   ],
                 ),
 
-                // 5. Right: 3-dots Menu for Edit / Delete (Permission Controlled)
-                if (widget.canEdit || widget.canDelete)
+                // 5. Right: 3-dots Menu for Edit / Delete (on mobile, Edit is removed from 3-dots)
+                if ((!(MediaQuery.of(context).size.width < 700) && widget.canEdit) || widget.canDelete)
                   PopupMenuButton<String>(
                     icon: Icon(Icons.more_vert_rounded, size: 16, color: widget.isDark ? Colors.white54 : const Color(0xFF71717A)),
                     splashRadius: 14,
@@ -5779,7 +5564,7 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                       if (val == 'delete') widget.onDelete();
                     },
                     itemBuilder: (ctx) => [
-                      if (widget.canEdit)
+                      if (!(MediaQuery.of(context).size.width < 700) && widget.canEdit)
                         PopupMenuItem(
                           value: 'edit',
                           height: 36,
@@ -5949,8 +5734,10 @@ class _ProjectWorkspaceTaskCardState extends State<_ProjectWorkspaceTaskCard> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              Icon(Icons.arrow_forward_ios_rounded, size: 12, color: widget.textSub.withValues(alpha: 0.4)),
+                              if (!(MediaQuery.of(context).size.width < 700)) ...[
+                                const SizedBox(width: 4),
+                                Icon(Icons.arrow_forward_ios_rounded, size: 12, color: widget.textSub.withValues(alpha: 0.4)),
+                              ],
                             ],
                           ),
                           if (t['description'] != null && t['description'].toString().isNotEmpty) ...[
@@ -5968,8 +5755,8 @@ class _ProjectWorkspaceTaskCardState extends State<_ProjectWorkspaceTaskCard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                // Edit Button (Permission Controlled)
-                if (widget.canEdit)
+                // Edit Button (Desktop only; removed on mobile)
+                if (widget.canEdit && !(MediaQuery.of(context).size.width < 700))
                   IconButton(
                     icon: const Icon(Icons.edit_outlined, size: 17, color: Color(0xFF10B981)),
                     tooltip: 'Edit Task',
@@ -5980,7 +5767,7 @@ class _ProjectWorkspaceTaskCardState extends State<_ProjectWorkspaceTaskCard> {
                   ),
                 // Delete Button (Permission Controlled)
                 if (widget.canDelete) ...[
-                  if (widget.canEdit) const SizedBox(width: 4),
+                  if (widget.canEdit && !(MediaQuery.of(context).size.width < 700)) const SizedBox(width: 4),
                   IconButton(
                     icon: const Icon(Icons.delete_outline, size: 17, color: Colors.redAccent),
                     tooltip: 'Delete Task',

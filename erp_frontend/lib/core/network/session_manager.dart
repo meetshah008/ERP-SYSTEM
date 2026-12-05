@@ -46,6 +46,11 @@ class SessionManager {
     }
   }
 
+  static Future<void> savePermissions(Map<String, bool> permissions) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyPermissions, jsonEncode(permissions));
+  }
+
   // Saari permissions get karna
   static Future<Map<String, bool>> getPermissions() async {
     final prefs = await SharedPreferences.getInstance();

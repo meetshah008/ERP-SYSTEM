@@ -27,9 +27,11 @@ test('DONE is blocked while reviewers are configured', () => {
   assert.equal(canAssigneeSetStatus('IMPOSSIBLE', []), false);
 });
 
-test('only a chosen reviewer or admin can approve from REVIEW', () => {
+test('only a chosen reviewer, task assigner (assignedBy), or admin can approve from REVIEW', () => {
   assert.equal(canApproveTask({ employeeId: 7, reviewerIds: [7, 8], currentStatus: 'REVIEW' }), true);
-  assert.equal(canApproveTask({ employeeId: 9, reviewerIds: [7, 8], currentStatus: 'REVIEW' }), false);
+  assert.equal(canApproveTask({ employeeId: 5, reviewerIds: [7, 8], assignedBy: 5, currentStatus: 'REVIEW' }), true);
+  assert.equal(canApproveTask({ employeeId: 5, reviewerIds: [], assignedBy: 5, currentStatus: 'REVIEW' }), true);
+  assert.equal(canApproveTask({ employeeId: 9, reviewerIds: [7, 8], assignedBy: 5, currentStatus: 'REVIEW' }), false);
   assert.equal(canApproveTask({ isSuperAdmin: true, reviewerIds: [7], currentStatus: 'REVIEW' }), true);
   assert.equal(canApproveTask({ employeeId: 7, reviewerIds: [7], currentStatus: 'IN_PROGRESS' }), false);
   assert.equal(canApproveTask({ employeeId: 7, reviewerIds: [], currentStatus: 'REVIEW' }), false);

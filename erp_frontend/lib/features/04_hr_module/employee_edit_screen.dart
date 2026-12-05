@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/phone_country_codes.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/api_client.dart';
 
@@ -26,6 +28,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
   List<dynamic> _departments = [];
+  List<dynamic> _managers = [];
 
   // Active Tab Index: 0 = Employee Details, 1 = Company Details, 2 = Leaves & Deductions, 3 = Salary Preview
   int _activeTabIndex = 0;
@@ -62,6 +65,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
   // ================= 1. EMPLOYEE DETAILS (PERSONAL & KYC) =================
   String _selectedGender = 'Male';
+  String _selectedPhoneCountryCode = '+91';
   DateTime? _dob;
   final _fullNameController = TextEditingController();
   final _ageController = TextEditingController();
@@ -75,6 +79,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
   // ================= 2. COMPANY DETAILS =================
   int? _selectedDepartmentId;
+  int? _selectedReportingManagerId;
   String _selectedRole = 'Employee';
   String _selectedManagerModule = 'hr';
   String _selectedEmploymentType = 'Permanent';
@@ -103,7 +108,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   }
 
   Future<void> _initData() async {
-    await _fetchDepartments();
+    await Future.wait([_fetchDepartments(), _fetchManagers()]);
     if (widget.initialData != null && widget.initialData!['employee'] != null) {
       _populateFromMap(widget.initialData!['employee']);
       setState(() => _isLoading = false);
@@ -186,8 +191,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
     if (emp['dob'] != null) {
       _dob = DateTime.tryParse(emp['dob'].toString());
+      if (_dob != null && _ageController.text.trim().isEmpty) {
+        _ageController.text = calculateAgeFromDob(_dob!).toString();
+      }
     }
-    _phoneController.text = emp['phone']?.toString() ?? '';
+    final splitPhone = splitPhoneWithCountryCode(emp['phone']?.toString());
+    _selectedPhoneCountryCode = splitPhone.code;
+    _phoneController.text = splitPhone.number;
     _emergencyContactController.text =
         emp['emergency_contact']?.toString() ?? '';
     _aadharController.text = emp['aadhar_number']?.toString() ?? '';
@@ -221,6 +231,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       'Grade B',
     );
     _selectedDepartmentId = _departmentIdOf(emp);
+    _selectedReportingManagerId = int.tryParse(emp['reporting_manager_id']?.toString() ?? '');
 
     if (emp['join_date'] != null) {
       _joinDate = DateTime.tryParse(emp['join_date'].toString());
@@ -252,6 +263,24 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     if (base > 0) {
       _unpaidDeductionController.text = (base / 30.0).toStringAsFixed(2);
     }
+  }
+
+  Future<void> _fetchManagers() async {
+    try {
+      final res = await ApiClient.get(
+        Uri.parse('${ApiClient.apiHost}/api/hr/employees'),
+      );
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body);
+        if (json['success'] == true && mounted) {
+          setState(() {
+            _managers = (json['data'] ?? [])
+                .where((m) => int.tryParse(m['employee_id']?.toString() ?? '') != widget.employeeId)
+                .toList();
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _fetchDepartments() async {
@@ -336,7 +365,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'dob': _dob != null ? _dob!.toIso8601String().split('T')[0] : null,
         'phone': _phoneController.text.trim().isEmpty
             ? null
-            : _phoneController.text.trim(),
+            : '$_selectedPhoneCountryCode ${_phoneController.text.trim()}',
         'emergency_contact': _emergencyContactController.text.trim().isEmpty
             ? null
             : _emergencyContactController.text.trim(),
@@ -358,6 +387,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
         // 2. Company Details
         'department_id': _selectedDepartmentId,
+        'reporting_manager_id': _selectedReportingManagerId,
         'designation': _designationController.text.trim(),
         'role': _selectedRole,
         'manager_module': _selectedRole == 'Module Manager' ? _selectedManagerModule : null,
@@ -492,7 +522,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     );
 
     return Scaffold(
-      backgroundColor: isDark ? null : Colors.white,
+      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -1182,6 +1212,16 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 required: true,
               ),
               const SizedBox(height: 14),
+              _buildDatePicker(
+                label: 'Date of Birth (DOB)',
+                value: _dob,
+                onPicked: (d) => setState(() {
+                  _dob = d;
+                  _ageController.text = calculateAgeFromDob(d).toString();
+                }),
+                isDark: isDark,
+              ),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -1209,6 +1249,20 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                       isDark: isDark,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _buildPhoneWithCountryField(isDark: isDark, label: 'Contact Phone'),
+              const SizedBox(height: 14),
+              _buildTextField(
+                label: 'Emergency Phone',
+                controller: _emergencyContactController,
+                icon: Icons.contact_phone_outlined,
+                isDark: isDark,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(15),
                 ],
               ),
             ] else ...[
@@ -1226,12 +1280,14 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: _buildTextField(
-                      label: 'Age (Years)',
-                      controller: _ageController,
-                      icon: Icons.numbers,
+                    child: _buildDatePicker(
+                      label: 'Date of Birth (DOB)',
+                      value: _dob,
+                      onPicked: (d) => setState(() {
+                        _dob = d;
+                        _ageController.text = calculateAgeFromDob(d).toString();
+                      }),
                       isDark: isDark,
-                      keyboardType: TextInputType.number,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1252,59 +1308,22 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                   ),
                 ],
               ),
-            ],
-            const SizedBox(height: 14),
-            if (isMobile) ...[
-              _buildDatePicker(
-                label: 'Date of Birth (DOB)',
-                value: _dob,
-                onPicked: (d) => setState(() => _dob = d),
-                isDark: isDark,
-              ),
               const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      label: 'Contact Phone',
-                      controller: _phoneController,
-                      icon: Icons.phone_outlined,
+                      label: 'Age (Years)',
+                      controller: _ageController,
+                      icon: Icons.numbers,
                       isDark: isDark,
-                      keyboardType: TextInputType.phone,
+                      keyboardType: TextInputType.number,
                     ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: _buildTextField(
-                      label: 'Emergency Phone',
-                      controller: _emergencyContactController,
-                      icon: Icons.contact_phone_outlined,
-                      isDark: isDark,
-                      keyboardType: TextInputType.phone,
-                    ),
-                  ),
-                ],
-              ),
-            ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildDatePicker(
-                      label: 'Date of Birth (DOB)',
-                      value: _dob,
-                      onPicked: (d) => setState(() => _dob = d),
-                      isDark: isDark,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _buildTextField(
-                      label: 'Contact Phone Number',
-                      controller: _phoneController,
-                      icon: Icons.phone_outlined,
-                      isDark: isDark,
-                      keyboardType: TextInputType.phone,
-                    ),
+                    flex: 2,
+                    child: _buildPhoneWithCountryField(isDark: isDark, label: 'Contact Phone Number'),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -1314,6 +1333,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                       icon: Icons.contact_phone_outlined,
                       isDark: isDark,
                       keyboardType: TextInputType.phone,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(15),
+                      ],
                     ),
                   ),
                 ],
@@ -1409,6 +1432,32 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 isDark: isDark,
               ),
               const SizedBox(height: 14),
+              _buildDropdown<int?>(
+                label: 'Assign Manager (Reporting To)',
+                value: _managers.any((m) => int.tryParse(m['employee_id']?.toString() ?? '') == _selectedReportingManagerId)
+                    ? _selectedReportingManagerId
+                    : null,
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('None')),
+                  ..._managers.map<DropdownMenuItem<int?>>((m) {
+                    final id = int.tryParse(m['employee_id']?.toString() ?? '');
+                    final name = (m['full_name'] ?? 'Employee').toString();
+                    final code = (m['emp_code'] ?? '').toString();
+                    return DropdownMenuItem<int?>(
+                      value: id,
+                      child: Text(
+                        code.isNotEmpty ? '$name ($code)' : name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }),
+                ],
+                onChanged: (val) =>
+                    setState(() => _selectedReportingManagerId = val),
+                icon: Icons.supervisor_account_outlined,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
@@ -1465,6 +1514,35 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                       onChanged: (val) =>
                           setState(() => _selectedDepartmentId = val),
                       icon: Icons.business_outlined,
+                      isDark: isDark,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    flex: 2,
+                    child: _buildDropdown<int?>(
+                      label: 'Assign Manager (Reporting To)',
+                      value: _managers.any((m) => int.tryParse(m['employee_id']?.toString() ?? '') == _selectedReportingManagerId)
+                          ? _selectedReportingManagerId
+                          : null,
+                      items: [
+                        const DropdownMenuItem<int?>(value: null, child: Text('None')),
+                        ..._managers.map<DropdownMenuItem<int?>>((m) {
+                          final id = int.tryParse(m['employee_id']?.toString() ?? '');
+                          final name = (m['full_name'] ?? 'Employee').toString();
+                          final code = (m['emp_code'] ?? '').toString();
+                          return DropdownMenuItem<int?>(
+                            value: id,
+                            child: Text(
+                              code.isNotEmpty ? '$name ($code)' : name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }),
+                      ],
+                      onChanged: (val) =>
+                          setState(() => _selectedReportingManagerId = val),
+                      icon: Icons.supervisor_account_outlined,
                       isDark: isDark,
                     ),
                   ),
@@ -2309,6 +2387,96 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     );
   }
 
+  Widget _buildPhoneWithCountryField({
+    required bool isDark,
+    required String label,
+  }) {
+    final borderSide = BorderSide(
+      color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0),
+    );
+    final fill = isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 108,
+              child: DropdownButtonFormField<String>(
+                initialValue: _selectedPhoneCountryCode,
+                isExpanded: true,
+                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                style: TextStyle(
+                  color: isDark ? Colors.white : Colors.black87,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: fill,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
+                ),
+                items: kPhoneCountryCodes
+                    .map((c) => DropdownMenuItem<String>(
+                          value: c.code,
+                          child: Text(c.shortLabel, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedPhoneCountryCode = val);
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(15),
+                ],
+                style: TextStyle(
+                  color: isDark ? Colors.white : Colors.black87,
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  hintText: '9876543210',
+                  hintStyle: TextStyle(
+                    color: isDark ? Colors.white24 : Colors.grey.shade400,
+                    fontSize: 12.5,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.phone_outlined,
+                    size: 16,
+                    color: isDark ? Colors.white54 : Colors.grey.shade600,
+                  ),
+                  filled: true,
+                  fillColor: fill,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildTextField({
     required String label,
     required TextEditingController controller,
@@ -2318,6 +2486,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     bool enabled = true,
     int maxLines = 1,
     TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
     String? hint,
   }) {
     return Column(
@@ -2337,6 +2506,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           enabled: enabled,
           maxLines: maxLines,
           keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
           style: TextStyle(
             color: enabled
                 ? (isDark ? Colors.white : Colors.black87)

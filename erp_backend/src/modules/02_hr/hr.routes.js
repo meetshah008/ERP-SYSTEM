@@ -74,6 +74,7 @@ router.put('/notifications/:id/read', hrController.markNotificationAsRead);
 
 // My Portal & Module Access Requests
 router.get('/my-portal', authenticate, hrController.getMyPortal);
+router.get('/requests', authenticate, hrController.getUnifiedRequests);
 router.post('/access-requests', authenticate, hrController.createAccessRequest);
 router.get('/pending-approvals', authenticate, hrController.getPendingApprovals);
 router.put('/access-requests/:id/status', authenticate, hrController.updateAccessRequestStatus);

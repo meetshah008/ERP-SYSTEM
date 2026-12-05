@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 
@@ -14,6 +14,7 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
   bool _canEdit = false;
   String? _error;
   Map<String, dynamic> _rules = {};
+  List<Map<String, dynamic>> _customRules = [];
 
   @override
   void initState() {
@@ -45,9 +46,14 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
       final body = jsonDecode(res.body);
       if (res.statusCode == 200 && body['success'] == true) {
         if (!mounted) return;
+        final rawCustom = (body['custom_rules'] as List?) ?? [];
         setState(() {
           _canEdit = body['can_edit'] == true;
           _rules = Map<String, dynamic>.from(body['data'] ?? {});
+          _customRules = rawCustom
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _loading = false;
         });
       } else {
@@ -290,6 +296,233 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
     );
   }
 
+  Future<void> _openCustomRuleModal({Map<String, dynamic>? existing}) async {
+    if (!_canEdit) return;
+    final isEdit = existing != null;
+    final nameCtrl = TextEditingController(text: '${existing?['rule_name'] ?? ''}');
+    final codeCtrl = TextEditingController(text: '${existing?['rule_code'] ?? ''}');
+    final rateCtrl = TextEditingController(
+      text: isEdit ? '${_num(existing['rate_or_amount'])}' : '',
+    );
+    final ceilingCtrl = TextEditingController(
+      text: isEdit ? '${_num(existing['wage_ceiling'])}' : '0',
+    );
+    String category = '${existing?['rule_category'] ?? 'EARNING'}'.toUpperCase();
+    if (category != 'EARNING' && category != 'DEDUCTION') category = 'EARNING';
+    String calcMode = '${existing?['calc_mode'] ?? 'PERCENT_OF_BASIC'}'.toUpperCase();
+    if (!['PERCENT_OF_BASIC', 'PERCENT_OF_GROSS', 'FIXED'].contains(calcMode)) {
+      calcMode = 'PERCENT_OF_BASIC';
+    }
+    bool active = isEdit
+        ? (existing['is_active'] == 1 || existing['is_active'] == true)
+        : true;
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(isEdit ? 'Edit Salary Rule' : 'Add New Salary Rule'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Rule Type *',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('Earning')),
+                          selected: category == 'EARNING',
+                          selectedColor: const Color(0xFFD1FAE5),
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: category == 'EARNING' ? const Color(0xFF065F46) : const Color(0xFF475569),
+                          ),
+                          onSelected: (_) => setS(() => category = 'EARNING'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('Deduction')),
+                          selected: category == 'DEDUCTION',
+                          selectedColor: const Color(0xFFFEE2E2),
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: category == 'DEDUCTION' ? const Color(0xFF991B1B) : const Color(0xFF475569),
+                          ),
+                          onSelected: (_) => setS(() => category = 'DEDUCTION'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Rule Name *',
+                      hintText: 'e.g. Labour Welfare Fund / Night Allowance',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: codeCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: 'Rule Code *',
+                      hintText: 'e.g. LWF_RULE',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: calcMode,
+                    decoration: const InputDecoration(
+                      labelText: 'Calculation Mode',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'PERCENT_OF_BASIC', child: Text('% of Basic Salary')),
+                      DropdownMenuItem(value: 'PERCENT_OF_GROSS', child: Text('% of Gross Salary')),
+                      DropdownMenuItem(value: 'FIXED', child: Text('Fixed Monthly Amount (₹)')),
+                    ],
+                    onChanged: (v) => setS(() => calcMode = v ?? 'PERCENT_OF_BASIC'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: rateCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: calcMode == 'FIXED' ? 'Amount (₹) *' : 'Rate (%) *',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  if (calcMode != 'FIXED') ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: ceilingCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Wage Ceiling (₹, 0 = No Limit)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Rule Active'),
+                    activeThumbColor: const Color(0xFF0F766E),
+                    value: active,
+                    onChanged: (v) => setS(() => active = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0F766E),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      final code = codeCtrl.text.trim().toUpperCase().replaceAll(' ', '_');
+                      if (name.isEmpty || code.isEmpty) {
+                        _msg('Rule Name and Rule Code are required.', isError: true);
+                        return;
+                      }
+                      setS(() => saving = true);
+                      try {
+                        final payload = jsonEncode({
+                          'rule_name': name,
+                          'rule_code': code,
+                          'rule_category': category,
+                          'calc_mode': calcMode,
+                          'rate_or_amount': _num(rateCtrl.text),
+                          'wage_ceiling': calcMode == 'FIXED' ? 0 : _num(ceilingCtrl.text),
+                          'is_active': active,
+                        });
+                        final res = isEdit
+                            ? await ApiClient.put(
+                                Uri.parse('${ApiClient.apiHost}/api/payroll/rules/custom/${existing['rule_id']}'),
+                                body: payload,
+                              )
+                            : await ApiClient.post(
+                                Uri.parse('${ApiClient.apiHost}/api/payroll/rules/custom'),
+                                body: payload,
+                              );
+                        final body = jsonDecode(res.body);
+                        if ((res.statusCode == 200 || res.statusCode == 201) && body['success'] == true) {
+                          _msg(body['message'] ?? 'Salary rule saved!');
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _loadRules();
+                        } else {
+                          throw Exception(body['message'] ?? 'Failed to save rule');
+                        }
+                      } catch (e) {
+                        setS(() => saving = false);
+                        _msg(e.toString().replaceFirst('Exception: ', ''), isError: true);
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : (isEdit ? 'Update Rule' : 'Add Rule')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteCustomRule(Map<String, dynamic> rule) async {
+    if (!_canEdit) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Salary Rule'),
+        content: Text('Delete "${rule['rule_name']}" (${rule['rule_code']})?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final res = await ApiClient.delete(
+        Uri.parse('${ApiClient.apiHost}/api/payroll/rules/custom/${rule['rule_id']}'),
+      );
+      final body = jsonDecode(res.body);
+      if (res.statusCode == 200 && body['success'] == true) {
+        _msg(body['message'] ?? 'Salary rule deleted!');
+        await _loadRules();
+      } else {
+        throw Exception(body['message'] ?? 'Failed to delete rule');
+      }
+    } catch (e) {
+      _msg(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
   List<Map<String, dynamic>> _buildRows() {
     return [
       {
@@ -355,6 +588,30 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
         'value': '${_num(_rules['statutory_bonus_rate'] ?? 8.33)}%',
         'active': _rules['statutory_bonus_enabled'] == 1,
       },
+      ..._customRules.map((cr) {
+        final mode = '${cr['calc_mode'] ?? 'FIXED'}';
+        final rate = _num(cr['rate_or_amount']);
+        final ceiling = _num(cr['wage_ceiling']);
+        final calcLabel = mode == 'FIXED'
+            ? 'Fixed Monthly'
+            : (mode == 'PERCENT_OF_GROSS'
+                ? '% of Gross${ceiling > 0 ? ' (Ceiling ₹${ceiling.toStringAsFixed(0)})' : ''}'
+                : '% of Basic${ceiling > 0 ? ' (Ceiling ₹${ceiling.toStringAsFixed(0)})' : ''}');
+        final valLabel = mode == 'FIXED'
+            ? '₹${rate.toStringAsFixed(2)}'
+            : '${rate.toStringAsFixed(2)}%';
+        return {
+          'key': 'CUSTOM_${cr['rule_id']}',
+          'isCustom': true,
+          'custom': cr,
+          'name': '${cr['rule_name'] ?? ''}',
+          'code': '${cr['rule_code'] ?? ''}',
+          'type': '${cr['rule_category'] ?? 'DEDUCTION'}',
+          'calc': calcLabel,
+          'value': valLabel,
+          'active': cr['is_active'] == 1 || cr['is_active'] == true,
+        };
+      }),
     ];
   }
 
@@ -362,13 +619,30 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
   Widget build(BuildContext context) {
     final rows = _buildRows();
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         elevation: 0.5,
         title: const Text('Salary Rules & Rates (Statutory)', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          if (_canEdit && !_loading)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F766E),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                onPressed: () => _openCustomRuleModal(),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add New Rule', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -404,15 +678,16 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
                   ),
                   child: Column(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         decoration: const BoxDecoration(
-                          color: Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                          color: Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+                          border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                         ),
                         child: const Row(
                           children: [
@@ -430,7 +705,7 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
                         return Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: const BoxDecoration(
-                            border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                            border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                           ),
                           child: Row(
                             children: [
@@ -463,16 +738,47 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
                                 child: Align(
                                   alignment: Alignment.centerRight,
                                   child: _canEdit
-                                      ? Tooltip(
-                                          message: 'Edit Rule',
-                                          child: InkWell(
-                                            borderRadius: BorderRadius.circular(6),
-                                            onTap: () => _editRule('${r['key']}'),
-                                            child: const Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Icon(Icons.edit_outlined, size: 18),
+                                      ? Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Tooltip(
+                                              message: 'Edit Rule',
+                                              child: InkWell(
+                                                borderRadius: BorderRadius.circular(6),
+                                                onTap: () {
+                                                  if (r['isCustom'] == true) {
+                                                    _openCustomRuleModal(
+                                                      existing: Map<String, dynamic>.from(r['custom'] as Map),
+                                                    );
+                                                  } else {
+                                                    _editRule('${r['key']}');
+                                                  }
+                                                },
+                                                child: const Padding(
+                                                  padding: EdgeInsets.all(6),
+                                                  child: Icon(Icons.edit_outlined, size: 18),
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            if (r['isCustom'] == true)
+                                              Tooltip(
+                                                message: 'Delete Rule',
+                                                child: InkWell(
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  onTap: () => _deleteCustomRule(
+                                                    Map<String, dynamic>.from(r['custom'] as Map),
+                                                  ),
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.all(6),
+                                                    child: Icon(
+                                                      Icons.delete_outline,
+                                                      size: 18,
+                                                      color: Colors.red.shade600,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
                                         )
                                       : const Text('View', style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
                                 ),

@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 /// existing mobile widgets (`MobilePalette`, `MobileWallpaper`, `mobile_ui.dart`).
 /// Apply them only inside desktop branches (`MediaQuery.sizeOf(context).width >= 900`).
 abstract final class EnterpriseColors {
-  static const Color canvas = Color(0xFFF8FAFC);
-  static const Color canvasAlt = Color(0xFFF9FAFB);
+  static const Color canvas = Color(0xFFF1F5F9);
+  static const Color canvasAlt = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
 
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color border = Color(0xFFCBD5E1);
+  static const Color borderStrong = Color(0xFF94A3B8);
 
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF64748B);

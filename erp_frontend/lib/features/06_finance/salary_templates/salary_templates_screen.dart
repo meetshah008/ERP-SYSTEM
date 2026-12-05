@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 
@@ -78,11 +78,14 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     return [];
   }
 
-  double _componentAmount(dynamic comp, double basic) {
+  double _componentAmount(dynamic comp, double basic, [double gross = 0]) {
     final mode = '${comp['calc_mode'] ?? 'FIXED'}';
     final val = _num(comp['value_override'] ?? comp['default_value']);
     if (mode == 'PERCENT_OF_BASIC') {
       return (basic * val) / 100.0;
+    }
+    if (mode == 'PERCENT_OF_GROSS') {
+      return (gross * val) / 100.0;
     }
     return val;
   }
@@ -125,7 +128,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       }
       if (coreCodes.contains(code)) continue;
       final type = '${comp['component_type'] ?? ''}';
-      final amt = _componentAmount(comp, basic);
+      final amt = _componentAmount(comp, basic, gross);
       if (type == 'EARNING') {
         extraEarn += amt;
       } else if (type == 'DEDUCTION') {
@@ -221,7 +224,9 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     final basicCtrl = TextEditingController(text: '${existing?['basic_percent'] ?? 50}');
     final hraCtrl = TextEditingController(text: '${existing?['hra_percent'] ?? 40}');
     final convCtrl = TextEditingController(text: '${existing?['conveyance_fixed'] ?? 1600}');
-    final sampleGrossCtrl = TextEditingController(text: '${existing?['test_gross'] ?? 35000}');
+    final sampleGrossCtrl = TextEditingController(
+      text: _num(existing?['test_gross'] ?? 35000).toStringAsFixed(0),
+    );
     final customAllowances = _parseCustomAllowances(existing?['custom_allowances_json']);
     final customNameCtrl = TextEditingController();
     final customAmtCtrl = TextEditingController();
@@ -242,10 +247,10 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       for (final it in (existing?['items'] as List? ?? []))
         if (it['component_id'] != null) it['component_id'] as int,
     };
-    if (selectedCompIds.isEmpty && existing != null) {
+    if (selectedCompIds.isEmpty) {
       for (final c in _masterComponents) {
         final code = '${c['code'] ?? ''}'.toUpperCase();
-        if (code == 'BASIC' || code == 'HRA' || code == 'CONV' || code == 'SPECIAL') {
+        if (code == 'BASIC' || code == 'HRA' || code == 'CONV') {
           selectedCompIds.add(c['component_id'] as int);
         }
       }
@@ -355,21 +360,9 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         ),
                       ],
                     ),
-                    if (customAllowances.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        children: customAllowances.asMap().entries.map((entry) {
-                          return Chip(
-                            label: Text('${entry.value['name']}: ₹${_num(entry.value['amount']).toStringAsFixed(0)}', style: const TextStyle(fontSize: 11)),
-                            onDeleted: () => setS(() => customAllowances.removeAt(entry.key)),
-                          );
-                        }).toList(),
-                      ),
-                    ],
                     const SizedBox(height: 8),
 
-                    if (_masterComponents.isNotEmpty) ...[
+                    if (_masterComponents.isNotEmpty || customAllowances.isNotEmpty) ...[
                       const Divider(height: 18),
                       const Align(
                         alignment: Alignment.centerLeft,
@@ -378,45 +371,87 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                       const SizedBox(height: 8),
                       Container(
                         decoration: BoxDecoration(
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Column(
-                          children: _masterComponents.where((c) => c['is_active'] == 1).map((c) {
-                            final cid = c['component_id'] as int;
-                            final picked = selectedCompIds.contains(cid);
-                            final compType = '${c['component_type'] ?? ''}'.toUpperCase();
-                            return CheckboxListTile(
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              activeColor: const Color(0xFF0F766E),
-                              value: picked,
-                              title: Text(
-                                '${c['name']}',
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                              ),
-                              secondary: compType.isEmpty
-                                  ? null
-                                  : Text(
-                                      compType == 'DEDUCTION' ? 'Deduction' : 'Earning',
+                          children: [
+                            ..._masterComponents.where((c) => c['is_active'] == 1).map((c) {
+                              final cid = c['component_id'] as int;
+                              final picked = selectedCompIds.contains(cid);
+                              final compType = '${c['component_type'] ?? ''}'.toUpperCase();
+                              return CheckboxListTile(
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                activeColor: const Color(0xFF0F766E),
+                                value: picked,
+                                title: Text(
+                                  '${c['name']}',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                                ),
+                                secondary: compType.isEmpty
+                                    ? null
+                                    : Text(
+                                        compType == 'DEDUCTION' ? 'Deduction' : 'Earning',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: compType == 'DEDUCTION'
+                                              ? Colors.redAccent
+                                              : const Color(0xFF0F766E),
+                                        ),
+                                      ),
+                                onChanged: (v) => setS(() {
+                                  if (v == true) {
+                                    selectedCompIds.add(cid);
+                                  } else {
+                                    selectedCompIds.remove(cid);
+                                  }
+                                }),
+                              );
+                            }),
+                            ...customAllowances.asMap().entries.map((entry) {
+                              return CheckboxListTile(
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                activeColor: const Color(0xFF0F766E),
+                                value: true,
+                                title: Text(
+                                  '${entry.value['name']} (₹${_num(entry.value['amount']).toStringAsFixed(0)})',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                                ),
+                                secondary: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'Earning',
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
-                                        color: compType == 'DEDUCTION'
-                                            ? Colors.redAccent
-                                            : const Color(0xFF0F766E),
+                                        color: Color(0xFF0F766E),
                                       ),
                                     ),
-                              onChanged: (v) => setS(() {
-                                if (v == true) {
-                                  selectedCompIds.add(cid);
-                                } else {
-                                  selectedCompIds.remove(cid);
-                                }
-                              }),
-                            );
-                          }).toList(),
+                                    const SizedBox(width: 4),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => setS(() => customAllowances.removeAt(entry.key)),
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(2),
+                                        child: Icon(Icons.close_rounded, size: 15, color: Colors.redAccent),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                onChanged: (v) {
+                                  if (v == false) {
+                                    setS(() => customAllowances.removeAt(entry.key));
+                                  }
+                                },
+                              );
+                            }),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -430,7 +465,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                     const SizedBox(height: 8),
                     Container(
                       decoration: BoxDecoration(
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Column(
@@ -983,7 +1018,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     */
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -1058,11 +1093,11 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -1096,7 +1131,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.03),
@@ -1146,7 +1181,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
-            const Divider(height: 20, color: Color(0xFFF1F5F9)),
+            const Divider(height: 20, color: Color(0xFFE2E8F0)),
             _ruleRow('Basic Allowance:', '${_num(t['basic_percent']).toStringAsFixed(0)}% of Gross'),
             _ruleRow('HRA:', '${_num(t['hra_percent']).toStringAsFixed(0)}% of Basic'),
             _ruleRow('Conveyance:', '₹${_num(t['conveyance_fixed']).toStringAsFixed(0)} / mo'),
@@ -1155,7 +1190,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
               custom.isNotEmpty ? '₹${_num(custom.first['amount']).toStringAsFixed(0)} / mo' : 'Remaining Balance',
             ),
             if (isMobile) const SizedBox(height: 10) else const Spacer(),
-            const Divider(height: 18, color: Color(0xFFF1F5F9)),
+            const Divider(height: 18, color: Color(0xFFE2E8F0)),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1195,7 +1230,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
         ),
         child: const Center(
           child: Text(
@@ -1208,12 +1243,130 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (constraints.maxWidth < 680) {
+          return Column(
+            children: _templates.map((t) {
+              final active = (t['is_active'] ?? 1) == 1;
+              final empCount = int.tryParse('${t['employees_count'] ?? 0}') ?? 0;
+              final descText = '${t['description'] ?? ''}'.trim();
+              final ruleSub =
+                  'Basic ${_num(t['basic_percent']).toStringAsFixed(0)}% • HRA ${_num(t['hra_percent']).toStringAsFixed(0)}% • Conv ₹${_num(t['conveyance_fixed']).toStringAsFixed(0)}';
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${t['template_name'] ?? '-'}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: active ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            active ? 'Active' : 'Inactive',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: active ? const Color(0xFF047857) : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (descText.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        descText,
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Text(
+                      ruleSub,
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F766E)),
+                    ),
+                    const SizedBox(height: 10),
+                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _showTemplateMembersDialog(t),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                            ),
+                            child: Text(
+                              '$empCount Staff',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Preview Rule',
+                          onPressed: () => _showRulePreviewDialog(t),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          icon: const Icon(Icons.visibility_outlined, size: 18, color: Color(0xFF64748B)),
+                        ),
+                        IconButton(
+                          tooltip: 'Assign Members',
+                          onPressed: () => _showAssignMembersDialog(t),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          icon: const Icon(Icons.group_add_outlined, size: 18, color: Color(0xFF0F766E)),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete',
+                          onPressed: () => _deleteTemplate(t),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          );
+        }
+
         final tableWidth = constraints.maxWidth > 720 ? constraints.maxWidth : 720.0;
         return Container(
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
           ),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1224,8 +1377,9 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: const BoxDecoration(
-                      color: Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                      color: Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+                      border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                     ),
                     child: const Row(
                       children: [
@@ -1278,7 +1432,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: const BoxDecoration(
-                        border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                       ),
                       child: Row(
                         children: [
@@ -1470,7 +1624,9 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
   }
 
   Future<void> _showRulePreviewDialog(dynamic t) async {
-    final grossCtrl = TextEditingController(text: '35000');
+    final grossCtrl = TextEditingController(
+      text: _num(t['test_gross'] ?? 35000).toStringAsFixed(0),
+    );
     final custom = _parseCustomAllowances(t['custom_allowances_json']);
     final items = (t['items'] as List?) ?? [];
     await showDialog(
@@ -1549,7 +1705,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1595,7 +1751,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                             decoration: BoxDecoration(
                               color: const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
                             ),
                             child: Text(
                               'ID: $empCode',
@@ -1616,7 +1772,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                 ),
               ],
             ),
-            const Divider(height: 18, color: Color(0xFFF1F5F9)),
+            const Divider(height: 18, color: Color(0xFFE2E8F0)),
 
             // Row 2: Monthly Gross + Status Badge
             Row(
@@ -1683,8 +1839,8 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         filled: true,
                         fillColor: Colors.white,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
                       ),
                       items: _templates
                           .map<DropdownMenuItem<int>>(
@@ -1723,7 +1879,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
       ),
       child: Row(
         children: [
@@ -1762,7 +1918,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
                       ),
                       child: Text('ID: $empCode', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
                     ),
@@ -1843,8 +1999,8 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
               ),
               items: _templates
                   .map<DropdownMenuItem<int>>(
@@ -1899,7 +2055,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
                   ),
                   child: const Icon(Icons.add, size: 22, color: Color(0xFF64748B)),
                 ),

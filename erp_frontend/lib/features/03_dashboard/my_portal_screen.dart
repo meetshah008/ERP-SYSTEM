@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/session_manager.dart';
 
 class MyPortalScreen extends StatefulWidget {
   final String displayName;
@@ -11,6 +12,9 @@ class MyPortalScreen extends StatefulWidget {
   final String companyName;
   final Map<String, dynamic>? initialProfile;
   final VoidCallback onSignOut;
+  final void Function(String sectionKey)? onOpenSection;
+  final void Function(Map<String, bool> permissions)? onPermissionsUpdated;
+  final VoidCallback? onDataChanged;
 
   const MyPortalScreen({
     super.key,
@@ -21,6 +25,9 @@ class MyPortalScreen extends StatefulWidget {
     required this.companyName,
     this.initialProfile,
     required this.onSignOut,
+    this.onOpenSection,
+    this.onPermissionsUpdated,
+    this.onDataChanged,
   });
 
   @override
@@ -69,9 +76,9 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
 
   Map<String, dynamic> _leaveBalance = {
     'casual_left': 12,
-    'casual_total': 14,
+    'casual_total': 12,
     'sick_left': 8,
-    'sick_total': 10,
+    'sick_total': 8,
     'paid_left': 15,
     'paid_total': 15,
     'unpaid_taken': 0,
@@ -87,6 +94,10 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
     'projects_total': 0,
   };
 
+  Map<String, dynamic>? _profile;
+  Map<String, dynamic> _teamSummary = {};
+  List<Map<String, dynamic>> _myLeaves = [];
+  Map<String, bool> _permissions = {};
   List<Map<String, dynamic>> _requests = [];
 
   @override
@@ -105,15 +116,16 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
   void _seedInitialProfile() {
     final p = widget.initialProfile;
     if (p == null) return;
+    _profile = Map<String, dynamic>.from(p);
     final casual = int.tryParse(p['leave_balance_casual']?.toString() ?? '') ?? 12;
     final sick = int.tryParse(p['leave_balance_sick']?.toString() ?? '') ?? 8;
     final paid = int.tryParse(p['leave_balance_paid']?.toString() ?? '') ?? 15;
     final unpaidLimit = int.tryParse(p['unpaid_leave_limit']?.toString() ?? '') ?? 10;
     _leaveBalance = {
       'casual_left': casual,
-      'casual_total': math.max(14, casual),
+      'casual_total': math.max(12, casual),
       'sick_left': sick,
-      'sick_total': math.max(10, sick),
+      'sick_total': math.max(8, sick),
       'paid_left': paid,
       'paid_total': math.max(15, paid),
       'unpaid_taken': 0,
@@ -129,9 +141,27 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
         final decoded = jsonDecode(res.body);
         final data = decoded['data'] as Map<String, dynamic>?;
         if (data != null) {
+          Map<String, bool>? updatedPerms;
+          if (data['permissions'] is Map) {
+            final rawPerms = Map<String, dynamic>.from(data['permissions'] as Map);
+            updatedPerms = rawPerms.map((k, v) => MapEntry(k, v == true || v == 1));
+            await SessionManager.savePermissions(updatedPerms);
+          }
+          if (!mounted) return;
           setState(() {
+            if (data['profile'] is Map) {
+              _profile = Map<String, dynamic>.from(data['profile']);
+            }
+            if (data['team_summary'] is Map) {
+              _teamSummary = Map<String, dynamic>.from(data['team_summary']);
+            }
             if (data['leave_balance'] is Map) {
               _leaveBalance = Map<String, dynamic>.from(data['leave_balance']);
+            }
+            if (data['my_leaves'] is List) {
+              _myLeaves = (data['my_leaves'] as List)
+                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .toList();
             }
             if (data['work'] is Map) {
               _work = Map<String, dynamic>.from(data['work']);
@@ -141,8 +171,14 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                   .map((e) => Map<String, dynamic>.from(e as Map))
                   .toList();
             }
+            if (updatedPerms != null) {
+              _permissions = updatedPerms;
+            }
             _loading = false;
           });
+          if (updatedPerms != null) {
+            widget.onPermissionsUpdated?.call(updatedPerms);
+          }
           return;
         }
       }
@@ -385,12 +421,15 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
       ],
     );
 
+    final mgrName = _profile?['reporting_manager_name']?.toString();
     final kvBoxes = Wrap(
       spacing: 10,
       runSpacing: 10,
       children: [
         _kvBox('Company', widget.companyName),
         _kvBox('Designation', widget.designation),
+        if (mgrName != null && mgrName.trim().isNotEmpty)
+          _kvBox('Manager', mgrName),
       ],
     );
 
@@ -476,20 +515,21 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
 
   Widget _buildLeaveBalanceCard(bool mobile) {
     final year = DateTime.now().year.toString();
+    final canApply = _profile?['employee_id'] != null;
     final rings = [
       {
         'label': 'Casual leave',
         'val': _leaveBalance['casual_left'] ?? 12,
-        'max': _leaveBalance['casual_total'] ?? 14,
+        'max': _leaveBalance['casual_total'] ?? 12,
         'color': _blue,
-        'sub': 'of ${_leaveBalance['casual_total'] ?? 14} days left',
+        'sub': 'of ${_leaveBalance['casual_total'] ?? 12} days left',
       },
       {
         'label': 'Sick leave',
         'val': _leaveBalance['sick_left'] ?? 8,
-        'max': _leaveBalance['sick_total'] ?? 10,
+        'max': _leaveBalance['sick_total'] ?? 8,
         'color': _amber,
-        'sub': 'of ${_leaveBalance['sick_total'] ?? 10} days left',
+        'sub': 'of ${_leaveBalance['sick_total'] ?? 8} days left',
       },
       {
         'label': 'Paid / annual',
@@ -523,10 +563,44 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                   Text('Days left this year', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(999)),
-                child: Text(year, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (canApply)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _openApplyLeaveDialog,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(999)),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                            SizedBox(width: 4),
+                            Text('Apply leave', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (widget.onOpenSection != null)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => widget.onOpenSection!('leaves'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                        child: const Text('Leave section', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                      ),
+                    ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(999)),
+                    child: Text(year, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                  ),
+                ],
               ),
             ],
           ),
@@ -560,9 +634,278 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                 ],
               ],
             ),
+          if (_myLeaves.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Divider(color: _line, height: 1),
+            const SizedBox(height: 14),
+            const Text(
+              'Recent leave requests',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _ink),
+            ),
+            const SizedBox(height: 10),
+            Column(
+              children: [
+                for (int i = 0; i < math.min(4, _myLeaves.length); i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _leaveRequestTile(_myLeaves[i]),
+                ],
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _leaveRequestTile(Map<String, dynamic> lv) {
+    final type = (lv['leave_type'] ?? 'Leave').toString();
+    final start = (lv['start_date'] ?? '').toString().split('T')[0];
+    final end = (lv['end_date'] ?? '').toString().split('T')[0];
+    final days = lv['total_days'] ?? 1;
+    final status = (lv['status'] ?? 'PENDING').toString().toUpperCase();
+    final unpaidDays = int.tryParse(lv['unpaid_days']?.toString() ?? '0') ?? 0;
+
+    Color badgeBg = _amberT;
+    Color badgeFg = const Color(0xFFB87100);
+    if (status == 'APPROVED') {
+      badgeBg = _emT;
+      badgeFg = _em;
+    } else if (status == 'REJECTED') {
+      badgeBg = _redT;
+      badgeFg = _red;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$type · $days ${days == 1 ? 'day' : 'days'}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  start == end ? start : '$start -> $end${unpaidDays > 0 ? ' · $unpaidDays unpaid' : ''}',
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(999)),
+            child: Text(
+              status,
+              style: TextStyle(color: badgeFg, fontSize: 11.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openApplyLeaveDialog() async {
+    final empId = _profile?['employee_id'];
+    if (empId == null) return;
+
+    String selectedType = 'Casual Leave';
+    DateTime startDate = DateTime.now();
+    DateTime endDate = DateTime.now();
+    final reasonCtrl = TextEditingController();
+    bool isSubmitting = false;
+
+    final casualLeft = (_leaveBalance['casual_left'] as num?)?.toInt() ?? 12;
+    final sickLeft = (_leaveBalance['sick_left'] as num?)?.toInt() ?? 8;
+    final paidLeft = (_leaveBalance['paid_left'] as num?)?.toInt() ?? 15;
+    final totalPaidLeft = casualLeft + sickLeft + paidLeft;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final totalDays = endDate.difference(startDate).inDays + 1;
+          final isUnpaidType = selectedType.toLowerCase().contains('unpaid');
+          final paidCovered = isUnpaidType ? 0 : (totalDays <= totalPaidLeft ? totalDays : totalPaidLeft);
+          final unpaidCount = totalDays - paidCovered;
+
+          return AlertDialog(
+            backgroundColor: _card,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: const Text('Apply for leave', style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 18)),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Leave type', style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 13)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedType,
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: _soft,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      items: ['Casual Leave', 'Sick Leave', 'Paid Leave', 'Unpaid Leave']
+                          .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => selectedType = v);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: startDate,
+                                firstDate: DateTime(2024),
+                                lastDate: DateTime(2030),
+                              );
+                              if (picked != null) {
+                                setModalState(() {
+                                  startDate = picked;
+                                  if (endDate.isBefore(startDate)) endDate = startDate;
+                                });
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(14)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('From', style: TextStyle(fontSize: 11.5, color: _muted)),
+                                  const SizedBox(height: 2),
+                                  Text(startDate.toIso8601String().split('T')[0], style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: endDate,
+                                firstDate: startDate,
+                                lastDate: DateTime(2030),
+                              );
+                              if (picked != null) setModalState(() => endDate = picked);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(14)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('To', style: TextStyle(fontSize: 11.5, color: _muted)),
+                                  const SizedBox(height: 2),
+                                  Text(endDate.toIso8601String().split('T')[0], style: const TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: unpaidCount == 0 ? _emT : _amberT,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        unpaidCount == 0
+                            ? '$totalDays day(s) covered by your paid leave balance ($paidLeft paid, $casualLeft casual, $sickLeft sick left).'
+                            : '$paidCovered paid day(s) + $unpaidCount unpaid LWP day(s).',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: unpaidCount == 0 ? _em : const Color(0xFFB87100),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: reasonCtrl,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'Reason (optional)',
+                        filled: true,
+                        fillColor: _soft,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.all(12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: _muted)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _ink,
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                ),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setModalState(() => isSubmitting = true);
+                        try {
+                          final res = await ApiClient.post(
+                            Uri.parse('${ApiClient.apiHost}/api/hr/leaves'),
+                            headers: {'Content-Type': 'application/json'},
+                            body: jsonEncode({
+                              'employee_id': empId,
+                              'leave_type': selectedType,
+                              'start_date': startDate.toIso8601String().split('T')[0],
+                              'end_date': endDate.toIso8601String().split('T')[0],
+                              'total_days': totalDays,
+                              'reason': reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : 'Personal Leave',
+                            }),
+                          );
+                          if (res.statusCode == 201 && ctx.mounted) {
+                            Navigator.pop(ctx);
+                            await _fetchPortalData();
+                            widget.onDataChanged?.call();
+                            if (mounted) _showPillToast('Leave request sent to admin');
+                            return;
+                          }
+                        } catch (_) {}
+                        if (ctx.mounted) setModalState(() => isSubmitting = false);
+                      },
+                child: Text(isSubmitting ? 'Submitting...' : 'Submit request'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    reasonCtrl.dispose();
   }
 
   Widget _ringTile(Map<String, dynamic> item) {
@@ -627,12 +970,28 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Column(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('My work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-              SizedBox(height: 2),
-              Text('Completed so far', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('My work', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+                  SizedBox(height: 2),
+                  Text('Completed so far', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
+                ],
+              ),
+              if (widget.onOpenSection != null)
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => widget.onOpenSection!('tasks'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                    child: const Text('Open tasks →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 18),
@@ -867,9 +1226,27 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
     );
   }
 
+  bool _isModuleGranted(String key) {
+    switch (key) {
+      case 'hr_employees':
+        return _permissions['hr_manage_staff'] == true || _permissions['leaves_approve'] == true;
+      case 'projects_tasks':
+        return _permissions['projects_create'] == true || _permissions['tasks_create_assign'] == true;
+      case 'inventory_stock':
+        return _permissions['inventory_view_stock'] == true || _permissions['inventory_manage_material'] == true;
+      case 'manufacturing_bom':
+        return _permissions['manufacturing_view_bom'] == true || _permissions['manufacturing_work_orders'] == true;
+      case 'accounts_finance':
+        return _permissions['finance_view_reports'] == true || _permissions['salary_calc_view'] == true;
+      default:
+        return false;
+    }
+  }
+
   Widget _moduleTile(int index) {
     final m = _modules[index];
     final selected = _selectedModuleIndex == index;
+    final granted = _isModuleGranted(m['key'] as String);
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () => setState(() => _selectedModuleIndex = index),
@@ -887,14 +1264,25 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(m['icon'] as IconData, size: 18, color: _ink),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(m['icon'] as IconData, size: 18, color: _ink),
+                ),
+                if (granted)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: _emT, borderRadius: BorderRadius.circular(999)),
+                    child: const Text('Active', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _em)),
+                  ),
+              ],
             ),
             const SizedBox(height: 10),
             Text(
@@ -919,9 +1307,46 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('My requests', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-          const SizedBox(height: 2),
-          const Text('Status of your access requests', style: TextStyle(fontSize: 13, color: _muted)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('My requests', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+                  SizedBox(height: 2),
+                  Text('Status of your access requests', style: TextStyle(fontSize: 13, color: _muted)),
+                ],
+              ),
+              if (widget.onOpenSection != null)
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => widget.onOpenSection!('requests'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                    child: const Text('All requests →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                  ),
+                ),
+            ],
+          ),
+          if (((_teamSummary['direct_reports_count'] as num?)?.toInt() ?? 0) > 0) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.onOpenSection != null ? () => widget.onOpenSection!('requests') : null,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(color: _emT, borderRadius: BorderRadius.circular(14)),
+                child: Text(
+                  'Team under you: ${_teamSummary['direct_reports_count']} · On leave today: ${_teamSummary['on_leave_today_count'] ?? 0} · Pending team requests: ${_teamSummary['pending_team_total'] ?? 0}',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _em),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           if (_loading)
             const Padding(

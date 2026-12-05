@@ -36,13 +36,29 @@ async function ensureDefaultComponents(companyId) {
     'SELECT COUNT(*) AS cnt FROM salary_components WHERE company_id = ?',
     [companyId]
   );
-  if (Number(cnt[0]?.cnt || 0) > 0) return;
+  if (Number(cnt[0]?.cnt || 0) > 0) {
+    // Backfill DA (Dearness Allowance) if missing on existing companies
+    const [daRows] = await db.query(
+      "SELECT component_id FROM salary_components WHERE company_id = ? AND code = 'DA' LIMIT 1",
+      [companyId]
+    );
+    if (daRows.length === 0) {
+      await db.query(
+        `INSERT IGNORE INTO salary_components
+          (company_id, code, name, component_type, calc_mode, default_value, is_taxable, is_statutory, display_order)
+         VALUES (?, 'DA', 'Dearness Allowance (DA)', 'EARNING', 'PERCENT_OF_BASIC', 10, 1, 0, 5)`,
+        [companyId]
+      );
+    }
+    return;
+  }
 
   const defaults = [
     ['BASIC', 'Basic Salary', 'EARNING', 'FIXED', 0, 1, 0, 1],
     ['HRA', 'House Rent Allowance (HRA)', 'EARNING', 'PERCENT_OF_BASIC', 40, 1, 0, 2],
     ['CONV', 'Conveyance Allowance', 'EARNING', 'FIXED', 1600, 0, 0, 3],
     ['SPECIAL', 'Special Allowance', 'EARNING', 'FIXED', 2000, 1, 0, 4],
+    ['DA', 'Dearness Allowance (DA)', 'EARNING', 'PERCENT_OF_BASIC', 10, 1, 0, 5],
     ['PF_EE', 'Provident Fund (Employee)', 'DEDUCTION', 'PERCENT_OF_BASIC', 12, 0, 1, 11],
     ['ESI_EE', 'ESI (Employee)', 'DEDUCTION', 'FIXED', 0, 0, 1, 12],
     ['PT', 'Professional Tax', 'DEDUCTION', 'FIXED', 200, 0, 1, 13],

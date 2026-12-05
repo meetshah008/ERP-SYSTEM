@@ -3,25 +3,39 @@ const router = express.Router();
 const { authenticate, requirePermission } = require('../../../utils/auth');
 const payroll = require('./payroll.controller');
 
-const canView = requirePermission('payroll_view', 'finance_view_reports', 'finance_manage_accounts');
-const canManage = requirePermission('payroll_manage', 'finance_manage_accounts');
-const canApprove = requirePermission('payroll_approve');
-const canPay = requirePermission('payroll_pay', 'finance_record_payment');
+const canViewAnyPayrollScreen = requirePermission(
+  'salary_calc_view',
+  'payroll_approval_view',
+  'salary_payment_view'
+);
+const canCreateCalc = requirePermission('salary_calc_create');
+const canEditCalc = requirePermission('salary_calc_edit');
+const canDeleteCalc = requirePermission('salary_calc_delete');
+const canChangeStatus = requirePermission('payroll_approval_approve', 'salary_calc_edit');
+const canViewPayments = requirePermission('salary_payment_view');
+const canCreatePayment = requirePermission('salary_payment_create');
+const canEditPayment = requirePermission('salary_payment_edit');
+const canDeletePayment = requirePermission('salary_payment_delete');
 
 router.use(authenticate);
 
-router.get('/settings', canView, payroll.getSettings);
-router.put('/settings', canManage, payroll.saveSettings);
+router.get('/settings', canViewAnyPayrollScreen, payroll.getSettings);
+router.put('/settings', canEditCalc, payroll.saveSettings);
 
-router.get('/runs', canView, payroll.listRuns);
-router.post('/runs', canManage, payroll.createRun);
-router.get('/runs/:id', canView, payroll.getRunDetail);
-router.put('/runs/:runId/employees/:runEmpId', canManage, payroll.updateRunEmployee);
-router.post('/runs/:id/recalculate', canManage, payroll.recalculateRun);
-router.post('/runs/:id/status', canApprove, payroll.changeRunStatus);
+router.get('/runs', canViewAnyPayrollScreen, payroll.listRuns);
+router.post('/runs', canCreateCalc, payroll.createRun);
+router.get('/runs/:id', canViewAnyPayrollScreen, payroll.getRunDetail);
+router.put('/runs/:runId/employees/:runEmpId', canEditCalc, payroll.updateRunEmployee);
+router.post('/runs/:id/recalculate', canEditCalc, payroll.recalculateRun);
+router.delete('/runs/:id', canDeleteCalc, payroll.deleteRun);
+router.post('/runs/:id/status', canChangeStatus, payroll.changeRunStatus);
 
-router.post('/payments', canPay, payroll.recordPayment);
-router.get('/payslip/:runEmpId', canView, payroll.getPayslip);
-router.get('/reports', canView, payroll.getReports);
+router.get('/payments', canViewPayments, payroll.listPayments);
+router.post('/payments', canCreatePayment, payroll.recordPayment);
+router.put('/payments/:runEmpId', canEditPayment, payroll.updatePaymentStatus);
+router.delete('/payments/:paymentId', canDeletePayment, payroll.deletePayment);
+
+router.get('/payslip/:runEmpId', canViewAnyPayrollScreen, payroll.getPayslip);
+router.get('/reports', canViewAnyPayrollScreen, payroll.getReports);
 
 module.exports = router;

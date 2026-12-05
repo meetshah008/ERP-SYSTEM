@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../core/network/session_manager.dart';
 // import 'finance_screen.dart';
 import 'bank_expenses/quick_bank_expense_tab.dart';
 import 'salary_templates/salary_templates_screen.dart';
 import 'salary_components/salary_components_screen.dart';
 import 'salary_rules/salary_rules_screen.dart';
+import 'salary_payroll/payroll_approval_screen.dart';
 import 'salary_payroll/payroll_processing_screen.dart';
+import 'salary_payroll/salary_payments_screen.dart';
 
 
 class FinanceHubScreen extends StatefulWidget {
@@ -63,29 +65,43 @@ class _FinanceHubScreenState extends State<FinanceHubScreen> {
         badge: 'READY',
         onTap: () => _openPage(
           Scaffold(
-            backgroundColor: Colors.white,
-            appBar: AppBar(
-              title: const Text('Bank & Expenses'),
-              backgroundColor: Colors.white,
-              foregroundColor: Colors.black,
-              surfaceTintColor: Colors.white,
-              elevation: 0,
-            ),
-            body: QuickBankExpenseTab(
-              canAddExpense: _can('finance_create_voucher'),
-              onExpenseAdded: () {},
+            backgroundColor: const Color(0xFFF1F5F9),
+            body: SafeArea(
+              child: QuickBankExpenseTab(
+                canAddExpense: _can('finance_create_voucher'),
+                onExpenseAdded: () {},
+              ),
             ),
           ),
         ),
       ),
-      _moduleCard(
-        icon: Icons.payments_outlined,
-        color: Colors.indigo,
-        title: 'Salary & Payroll',
-        subtitle: 'Auto-calculate payroll from HR salary, attendance, and leaves',
-        badge: 'READY',
-        onTap: () => _openPage(const PayrollProcessingScreen()),
-      ),
+      if (_can('salary_calc_view'))
+        _moduleCard(
+          icon: Icons.calculate_outlined,
+          color: Colors.indigo,
+          title: 'Salary Calculation',
+          subtitle: 'Calculate monthly salary runs, adjustments & reports',
+          badge: 'READY',
+          onTap: () => _openPage(const PayrollProcessingScreen()),
+        ),
+      if (_can('payroll_approval_view'))
+        _moduleCard(
+          icon: Icons.verified_outlined,
+          color: Colors.teal,
+          title: 'Payroll Approval',
+          subtitle: 'Review calculated payroll runs and approve or reopen',
+          badge: 'READY',
+          onTap: () => _openPage(const PayrollApprovalScreen()),
+        ),
+      if (_can('salary_payment_view'))
+        _moduleCard(
+          icon: Icons.payments_outlined,
+          color: Colors.green,
+          title: 'Salary Payments',
+          subtitle: 'Manage salary disbursements, holds & payment status',
+          badge: 'READY',
+          onTap: () => _openPage(const SalaryPaymentsScreen()),
+        ),
       // _moduleCard(
       //   icon: Icons.description_outlined,
       //   color: Colors.green,
@@ -249,7 +265,7 @@ class _HoverFinanceModuleCardState extends State<_HoverFinanceModuleCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),

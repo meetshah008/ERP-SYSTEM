@@ -321,11 +321,13 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
                 ),
                 child: Row(
                   children: [
-                    IconButton(
-                      icon: Icon(Icons.arrow_back, color: textTitle),
-                      onPressed: () => Navigator.pop(context, _lastImportResult),
-                    ),
-                    const SizedBox(width: 8),
+                    if (MediaQuery.sizeOf(context).width < 700 && Navigator.canPop(context)) ...[
+                      IconButton(
+                        icon: Icon(Icons.arrow_back_rounded, color: textTitle),
+                        onPressed: () => Navigator.pop(context, _lastImportResult),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
@@ -391,9 +393,11 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
                                     children: [
                                       Icon(Icons.file_upload_outlined, size: 28, color: Color(0xFF059669)),
                                       SizedBox(width: 12),
-                                      Text(
-                                        'Click to Browse Machine Dump File (.xlsx, .csv, .xls)',
-                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                                      Flexible(
+                                        child: Text(
+                                          'Click to Browse Machine Dump File (.xlsx, .csv, .xls)',
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -635,10 +639,11 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
                         ),
                       ],
 
-                      const SizedBox(height: 20),
+                      if (MediaQuery.sizeOf(context).width >= 700) ...[
+                        const SizedBox(height: 20),
 
-                      // ================= TERMINAL CONSOLE =================
-                      Container(
+                        // ================= TERMINAL CONSOLE =================
+                        Container(
                         width: double.infinity,
                         decoration: BoxDecoration(
                           color: const Color(0xFF070B14), // Deep Space Black Console
@@ -775,6 +780,7 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
+                      ],
                     ],
                   ),
                 ),

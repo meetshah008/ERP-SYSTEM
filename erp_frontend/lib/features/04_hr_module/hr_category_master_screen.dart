@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 
@@ -488,7 +488,7 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
   Widget build(BuildContext context) {
     final list = _filtered;
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFFFF),
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
@@ -584,11 +584,11 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
                       ),
                     ),
                     onChanged: (v) => setState(() => _search = v),
@@ -603,7 +603,7 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
                 ),
                 child: const Center(
                   child: Text('No HR categories found.', style: TextStyle(color: Color(0xFF64748B))),
@@ -614,15 +614,16 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
                 ),
                 child: Column(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: const BoxDecoration(
-                        color: Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                        color: Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+                        border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                       ),
                       child: const Row(
                         children: [
@@ -641,7 +642,7 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         decoration: const BoxDecoration(
-                          border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                         ),
                         child: Row(
                           children: [

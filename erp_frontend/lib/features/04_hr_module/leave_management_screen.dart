@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
@@ -239,6 +239,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
           ),
         );
         _fetchLeaves(); // Refresh list
+        _fetchEmployees(); // Sync updated leave balances
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -307,6 +308,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
             ),
           );
           _fetchLeaves(); // List refresh
+          _fetchEmployees(); // Sync restored leave balances
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -712,6 +714,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     if (res.statusCode == 201) {
                       Navigator.pop(ctx);
                       _fetchLeaves();
+                      _fetchEmployees();
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -770,157 +773,165 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF475569);
     final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
     final isDesktop = MediaQuery.sizeOf(context).width >= 650;
 
-    final mainBody = SafeArea(
-      child: Column(
+    final Widget mobileHeader = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Row(
         children: [
-              // 1. TOP HEADER BANNER (Responsive Mobile Layout)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isMobile = constraints.maxWidth < 650;
-
-                    final applyButton = _canApplyLeave
-                        ? ElevatedButton.icon(
-                            icon: const Icon(Icons.add_rounded, size: 16),
-                            label: const Text('Apply Leave', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF059669),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                            ),
-                            onPressed: _showApplyLeaveDialog,
-                          )
-                        : null;
-
-                    if (isMobile) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              if (Navigator.canPop(context)) ...[
-                                IconButton(
-                                  icon: Icon(Icons.arrow_back_rounded, color: textTitle),
-                                  onPressed: () {
-                                    if (Navigator.canPop(context)) Navigator.pop(context);
-                                  },
-                                ),
-                                const SizedBox(width: 4),
-                              ],
-                              Expanded(
-                                child: Text(
-                                  'Leave Management',
-                                  style: TextStyle(color: textTitle, fontSize: 17, fontWeight: FontWeight.bold),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 48, bottom: 8),
-                            child: Text(
-                              'Approve, reject, and review factory staff leave requests',
-                              style: TextStyle(color: textSub, fontSize: 11),
-                            ),
-                          ),
-                          if (applyButton != null)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 8, top: 4),
-                              child: applyButton,
-                            ),
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      children: [
-                        if (Navigator.canPop(context)) ...[
-                          IconButton(
-                            icon: Icon(Icons.arrow_back_rounded, color: textTitle),
-                            onPressed: () {
-                              if (Navigator.canPop(context)) Navigator.pop(context);
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Leave Management & Approvals', style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold)),
-                              Text('Approve, reject, and review factory staff leave requests', style: TextStyle(color: textSub, fontSize: 11.5)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
+          if (Navigator.canPop(context)) ...[
+            IconButton(
+              icon: Icon(Icons.arrow_back_rounded, size: 21, color: textTitle),
+              onPressed: () {
+                if (Navigator.canPop(context)) Navigator.pop(context);
+              },
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: Text(
+              'Leave Management',
+              style: TextStyle(color: textTitle, fontSize: 17, fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (_canApplyLeave) ...[
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.add_rounded, size: 15),
+              label: const Text('Apply Leave', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
+              onPressed: _showApplyLeaveDialog,
+            ),
+          ],
+        ],
+      ),
+    );
 
-              _buildLeaveFilterBar(isDark, textTitle, textSub, cardBg, cardBorder),
-
-              // 2. CONTENT BODY
-              Expanded(
-                child: _isLoading
-                    ? const Center(child: CircularProgressIndicator(color: Color(0xFF10B981)))
-                    : _displayLeaves.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.event_available_outlined, size: 64, color: textSub.withValues(alpha: 0.3)),
-                                const SizedBox(height: 14),
-                                Text(
-                                  _leavePeriod == 'all'
-                                      ? 'No leave applications found'
-                                      : 'No leave applications in this period',
-                                  style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _leavePeriod == 'all'
-                                      ? 'Click "+ Apply Leave" to create a new leave request.'
-                                      : 'Showing: $_activePeriodLabel',
-                                  style: TextStyle(color: textSub, fontSize: 12),
-                                ),
-                                if (_leavePeriod != 'all') ...[
-                                  const SizedBox(height: 12),
-                                  TextButton.icon(
-                                    onPressed: _resetLeavePeriod,
-                                    icon: const Icon(Icons.restore_rounded, size: 16),
-                                    label: const Text('Show all leaves'),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          )
-                        : isDesktop
-                            ? SingleChildScrollView(
-                                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-                                child: _buildDesktopLeaveTable(cardBg, cardBorder, textTitle, textSub, isDark),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                itemCount: _displayLeaves.length,
-                                itemBuilder: (context, index) {
-                                  final leave = _displayLeaves[index];
-                                  return _buildLeaveCard(leave, cardBg, cardBorder, textTitle, textSub, isDark);
-                                },
-                              ),
+    final Widget emptyState = Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.event_available_outlined, size: 64, color: textSub.withValues(alpha: 0.3)),
+            const SizedBox(height: 14),
+            Text(
+              _leavePeriod == 'all'
+                  ? 'No leave applications found'
+                  : 'No leave applications in this period',
+              style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _leavePeriod == 'all'
+                  ? 'Click "+ Apply Leave" to create a new leave request.'
+                  : 'Showing: $_activePeriodLabel',
+              style: TextStyle(color: textSub, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+            if (_leavePeriod != 'all') ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: _resetLeavePeriod,
+                icon: const Icon(Icons.restore_rounded, size: 16),
+                label: const Text('Show all leaves'),
               ),
             ],
-          ),
-        );
+          ],
+        ),
+      ),
+    );
+
+    final mainBody = SafeArea(
+      child: !isDesktop
+          ? CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: mobileHeader),
+                SliverToBoxAdapter(
+                  child: _buildLeaveFilterBar(isDark, textTitle, textSub, cardBg, cardBorder),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                if (_isLoading)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: CircularProgressIndicator(color: Color(0xFF10B981))),
+                  )
+                else if (_displayLeaves.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: emptyState,
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _buildLeaveCard(
+                          _displayLeaves[index],
+                          cardBg,
+                          cardBorder,
+                          textTitle,
+                          textSub,
+                          isDark,
+                        ),
+                        childCount: _displayLeaves.length,
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          : Column(
+              children: [
+                // 1. TOP HEADER BANNER (Desktop)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Leave Management & Approvals', style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold)),
+                            Text('Approve, reject, and review factory staff leave requests', style: TextStyle(color: textSub, fontSize: 11.5)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                _buildLeaveFilterBar(isDark, textTitle, textSub, cardBg, cardBorder),
+
+                // 2. CONTENT BODY
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator(color: Color(0xFF10B981)))
+                      : _displayLeaves.isEmpty
+                          ? emptyState
+                          : SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                              child: _buildDesktopLeaveTable(cardBg, cardBorder, textTitle, textSub, isDark),
+                            ),
+                ),
+              ],
+            ),
+    );
 
     return Scaffold(
-      backgroundColor: isDark ? null : Colors.white,
+      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -1082,8 +1093,8 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     Color textSub,
     bool isDark,
   ) {
-    final headerBg = isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white;
-    final dividerColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final headerBg = isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9);
+    final dividerColor = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFCBD5E1);
 
     return Container(
       decoration: BoxDecoration(

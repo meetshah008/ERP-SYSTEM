@@ -307,7 +307,9 @@ exports.getTasks = async (req, res) => {
       if (empId) {
         whereConditions.push(`(
             t.assigned_to = ?
+            OR t.assigned_by = ?
             OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.task_id AND ta.employee_id = ?)
+            OR EXISTS (SELECT 1 FROM task_reviewers tr WHERE tr.task_id = t.task_id AND tr.employee_id = ?)
             OR EXISTS (
               SELECT 1 FROM project_member pm
               WHERE pm.project_id = t.project_id AND pm.employee_id = ?
@@ -317,7 +319,7 @@ exports.getTasks = async (req, res) => {
               WHERE pr.project_id = t.project_id AND (pr.project_leader_id = ? OR pr.head_user_id = ?)
             )
           )`);
-        params.push(empId, empId, empId, empId, empId);
+        params.push(empId, empId, empId, empId, empId, empId, empId);
       } else {
         // Non-admin employee jiska koi employee record linked nahi hai
         whereConditions.push('1 = 0');
@@ -459,7 +461,7 @@ exports.updateTaskStatus = async (req, res) => {
 
     // A. Fetch task details
     const [tasks] = await db.query(
-      'SELECT task_id, assigned_to, company_id, title, status FROM task WHERE task_id = ?',
+      'SELECT task_id, assigned_to, assigned_by, company_id, title, status FROM task WHERE task_id = ?',
       [id]
     );
     if (tasks.length === 0) {
@@ -505,19 +507,21 @@ exports.updateTaskStatus = async (req, res) => {
       );
     }
 
-    // F. Notify reviewers (or project leader / admins if no specific reviewer) when sent for review.
+    // F. Notify reviewers AND assigned_by (plus project leader / admins if no specific reviewer) when sent for review.
     if (targetStatus === 'REVIEW') {
       try {
         const targetUserIds = new Set();
-        if (reviewerIds.length > 0) {
+        const directReviewerEmpIds = normalizeEmployeeIds([...reviewerIds, currentTask.assigned_by]);
+        if (directReviewerEmpIds.length > 0) {
           const [reviewerUsers] = await db.query(
             `SELECT employee_id, user_id FROM EMPLOYEE WHERE employee_id IN (?)`,
-            [reviewerIds]
+            [directReviewerEmpIds]
           );
           for (const ru of reviewerUsers) {
             if (ru.user_id) targetUserIds.add(ru.user_id);
           }
-        } else {
+        }
+        if (reviewerIds.length === 0) {
           const [taskMeta] = await db.query(
             `SELECT p.project_leader_id, e.user_id AS leader_user_id
              FROM task t
@@ -555,6 +559,48 @@ exports.updateTaskStatus = async (req, res) => {
     }
 
     return res.status(200).json({ success: true, message: `Task status changed to ${targetStatus}!` });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// 3C. TASK PRIORITY UPDATE KARNA (Only assigned employee or admin)
+exports.updateTaskPriority = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const rawPriority = String(req.body?.priority || '').trim().toUpperCase();
+    const allowedPriorities = new Set(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
+    if (!allowedPriorities.has(rawPriority)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid priority! Allowed: LOW, MEDIUM, HIGH, URGENT.'
+      });
+    }
+
+    const [tasks] = await db.query('SELECT task_id, assigned_to FROM task WHERE task_id = ?', [id]);
+    if (tasks.length === 0) {
+      return res.status(404).json({ success: false, message: 'Task not found!' });
+    }
+    const currentTask = tasks[0];
+
+    const requester = await resolveRequesterInfo(req);
+    if (!requester.isSuperAdmin) {
+      const [assigneeRows] = await db.query('SELECT employee_id FROM task_assignees WHERE task_id = ?', [id]);
+      const assigneeIds = new Set(
+        [currentTask.assigned_to, ...assigneeRows.map(r => r.employee_id)]
+          .filter(e => e !== null && e !== undefined)
+          .map(e => parseInt(e, 10))
+      );
+      if (!requester.employeeId || !assigneeIds.has(requester.employeeId)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access Denied: Only the assigned employee or admin can change task priority!'
+        });
+      }
+    }
+
+    await db.query('UPDATE task SET priority = ? WHERE task_id = ?', [rawPriority, id]);
+    return res.status(200).json({ success: true, message: `Task priority changed to ${rawPriority}!` });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -672,12 +718,12 @@ exports.updateTask = async (req, res) => {
   }
 };
 
-// 4B. REVIEW APPROVAL - only a chosen reviewer (or admin) may complete a REVIEW task.
+// 4B. REVIEW APPROVAL - a chosen reviewer, assigned_by, or admin may complete a REVIEW task.
 exports.approveTask = async (req, res) => {
   try {
     const { id } = req.params;
     const [tasks] = await db.query(
-      'SELECT task_id, assigned_to, company_id, title, status FROM task WHERE task_id = ?',
+      'SELECT task_id, assigned_to, assigned_by, company_id, title, status FROM task WHERE task_id = ?',
       [id]
     );
     if (tasks.length === 0) {
@@ -691,13 +737,14 @@ exports.approveTask = async (req, res) => {
       isSuperAdmin: requester.isSuperAdmin,
       employeeId: requester.employeeId,
       reviewerIds: reviewers.map(r => r.employee_id),
+      assignedBy: task.assigned_by,
       currentStatus: task.status,
     })) {
       const status = normalizeStatus(task.status, '');
       return res.status(403).json({
         success: false,
         message: status === 'REVIEW'
-          ? 'Access Denied: Only a chosen reviewer or admin can approve this task!'
+          ? 'Access Denied: Only a chosen reviewer, task assigner, or admin can approve this task!'
           : 'This task is not waiting for review!'
       });
     }
@@ -706,6 +753,17 @@ exports.approveTask = async (req, res) => {
       `UPDATE task SET status = 'DONE', reviewed_by = ?, reviewed_at = NOW() WHERE task_id = ?`,
       [requester.employeeId || requester.userId || null, id]
     );
+
+    // Clear unread review notifications for this task so the review dot disappears.
+    try {
+      await db.query(
+        `UPDATE NOTIFICATION SET is_read = 1
+         WHERE reference_id = ? AND type IN ('TASK_REVIEW_REQUEST', 'TASK_REVIEW_ASSIGNED')`,
+        [id]
+      );
+    } catch (err) {
+      console.warn('Could not clear review notifications:', err.message);
+    }
 
     // Inform assignees that their work was approved.
     try {
@@ -738,12 +796,12 @@ exports.approveTask = async (req, res) => {
   }
 };
 
-// 4C. RETURN A TASK FOR REVISION (reviewer sends it back to the assignee)
+// 4C. RETURN A TASK FOR REVISION (reviewer or assigned_by sends it back to the assignee)
 exports.rejectTaskReview = async (req, res) => {
   try {
     const { id } = req.params;
     const [tasks] = await db.query(
-      'SELECT task_id, assigned_to, company_id, title, status FROM task WHERE task_id = ?',
+      'SELECT task_id, assigned_to, assigned_by, company_id, title, status FROM task WHERE task_id = ?',
       [id]
     );
     if (tasks.length === 0) {
@@ -757,11 +815,12 @@ exports.rejectTaskReview = async (req, res) => {
       isSuperAdmin: requester.isSuperAdmin,
       employeeId: requester.employeeId,
       reviewerIds: reviewers.map(r => r.employee_id),
+      assignedBy: task.assigned_by,
       currentStatus: task.status,
     })) {
       return res.status(403).json({
         success: false,
-        message: 'Only a chosen reviewer or admin can return this task for revision!'
+        message: 'Only a chosen reviewer, task assigner, or admin can return this task for revision!'
       });
     }
 
@@ -769,6 +828,17 @@ exports.rejectTaskReview = async (req, res) => {
       `UPDATE task SET status = 'IN_PROGRESS', reviewed_by = NULL, reviewed_at = NULL WHERE task_id = ?`,
       [id]
     );
+
+    // Clear unread review notifications for this task so the review dot disappears.
+    try {
+      await db.query(
+        `UPDATE NOTIFICATION SET is_read = 1
+         WHERE reference_id = ? AND type IN ('TASK_REVIEW_REQUEST', 'TASK_REVIEW_ASSIGNED')`,
+        [id]
+      );
+    } catch (err) {
+      console.warn('Could not clear review notifications:', err.message);
+    }
 
     return res.status(200).json({ success: true, message: 'Task returned for revision.' });
   } catch (error) {

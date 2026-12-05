@@ -681,11 +681,31 @@ exports.changeRunStatus = async (req, res) => {
     const [[run]] = await conn.query('SELECT * FROM payroll_runs WHERE run_id = ? AND company_id = ? LIMIT 1', [runId, companyId]);
     if (!run) return res.status(404).json({ success: false, message: 'Payroll run not found.' });
 
+    const roleName = String(req.user?.role || req.user?.roleName || '').toLowerCase();
+    const isSuper = roleName === 'super admin' || roleName === 'admin';
+    const perms = req.user?.permissions || {};
+    if (action === 'SUBMIT_REVIEW') {
+      if (!isSuper && !perms.salary_calc_edit) {
+        return res.status(403).json({ success: false, message: 'Permission denied: salary_calc_edit required.' });
+      }
+    } else if (['APPROVE', 'REOPEN', 'REJECT'].includes(action)) {
+      if (!isSuper && !perms.payroll_approval_approve) {
+        return res.status(403).json({ success: false, message: 'Permission denied: payroll_approval_approve required.' });
+      }
+    }
+
     await conn.beginTransaction();
 
     if (action === 'SUBMIT_REVIEW') {
       await conn.query("UPDATE payroll_runs SET status = 'UNDER_REVIEW' WHERE run_id = ?", [runId]);
       await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REVIEW', summary: `Submitted ${run.run_code} for review`, userId: req.user.userId });
+    } else if (action === 'REJECT') {
+      if (['APPROVED', 'PAID'].includes(run.status)) {
+        await conn.rollback();
+        return res.status(400).json({ success: false, message: 'Approved or paid payroll cannot be sent back to draft.' });
+      }
+      await conn.query("UPDATE payroll_runs SET status = 'DRAFT' WHERE run_id = ?", [runId]);
+      await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REJECT', summary: `Returned ${run.run_code} to draft: ${reason || 'Needs revision'}`, userId: req.user.userId });
     } else if (action === 'APPROVE') {
             const vDate = new Date().toISOString().slice(0, 10);
             await ensureActiveFinancialYear(companyId, vDate);
@@ -902,5 +922,128 @@ exports.getReports = async (req, res) => {
     return res.status(200).json({ success: true, data: { rows, deptSummary } });
   } catch (err) {
     return fail(res, err, 'getPayrollReports');
+  }
+};
+
+// 12. DELETE /api/payroll/processing/runs/:id (Delete draft / under-review run)
+exports.deleteRun = async (req, res) => {
+  const companyId = companyIdOf(req);
+  const conn = await db.getConnection();
+  try {
+    const runId = parseInt(req.params.id, 10);
+    const [[run]] = await conn.query(
+      'SELECT * FROM payroll_runs WHERE run_id = ? AND company_id = ? LIMIT 1',
+      [runId, companyId]
+    );
+    if (!run) return res.status(404).json({ success: false, message: 'Payroll run not found.' });
+    if (['APPROVED', 'PAID'].includes(run.status)) {
+      return res.status(400).json({ success: false, message: 'Approved or paid payroll run cannot be deleted.' });
+    }
+
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM payroll_run_employees WHERE run_id = ? AND company_id = ?', [runId, companyId]);
+    await conn.query('DELETE FROM payroll_runs WHERE run_id = ? AND company_id = ?', [runId, companyId]);
+    await writeAudit(conn, companyId, {
+      entity: 'PAYROLL_RUN',
+      entityId: runId,
+      action: 'DELETE',
+      summary: `Deleted payroll run ${run.run_code}`,
+      userId: req.user.userId
+    });
+    await conn.commit();
+    return res.status(200).json({ success: true, message: `Payroll run ${run.run_code} deleted.` });
+  } catch (err) {
+    await conn.rollback();
+    return fail(res, err, 'deletePayrollRun');
+  } finally {
+    conn.release();
+  }
+};
+
+// 13. GET /api/payroll/processing/payments?run_id=...
+exports.listPayments = async (req, res) => {
+  const companyId = companyIdOf(req);
+  try {
+    await ensurePayrollSetup(companyId);
+    const runId = req.query?.run_id ? parseInt(req.query.run_id, 10) : null;
+    const where = ['sp.company_id = ?'];
+    const params = [companyId];
+    if (runId) {
+      where.push('sp.run_id = ?');
+      params.push(runId);
+    }
+    const [rows] = await db.query(
+      `SELECT sp.*, sp.salary_payment_id AS payment_id, e.full_name, e.emp_code, r.run_code, r.pay_month, r.pay_year,
+              fa.account_name AS bank_account_name
+       FROM salary_payments sp
+       JOIN EMPLOYEE e ON e.employee_id = sp.employee_id
+       JOIN payroll_runs r ON r.run_id = sp.run_id
+       LEFT JOIN finance_account fa ON fa.account_id = sp.bank_account_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY sp.salary_payment_id DESC`,
+      params
+    );
+    return res.status(200).json({ success: true, data: rows });
+  } catch (err) {
+    return fail(res, err, 'listSalaryPayments');
+  }
+};
+
+// 14. PUT /api/payroll/processing/payments/:runEmpId (Update payment status like ON_HOLD / PENDING)
+exports.updatePaymentStatus = async (req, res) => {
+  const companyId = companyIdOf(req);
+  try {
+    const runEmpId = parseInt(req.params.runEmpId, 10);
+    const { payment_status } = req.body || {};
+    const allowed = ['PENDING', 'ON_HOLD'];
+    if (!allowed.includes(payment_status)) {
+      return res.status(400).json({ success: false, message: 'Status must be PENDING or ON_HOLD. Use Record Payment to mark PAID.' });
+    }
+    const [[row]] = await db.query(
+      'SELECT * FROM payroll_run_employees WHERE run_emp_id = ? AND company_id = ? LIMIT 1',
+      [runEmpId, companyId]
+    );
+    if (!row) return res.status(404).json({ success: false, message: 'Payroll employee row not found.' });
+    if (row.payment_status === 'PAID') {
+      return res.status(400).json({ success: false, message: 'Already paid salary cannot be moved back via status edit.' });
+    }
+    await db.query(
+      'UPDATE payroll_run_employees SET payment_status = ? WHERE run_emp_id = ? AND company_id = ?',
+      [payment_status, runEmpId, companyId]
+    );
+    return res.status(200).json({ success: true, message: `Payment status updated to ${payment_status}.` });
+  } catch (err) {
+    return fail(res, err, 'updatePaymentStatus');
+  }
+};
+
+// 15. DELETE /api/payroll/processing/payments/:paymentId (Delete non-voucher payment log)
+exports.deletePayment = async (req, res) => {
+  const companyId = companyIdOf(req);
+  const conn = await db.getConnection();
+  try {
+    const paymentId = parseInt(req.params.paymentId, 10);
+    const [[payment]] = await conn.query(
+      'SELECT * FROM salary_payments WHERE salary_payment_id = ? AND company_id = ? LIMIT 1',
+      [paymentId, companyId]
+    );
+    if (!payment) return res.status(404).json({ success: false, message: 'Payment record not found.' });
+    if (payment.voucher_id || payment.payment_status === 'PAID') {
+      return res.status(400).json({ success: false, message: 'Posted PAID salary payment with accounting voucher cannot be deleted.' });
+    }
+
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM salary_payments WHERE salary_payment_id = ? AND company_id = ?', [paymentId, companyId]);
+    await conn.query(
+      "UPDATE payroll_run_employees SET payment_status = 'PENDING' WHERE run_emp_id = ? AND company_id = ? AND payment_status != 'PAID'",
+      [payment.run_emp_id, companyId]
+    );
+    await conn.commit();
+    return res.status(200).json({ success: true, message: 'Payment record deleted.' });
+  } catch (err) {
+    await conn.rollback();
+    return fail(res, err, 'deleteSalaryPayment');
+  } finally {
+    conn.release();
   }
 };

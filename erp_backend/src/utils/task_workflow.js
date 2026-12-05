@@ -43,10 +43,13 @@ function canAssigneeSetStatus(targetStatus, reviewerIds) {
   return true;
 }
 
-/** Only a selected reviewer (or an admin) may approve a task waiting in REVIEW. */
-function canApproveTask({ isSuperAdmin = false, employeeId = null, reviewerIds = [], currentStatus = null } = {}) {
+/** Only a selected reviewer, the task assigner (assigned_by), or an admin may approve a task waiting in REVIEW. */
+function canApproveTask({ isSuperAdmin = false, employeeId = null, reviewerIds = [], assignedBy = null, currentStatus = null } = {}) {
   if (normalizeStatus(currentStatus) !== 'REVIEW') return false;
-  const ids = normalizeEmployeeIds(reviewerIds);
+  const ids = normalizeEmployeeIds([
+    ...(Array.isArray(reviewerIds) ? reviewerIds : []),
+    assignedBy,
+  ]);
   if (ids.length === 0) return false;
   if (isSuperAdmin) return true;
   const id = parseInt(employeeId, 10);

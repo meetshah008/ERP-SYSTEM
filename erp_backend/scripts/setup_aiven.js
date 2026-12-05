@@ -48,7 +48,8 @@ async function initAiven() {
     await connection.query(`
       CREATE TABLE IF NOT EXISTS project (
         project_id INT AUTO_INCREMENT PRIMARY KEY,
-        project_code VARCHAR(50) UNIQUE NOT NULL,
+        company_id INT NOT NULL DEFAULT 1,
+        project_code VARCHAR(50) NOT NULL,
         project_name VARCHAR(150) NOT NULL,
         client_name VARCHAR(100) DEFAULT NULL,
         description TEXT DEFAULT NULL,
@@ -60,7 +61,8 @@ async function initAiven() {
         start_date DATE DEFAULT NULL,
         target_end_date DATE DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_project_company_code (company_id, project_code)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 

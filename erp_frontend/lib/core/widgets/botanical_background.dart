@@ -357,7 +357,7 @@ class _MobileCanvas extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: isDark
                         ? const [Color(0xFF0B1220), Color(0xFF0F172A)]
-                        : const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)],
+                        : const [Color(0xFFF1F5F9), Color(0xFFF8FAFC)],
                   ),
                 ),
               ),

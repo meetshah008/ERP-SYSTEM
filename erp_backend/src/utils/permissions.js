@@ -48,10 +48,16 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       salary_templates_manage: true,
       salary_components_manage: true,
       salary_rules_view: true,
-      payroll_view: true,
-      payroll_manage: true,
-      payroll_approve: true,
-      payroll_pay: true,
+      salary_calc_view: true,
+      salary_calc_create: true,
+      salary_calc_edit: true,
+      salary_calc_delete: true,
+      payroll_approval_view: true,
+      payroll_approval_approve: true,
+      salary_payment_view: true,
+      salary_payment_create: true,
+      salary_payment_edit: true,
+      salary_payment_delete: true,
       payslip_view_self: true,
       system_audit_logs: true
     };
@@ -102,8 +108,8 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       tasks_create_assign: isProjects,
       tasks_edit: isProjects,
       tasks_delete: false,          // Super Admin only
-      tasks_review: isProjects,
-      tasks_approve: isProjects,
+      tasks_review: true,
+      tasks_approve: true,
 
       // Inventory Module:
       inventory_view_stock: isInventory || isManufacturing,
@@ -125,10 +131,16 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       salary_templates_manage: isFinance || isHR,
       salary_components_manage: isFinance || isHR,
       salary_rules_view: isFinance || isHR,
-      payroll_view: isFinance || isHR,
-      payroll_manage: isFinance || isHR,
-      payroll_approve: isFinance,
-      payroll_pay: isFinance,
+      salary_calc_view: isFinance || isHR,
+      salary_calc_create: isFinance || isHR,
+      salary_calc_edit: isFinance || isHR,
+      salary_calc_delete: false, // Super Admin only
+      payroll_approval_view: isFinance,
+      payroll_approval_approve: isFinance,
+      salary_payment_view: isFinance,
+      salary_payment_create: isFinance,
+      salary_payment_edit: isFinance,
+      salary_payment_delete: false, // Super Admin only
       payslip_view_self: true,
 
       // System Security
@@ -158,8 +170,8 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     tasks_edit: false,
     tasks_delete: false,
     tasks_log_timesheet: true,            // Log Work Timesheets
-    tasks_review: false,                  // Only chosen reviewers / admins approve
-    tasks_approve: false,
+    tasks_review: true,                   // Chosen reviewers / assigners can approve
+    tasks_approve: true,
     inventory_view_stock: false,
     inventory_manage_material: false,
     manufacturing_view_bom: false,
@@ -175,10 +187,16 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     salary_templates_manage: false,
     salary_components_manage: false,
     salary_rules_view: false,
-    payroll_view: false,
-    payroll_manage: false,
-    payroll_approve: false,
-    payroll_pay: false,
+    salary_calc_view: false,
+    salary_calc_create: false,
+    salary_calc_edit: false,
+    salary_calc_delete: false,
+    payroll_approval_view: false,
+    payroll_approval_approve: false,
+    salary_payment_view: false,
+    salary_payment_create: false,
+    salary_payment_edit: false,
+    salary_payment_delete: false,
     payslip_view_self: true,
     system_audit_logs: false
   };

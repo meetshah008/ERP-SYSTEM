@@ -3,7 +3,19 @@ const xlsx = require('xlsx');
 const jwt = require('jsonwebtoken');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
 const { getDefaultPermissions } = require('../../utils/permissions');
+const { effectivePermissions } = require('../../utils/auth');
 const { buildLeaveDateFilter } = require('../../utils/leave_filter');
+const {
+  MODULE_PERMISSION_MAP,
+  restoreColumnForLeaveType,
+  buildLeaveBalanceSummary,
+} = require('../../utils/leave_balance');
+const {
+  normalizeManagerId,
+  canApproveEmployeeRequest,
+  canApproveManagerGatedRequest,
+  countOverlappingTeamLeaves,
+} = require('../../utils/manager_routing');
 const {
   findHeaderIndex,
   unpackRows,
@@ -61,6 +73,7 @@ exports.addEmployee = async (req, res) => {
       unpaid_leave_limit,
       unpaid_leave_per_day_deduction,
       manager_module,
+      reporting_manager_id,
       // Optional Login Account Fields for Step 5
       create_login,
       login_email,
@@ -76,6 +89,14 @@ exports.addEmployee = async (req, res) => {
       });
     }
 
+    const gmailRegex = /^[a-zA-Z0-9._%+\-]+@gmail\.com$/i;
+    if (email && String(email).trim() && (!gmailRegex.test(String(email).trim()) || String(email).includes('..'))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only @gmail.com email addresses are allowed.'
+      });
+    }
+
     // Validate login details if login account requested
     const wantLogin = Boolean(create_login || (login_email && login_password));
     const targetLoginEmail = (login_email || email || '').trim();
@@ -84,6 +105,12 @@ exports.addEmployee = async (req, res) => {
         return res.status(400).json({
           success: false,
           message: 'Login Email is required when creating a login account.'
+        });
+      }
+      if (!gmailRegex.test(targetLoginEmail) || targetLoginEmail.includes('..')) {
+        return res.status(400).json({
+          success: false,
+          message: 'Only @gmail.com email addresses are allowed for Login Email.'
         });
       }
       if (!login_password || login_password.trim().length < 6) {
@@ -121,7 +148,8 @@ exports.addEmployee = async (req, res) => {
       "ALTER TABLE EMPLOYEE ADD COLUMN pan_number VARCHAR(30) NULL",
       "ALTER TABLE EMPLOYEE ADD COLUMN emergency_contact VARCHAR(50) NULL",
       "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_limit INT DEFAULT 10",
-      "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00"
+      "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00",
+      "ALTER TABLE EMPLOYEE ADD COLUMN reporting_manager_id INT NULL"
     ];
     for (const colSql of safeColumns) {
       try { await db.query(colSql); } catch (_) {}
@@ -162,17 +190,20 @@ exports.addEmployee = async (req, res) => {
       ? parseFloat(unpaid_leave_per_day_deduction)
       : (salary_base ? (parseFloat(salary_base) / 30.0) : 0.00);
 
+    const cleanManagerId = normalizeManagerId(reporting_manager_id);
+
     const [result] = await db.query(
       `INSERT INTO EMPLOYEE
-       (company_id, branch_id, department_id, emp_code, biometric_emp_code, full_name, designation, role, phone, email, join_date, status,
+       (company_id, branch_id, department_id, reporting_manager_id, emp_code, biometric_emp_code, full_name, designation, role, phone, email, join_date, status,
         employment_type, weekly_off, salary_grade, salary_base,
         age, gender, dob, city, state, address, aadhar_number, pan_number, emergency_contact,
         leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,
         department_id,
+        cleanManagerId,
         emp_code,
         biometric_emp_code ? biometric_emp_code.toString().trim() : null,
         full_name,
@@ -388,12 +419,19 @@ exports.getEmployees = async (req, res) => {
     try {
       await db.query('ALTER TABLE EMPLOYEE ADD COLUMN manager_module VARCHAR(50) NULL');
     } catch (_) {}
+    try {
+      await db.query('ALTER TABLE EMPLOYEE ADD COLUMN reporting_manager_id INT NULL');
+    } catch (_) {}
 
     let employees = [];
     try {
       const [rows] = await db.query(
         `SELECT e.employee_id, e.user_id, e.emp_code, e.biometric_emp_code, e.full_name, e.designation, e.status,
                 e.phone, e.email, e.exit_date, e.exit_reason, e.department_id, e.hr_category_id, e.branch_id, e.company_id,
+                e.reporting_manager_id,
+                mgr.full_name AS reporting_manager_name,
+                mgr.emp_code AS reporting_manager_code,
+                (SELECT COUNT(*) FROM EMPLOYEE sub WHERE sub.reporting_manager_id = e.employee_id) AS direct_reports_count,
                 e.salary_base, e.salary_grade,
                 COALESCE(
                   NULLIF(e.manager_module, ''),
@@ -408,6 +446,7 @@ exports.getEmployees = async (req, res) => {
                 COALESCE(r.name, e.role, 'Employee') AS role_name,
                 d.name as department_name, b.name as branch_name
          FROM EMPLOYEE e
+         LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
          LEFT JOIN USER u ON e.user_id = u.user_id
          LEFT JOIN ROLE r ON u.role_id = r.role_id
          LEFT JOIN BRANCH b ON e.branch_id = b.branch_id
@@ -963,6 +1002,7 @@ exports.applyLeave = async (req, res) => {
     // Fetch employee current leave balances & per-day deduction rate
     const [empRows] = await db.query(
       `SELECT employee_id, company_id, full_name, emp_code, user_id, salary_base,
+              reporting_manager_id,
               COALESCE(leave_balance_casual, 12) AS leave_balance_casual,
               COALESCE(leave_balance_sick, 8) AS leave_balance_sick,
               COALESCE(leave_balance_paid, 15) AS leave_balance_paid,
@@ -1044,8 +1084,29 @@ exports.applyLeave = async (req, res) => {
         'New Leave Application',
         notifMessage,
         result.insertId,
-        emp.user_id || req.user?.user_id || null
+        emp.user_id || req.user?.userId || req.user?.user_id || null
       ]);
+
+      // Notify Assigned Reporting Manager (Two-Way Leave Approval)
+      if (emp.reporting_manager_id) {
+        const [mgrRows] = await db.query(
+          'SELECT user_id FROM EMPLOYEE WHERE employee_id = ? LIMIT 1',
+          [emp.reporting_manager_id]
+        );
+        if (mgrRows.length > 0 && mgrRows[0].user_id) {
+          await db.query(`
+            INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id, sender_user_id)
+            VALUES (?, ?, ?, 'LEAVE_REQUEST', ?, ?, ?)
+          `, [
+            actualCompanyId,
+            'Team Leave Request',
+            notifMessage,
+            result.insertId,
+            mgrRows[0].user_id,
+            emp.user_id || req.user?.userId || req.user?.user_id || null
+          ]);
+        }
+      }
     } catch (_) {}
 
     return res.status(201).json({
@@ -1103,7 +1164,7 @@ exports.getLeaves = async (req, res) => {
       } catch (_) {}
     }
 
-    const { employee_id, user_id, month, year, start_date, end_date } = req.query;
+    const { employee_id, user_id, month, year, start_date, end_date, scope, manager_employee_id } = req.query;
     const companyId = resolveCompanyId(req);
 
     let query = `
@@ -1112,7 +1173,8 @@ exports.getLeaves = async (req, res) => {
               COALESCE(l.paid_days, l.total_days) as paid_days,
               COALESCE(l.unpaid_days, 0) as unpaid_days,
               COALESCE(l.deduction_amount, 0.00) as deduction_amount,
-              e.emp_code, e.full_name, e.designation, e.user_id,
+              e.emp_code, e.full_name, e.designation, e.user_id, e.reporting_manager_id,
+              mgr.full_name as reporting_manager_name,
               COALESCE(e.leave_balance_casual, 12) as leave_balance_casual,
               COALESCE(e.leave_balance_sick, 8) as leave_balance_sick,
               COALESCE(e.leave_balance_paid, 15) as leave_balance_paid,
@@ -1120,6 +1182,7 @@ exports.getLeaves = async (req, res) => {
               d.name as department_name
        FROM LEAVE_REQUEST l
        JOIN EMPLOYEE e ON l.employee_id = e.employee_id
+       LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
        LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
        WHERE 1=1
     `;
@@ -1130,7 +1193,10 @@ exports.getLeaves = async (req, res) => {
       params.push(companyId, companyId);
     }
 
-    if (employee_id) {
+    if (scope === 'my_team' && manager_employee_id) {
+      query += ` AND e.reporting_manager_id = ?`;
+      params.push(manager_employee_id);
+    } else if (employee_id) {
       query += ` AND l.employee_id = ?`;
       params.push(employee_id);
     } else if (user_id) {
@@ -1145,6 +1211,30 @@ exports.getLeaves = async (req, res) => {
     query += ` ORDER BY l.leave_id DESC`;
 
     const [leaves] = await db.query(query, params);
+
+    // Attach team_on_leave_count for leaves whose employee has an assigned manager
+    const managerIds = [...new Set(leaves.map(l => l.reporting_manager_id).filter(Boolean))];
+    if (managerIds.length > 0) {
+      try {
+        const [approvedTeamRows] = await db.query(
+          `SELECT l.employee_id, l.start_date, l.end_date, e.reporting_manager_id
+           FROM LEAVE_REQUEST l
+           JOIN EMPLOYEE e ON l.employee_id = e.employee_id
+           WHERE e.reporting_manager_id IN (?) AND UPPER(COALESCE(l.status, '')) = 'APPROVED'`,
+          [managerIds]
+        );
+        const byManager = {};
+        for (const r of approvedTeamRows) {
+          if (!byManager[r.reporting_manager_id]) byManager[r.reporting_manager_id] = [];
+          byManager[r.reporting_manager_id].push(r);
+        }
+        for (const lv of leaves) {
+          lv.team_on_leave_count = lv.reporting_manager_id
+            ? countOverlappingTeamLeaves(lv, byManager[lv.reporting_manager_id] || [])
+            : 0;
+        }
+      } catch (_) {}
+    }
 
     return res.status(200).json({
       success: true,
@@ -1254,10 +1344,12 @@ exports.updateLeaveStatus = async (req, res) => {
         const subUnpaidDays = parseInt(leave.unpaid_days) || 0;
         const subDeduction = parseFloat(leave.deduction_amount) || 0.00;
 
-        // Restore to Casual balance
+        const restoreCol = restoreColumnForLeaveType(leave.leave_type);
+
+        // Restore to matching leave category balance
         await db.query(`
           UPDATE EMPLOYEE
-          SET leave_balance_casual = COALESCE(leave_balance_casual, 0) + ?,
+          SET ${restoreCol} = COALESCE(${restoreCol}, 0) + ?,
               unpaid_leaves_taken = GREATEST(0, COALESCE(unpaid_leaves_taken, 0) - ?),
               total_leave_deduction = GREATEST(0, COALESCE(total_leave_deduction, 0) - ?)
           WHERE employee_id = ?
@@ -1343,10 +1435,11 @@ exports.deleteLeave = async (req, res) => {
         const restoredPaidDays = parseInt(leave.paid_days) || 0;
         const subUnpaidDays = parseInt(leave.unpaid_days) || 0;
         const subDeduction = parseFloat(leave.deduction_amount) || 0.00;
+        const restoreCol = restoreColumnForLeaveType(leave.leave_type);
 
         await db.query(`
           UPDATE EMPLOYEE
-          SET leave_balance_casual = COALESCE(leave_balance_casual, 0) + ?,
+          SET ${restoreCol} = COALESCE(${restoreCol}, 0) + ?,
               unpaid_leaves_taken = GREATEST(0, COALESCE(unpaid_leaves_taken, 0) - ?),
               total_leave_deduction = GREATEST(0, COALESCE(total_leave_deduction, 0) - ?)
           WHERE employee_id = ?
@@ -1395,8 +1488,8 @@ exports.updateEmployeeStatus = async (req, res) => {
       } else {
         // Re-activating employee
         await db.query(
-          'UPDATE EMPLOYEE SET status = "active", exit_date = NULL, exit_reason = NULL WHERE employee_id = ?',
-          [id]
+          'UPDATE EMPLOYEE SET status = ?, exit_date = NULL, exit_reason = NULL WHERE employee_id = ?',
+          ['active', id]
         );
       }
 
@@ -1755,18 +1848,22 @@ exports.updateEmployeeStatus = async (req, res) => {
         console.warn('Table check warning:', tblErr.message);
       }
 
-      // 1. Employee + Dept + Branch + User + Role
+      // 1. Employee + Dept + Branch + User + Role + Reporting Manager
       const [empRows] = await db.query(`
         SELECT 
           e.*,
           d.name as department_name,
           b.name as branch_name,
+          mgr.full_name as reporting_manager_name,
+          mgr.emp_code as reporting_manager_code,
+          (SELECT COUNT(*) FROM EMPLOYEE sub WHERE sub.reporting_manager_id = e.employee_id) as direct_reports_count,
           u.user_id,
           u.email as user_email,
           u.is_active as user_active,
           r.role_id,
           r.name as role_name
         FROM EMPLOYEE e
+        LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
         LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
         LEFT JOIN BRANCH b ON e.branch_id = b.branch_id
         LEFT JOIN USER u ON e.user_id = u.user_id
@@ -1845,17 +1942,26 @@ exports.updateEmployeeStatus = async (req, res) => {
       } catch (_) {}
 
       let approvedLeaveDays = 0;
+      let leaveBalanceSummary = buildLeaveBalanceSummary(emp, []);
       try {
-        const [leaveStats] = await db.query(`
-          SELECT 
-            COUNT(*) as total_leave_requests,
-            COALESCE(SUM(CASE WHEN status = 'APPROVED' THEN total_days ELSE 0 END), 0) as approved_leave_days
-          FROM LEAVE_REQUEST WHERE employee_id = ?
+        const [approvedRows] = await db.query(`
+          SELECT leave_type, total_days, paid_days, unpaid_days
+          FROM LEAVE_REQUEST
+          WHERE employee_id = ?
+            AND UPPER(COALESCE(status, '')) = 'APPROVED'
+            AND YEAR(COALESCE(start_date, created_at)) = YEAR(CURDATE())
         `, [id]);
-        if (leaveStats.length > 0) {
-          approvedLeaveDays = Number(leaveStats[0].approved_leave_days) || 0;
-        }
+        leaveBalanceSummary = buildLeaveBalanceSummary(emp, approvedRows);
+        approvedLeaveDays = leaveBalanceSummary.approved_leave_days_this_year;
       } catch (_) {}
+
+      emp.leave_balance_casual = leaveBalanceSummary.casual_left;
+      emp.leave_balance_sick = leaveBalanceSummary.sick_left;
+      emp.leave_balance_paid = leaveBalanceSummary.paid_left;
+      emp.leave_total_casual = leaveBalanceSummary.casual_total;
+      emp.leave_total_sick = leaveBalanceSummary.sick_total;
+      emp.leave_total_paid = leaveBalanceSummary.paid_total;
+      emp.unpaid_taken = leaveBalanceSummary.unpaid_taken;
 
       const punctualityRate = totalShifts > 0 ? Number(((onTimeShifts / totalShifts) * 100).toFixed(1)) : null;
       const attendanceRate = totalShifts > 0 ? Number(((presentShifts / totalShifts) * 100).toFixed(1)) : null;
@@ -1864,6 +1970,7 @@ exports.updateEmployeeStatus = async (req, res) => {
         success: true,
         data: {
           employee: emp,
+          leave_balance: leaveBalanceSummary,
           permissions: mergedPermissions,
           attendance,
           leaves,
@@ -2013,8 +2120,15 @@ exports.updateEmployeeStatus = async (req, res) => {
         unpaid_leave_limit,
         unpaid_leave_per_day_deduction,
         role,
-        manager_module
+        manager_module,
+        reporting_manager_id
       } = req.body;
+
+      const hasReportingManagerField = Object.prototype.hasOwnProperty.call(req.body || {}, 'reporting_manager_id');
+      const cleanManagerId = hasReportingManagerField ? normalizeManagerId(reporting_manager_id) : undefined;
+      if (cleanManagerId && Number(cleanManagerId) === Number(id)) {
+        return res.status(400).json({ success: false, message: 'An employee cannot be assigned as their own manager.' });
+      }
 
            await db.query(`
              UPDATE EMPLOYEE SET
@@ -2043,7 +2157,8 @@ exports.updateEmployeeStatus = async (req, res) => {
                pan_number = COALESCE(?, pan_number),
                emergency_contact = COALESCE(?, emergency_contact),
                unpaid_leave_limit = COALESCE(?, unpaid_leave_limit),
-               unpaid_leave_per_day_deduction = COALESCE(?, unpaid_leave_per_day_deduction)
+               unpaid_leave_per_day_deduction = COALESCE(?, unpaid_leave_per_day_deduction),
+               reporting_manager_id = CASE WHEN ? = 1 THEN ? ELSE reporting_manager_id END
              WHERE employee_id = ?
            `, [
              full_name,
@@ -2072,6 +2187,8 @@ exports.updateEmployeeStatus = async (req, res) => {
              emergency_contact,
              unpaid_leave_limit,
              unpaid_leave_per_day_deduction,
+             hasReportingManagerField ? 1 : 0,
+             hasReportingManagerField ? cleanManagerId : null,
              id
            ]);
 
@@ -3842,75 +3959,186 @@ async function ensureModuleAccessRequestsTable() {
       duration_days INT NOT NULL DEFAULT 7,
       reason TEXT NULL,
       status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+      assigned_manager_id INT NULL,
+      manager_user_id INT NULL,
+      reviewed_by INT NULL,
+      reviewed_at DATETIME NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_mar_company_user (company_id, user_id)
     )
   `);
+  for (const colSql of [
+    'ALTER TABLE module_access_requests ADD COLUMN assigned_manager_id INT NULL',
+    'ALTER TABLE module_access_requests ADD COLUMN manager_user_id INT NULL',
+    'ALTER TABLE module_access_requests ADD COLUMN reviewed_by INT NULL',
+    'ALTER TABLE module_access_requests ADD COLUMN reviewed_at DATETIME NULL',
+  ]) {
+    try { await db.query(colSql); } catch (_) {}
+  }
+}
+
+async function resolvePortalIdentity(req) {
+  const companyId = req.user?.companyId || req.user?.company_id || resolveCompanyId(req) || null;
+  const userId = req.user?.userId || req.user?.user_id || req.user?.id || null;
+  let employeeId = req.user?.employeeId || req.user?.employee_id || null;
+  let email = req.user?.email || '';
+  let fullName = req.user?.full_name || req.user?.name || '';
+
+  if ((!email || !employeeId) && userId) {
+    try {
+      const [uRows] = await db.query(
+        `SELECT email FROM USER WHERE user_id = ? LIMIT 1`,
+        [userId]
+      );
+      if (uRows.length > 0 && !email) email = uRows[0].email || '';
+    } catch (_) {}
+  }
+
+  let empProfile = null;
+  if (employeeId && companyId) {
+    const [empRows] = await db.query(
+      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.email, e.employment_type,
+              e.reporting_manager_id, mgr.full_name AS reporting_manager_name, mgr.emp_code AS reporting_manager_code,
+              e.leave_balance_casual, e.leave_balance_sick, e.leave_balance_paid,
+              e.unpaid_leave_limit, e.unpaid_leave_per_day_deduction, e.salary_base,
+              d.name AS department_name, r.name AS role_name
+       FROM EMPLOYEE e
+       LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
+       LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+       LEFT JOIN USER u ON e.user_id = u.user_id
+       LEFT JOIN ROLE r ON u.role_id = r.role_id
+       WHERE e.employee_id = ? AND e.company_id = ?
+       LIMIT 1`,
+      [employeeId, companyId]
+    );
+    if (empRows.length > 0) empProfile = empRows[0];
+  }
+
+  if (!empProfile && companyId && (userId || email)) {
+    const [empMatch] = await db.query(
+      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.email, e.employment_type,
+              e.reporting_manager_id, mgr.full_name AS reporting_manager_name, mgr.emp_code AS reporting_manager_code,
+              e.leave_balance_casual, e.leave_balance_sick, e.leave_balance_paid,
+              e.unpaid_leave_limit, e.unpaid_leave_per_day_deduction, e.salary_base,
+              d.name AS department_name, r.name AS role_name
+       FROM EMPLOYEE e
+       LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
+       LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+       LEFT JOIN USER u ON e.user_id = u.user_id
+       LEFT JOIN ROLE r ON u.role_id = r.role_id
+       WHERE e.company_id = ? AND (e.user_id = ? OR (? <> '' AND LOWER(e.email) = LOWER(?)))
+       LIMIT 1`,
+      [companyId, userId, email, email]
+    );
+    if (empMatch.length > 0) {
+      empProfile = empMatch[0];
+      employeeId = empProfile.employee_id;
+    }
+  }
+
+  if (empProfile) {
+    if (!fullName) fullName = empProfile.full_name || '';
+    if (!email) email = empProfile.email || '';
+  }
+
+  return {
+    companyId,
+    userId,
+    employeeId,
+    email,
+    fullName: fullName || email || 'Employee',
+    empProfile,
+  };
+}
+
+async function fetchManagerTeamSummary(employeeId, companyId) {
+  const summary = {
+    direct_reports_count: 0,
+    on_leave_today_count: 0,
+    pending_team_leaves: 0,
+    pending_team_access: 0,
+    pending_team_total: 0,
+  };
+  if (!employeeId || !companyId) return summary;
+  try {
+    const [drRows] = await db.query(
+      `SELECT COUNT(*) AS cnt FROM EMPLOYEE WHERE company_id = ? AND reporting_manager_id = ?`,
+      [companyId, employeeId]
+    );
+    summary.direct_reports_count = Number(drRows[0]?.cnt || 0);
+
+    if (summary.direct_reports_count > 0) {
+      const [todayRows] = await db.query(
+        `SELECT COUNT(DISTINCT l.employee_id) AS cnt
+         FROM LEAVE_REQUEST l
+         JOIN EMPLOYEE e ON e.employee_id = l.employee_id
+         WHERE e.company_id = ? AND e.reporting_manager_id = ?
+           AND UPPER(COALESCE(l.status, '')) = 'APPROVED'
+           AND CURDATE() BETWEEN l.start_date AND l.end_date`,
+        [companyId, employeeId]
+      );
+      summary.on_leave_today_count = Number(todayRows[0]?.cnt || 0);
+
+      const [plRows] = await db.query(
+        `SELECT COUNT(*) AS cnt
+         FROM LEAVE_REQUEST l
+         JOIN EMPLOYEE e ON e.employee_id = l.employee_id
+         WHERE e.company_id = ? AND e.reporting_manager_id = ?
+           AND LOWER(COALESCE(l.status, 'pending')) = 'pending'`,
+        [companyId, employeeId]
+      );
+      summary.pending_team_leaves = Number(plRows[0]?.cnt || 0);
+
+      const [paRows] = await db.query(
+        `SELECT COUNT(*) AS cnt
+         FROM module_access_requests
+         WHERE company_id = ? AND assigned_manager_id = ?
+           AND LOWER(COALESCE(status, 'pending')) = 'pending'`,
+        [companyId, employeeId]
+      );
+      summary.pending_team_access = Number(paRows[0]?.cnt || 0);
+      summary.pending_team_total = summary.pending_team_leaves + summary.pending_team_access;
+    }
+  } catch (_) {}
+  return summary;
 }
 
 exports.getMyPortal = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const companyId = req.user.company_id;
-    const userId = req.user.user_id || req.user.id || null;
-    const email = req.user.email || '';
-    let employeeId = req.user.employee_id || null;
+    const { companyId, userId, employeeId, empProfile } = await resolvePortalIdentity(req);
 
-    if (!employeeId) {
-      const [empMatch] = await db.query(
-        `SELECT employee_id FROM EMPLOYEE
-         WHERE company_id = ? AND (user_id = ? OR LOWER(email) = LOWER(?))
-         LIMIT 1`,
-        [companyId, userId, email]
-      );
-      if (empMatch.length > 0) employeeId = empMatch[0].employee_id;
-    }
+    let leaveBalance = buildLeaveBalanceSummary(empProfile || {}, []);
+    let myLeaves = [];
 
-    let leaveBalance = {
-      casual_left: 12,
-      casual_total: 14,
-      sick_left: 8,
-      sick_total: 10,
-      paid_left: 15,
-      paid_total: 15,
-      unpaid_taken: 0,
-      unpaid_limit: 10,
-    };
-
-    if (employeeId) {
-      const [empRows] = await db.query(
-        `SELECT COALESCE(leave_balance_casual, 12) AS casual_left,
-                COALESCE(leave_balance_sick, 8) AS sick_left,
-                COALESCE(leave_balance_paid, 15) AS paid_left,
-                COALESCE(unpaid_leave_limit, 10) AS unpaid_limit
-         FROM EMPLOYEE
-         WHERE employee_id = ? AND company_id = ? LIMIT 1`,
-        [employeeId, companyId]
-      );
-      if (empRows.length > 0) {
-        const e = empRows[0];
-        leaveBalance.casual_left = Number(e.casual_left) || 0;
-        leaveBalance.casual_total = Math.max(14, leaveBalance.casual_left);
-        leaveBalance.sick_left = Number(e.sick_left) || 0;
-        leaveBalance.sick_total = Math.max(10, leaveBalance.sick_left);
-        leaveBalance.paid_left = Number(e.paid_left) || 0;
-        leaveBalance.paid_total = Math.max(15, leaveBalance.paid_left);
-        leaveBalance.unpaid_limit = Number(e.unpaid_limit) || 10;
-      }
-
+    if (employeeId && companyId) {
       try {
-        const [unpaidRows] = await db.query(
-          `SELECT COUNT(*) AS cnt
+        const [approvedRows] = await db.query(
+          `SELECT leave_type, total_days, paid_days, unpaid_days
            FROM LEAVE_REQUEST
            WHERE employee_id = ? AND company_id = ?
-             AND LOWER(COALESCE(leave_type, '')) LIKE '%unpaid%'
-             AND LOWER(COALESCE(status, '')) = 'approved'
-             AND YEAR(created_at) = YEAR(CURDATE())`,
+             AND UPPER(COALESCE(status, '')) = 'APPROVED'
+             AND YEAR(COALESCE(start_date, created_at)) = YEAR(CURDATE())`,
           [employeeId, companyId]
         );
-        if (unpaidRows.length > 0) {
-          leaveBalance.unpaid_taken = Number(unpaidRows[0].cnt) || 0;
-        }
+        leaveBalance = buildLeaveBalanceSummary(empProfile || {}, approvedRows);
+      } catch (_) {}
+
+      try {
+        const [leaveRows] = await db.query(
+          `SELECT leave_id, leave_type, start_date, end_date, total_days, reason, status,
+                  COALESCE(is_paid, 1) AS is_paid,
+                  COALESCE(paid_days, total_days) AS paid_days,
+                  COALESCE(unpaid_days, 0) AS unpaid_days,
+                  COALESCE(deduction_amount, 0.00) AS deduction_amount,
+                  created_at
+           FROM LEAVE_REQUEST
+           WHERE employee_id = ? AND company_id = ?
+           ORDER BY leave_id DESC
+           LIMIT 10`,
+          [employeeId, companyId]
+        );
+        myLeaves = leaveRows;
       } catch (_) {}
     }
 
@@ -3978,12 +4206,46 @@ exports.getMyPortal = async (req, res) => {
       [companyId, userId, employeeId, employeeId]
     );
 
+    let permissions = {};
+    try {
+      const permReq = {
+        ...req,
+        user: {
+          ...(req.user || {}),
+          employeeId: employeeId || req.user?.employeeId || null,
+        },
+      };
+      permissions = await effectivePermissions(permReq);
+    } catch (_) {}
+
+    const teamSummary = await fetchManagerTeamSummary(employeeId, companyId);
+
     return res.status(200).json({
       success: true,
       data: {
+        profile: empProfile
+          ? {
+              employee_id: empProfile.employee_id,
+              emp_code: empProfile.emp_code,
+              full_name: empProfile.full_name,
+              designation: empProfile.designation,
+              department_name: empProfile.department_name,
+              role_name: empProfile.role_name,
+              email: empProfile.email,
+              employment_type: empProfile.employment_type,
+              salary_base: empProfile.salary_base,
+              unpaid_leave_per_day_deduction: empProfile.unpaid_leave_per_day_deduction,
+              reporting_manager_id: empProfile.reporting_manager_id || null,
+              reporting_manager_name: empProfile.reporting_manager_name || null,
+              reporting_manager_code: empProfile.reporting_manager_code || null,
+            }
+          : null,
         leave_balance: leaveBalance,
+        my_leaves: myLeaves,
         work,
         requests,
+        permissions,
+        team_summary: teamSummary,
       },
     });
   } catch (err) {
@@ -3995,11 +4257,7 @@ exports.getMyPortal = async (req, res) => {
 exports.createAccessRequest = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const companyId = req.user.company_id;
-    const userId = req.user.user_id || req.user.id || null;
-    const employeeId = req.user.employee_id || null;
-    const requesterName = req.user.full_name || req.user.name || req.user.email || 'Employee';
-    const requesterEmail = req.user.email || '';
+    const { companyId, userId, employeeId, email, fullName, empProfile } = await resolvePortalIdentity(req);
     const { module_key, module_label, duration_days, reason } = req.body || {};
 
     if (!module_key || !module_label) {
@@ -4009,37 +4267,66 @@ exports.createAccessRequest = async (req, res) => {
     const dur = parseInt(duration_days, 10);
     const cleanDur = Number.isNaN(dur) ? 7 : dur;
 
+    const assignedManagerId = empProfile?.reporting_manager_id || null;
+    let managerUserId = null;
+    if (assignedManagerId) {
+      try {
+        const [mgrRows] = await db.query(
+          'SELECT user_id FROM EMPLOYEE WHERE employee_id = ? LIMIT 1',
+          [assignedManagerId]
+        );
+        if (mgrRows.length > 0) managerUserId = mgrRows[0].user_id || null;
+      } catch (_) {}
+    }
+
     const [result] = await db.query(
       `INSERT INTO module_access_requests
-       (company_id, employee_id, user_id, requester_name, requester_email, module_key, module_label, duration_days, reason, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')`,
+       (company_id, employee_id, user_id, requester_name, requester_email, module_key, module_label, duration_days, reason, status, assigned_manager_id, manager_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?)`,
       [
         companyId,
         employeeId,
         userId,
-        requesterName,
-        requesterEmail,
+        fullName,
+        email,
         String(module_key).trim(),
         String(module_label).trim(),
         cleanDur,
         (reason || '').trim(),
+        assignedManagerId,
+        managerUserId,
       ]
     );
 
     try {
       await ensureNotificationTable();
       const durText = cleanDur > 0 ? `${cleanDur} days` : 'permanent';
-      await db.query(
-        `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_role, sender_user_id)
-         VALUES (?, ?, ?, 'ACCESS_REQUEST', ?, 'ADMIN_MANAGER', ?)`,
-        [
-          companyId,
-          'Module Access Request',
-          `${requesterName} requested ${String(module_label).trim()} (${durText}).`,
-          result.insertId,
-          userId,
-        ]
-      );
+      if (managerUserId) {
+        await db.query(
+          `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id, sender_user_id)
+           VALUES (?, ?, ?, 'ACCESS_REQUEST', ?, ?, ?)`,
+          [
+            companyId,
+            'Team Module Access Request',
+            `${fullName} requested ${String(module_label).trim()} (${durText}). Waiting for your approval.`,
+            result.insertId,
+            managerUserId,
+            userId,
+          ]
+        );
+      } else {
+        await db.query(
+          `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_role, sender_user_id)
+           VALUES (?, ?, ?, 'ACCESS_REQUEST', ?, 'ADMIN_MANAGER', ?)`,
+          [
+            companyId,
+            'Module Access Request',
+            `${fullName} requested ${String(module_label).trim()} (${durText}).`,
+            result.insertId,
+            userId,
+          ]
+        );
+      }
     } catch (_) {}
 
     return res.status(201).json({
@@ -4051,6 +4338,7 @@ exports.createAccessRequest = async (req, res) => {
         duration_days: cleanDur,
         reason: (reason || '').trim(),
         status: 'Pending',
+        assigned_manager_id: assignedManagerId,
         created_at: new Date().toISOString(),
       },
     });
@@ -4063,18 +4351,29 @@ exports.createAccessRequest = async (req, res) => {
 exports.getPendingApprovals = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const companyId = resolveCompanyId(req) || req.user?.company_id;
+    const { companyId, employeeId } = await resolvePortalIdentity(req);
+    const perms = await effectivePermissions(req).catch(() => ({}));
+    const normRole = String(req.user?.role || '').trim().toLowerCase();
+    const isAdmin = normRole.includes('admin') || normRole.includes('executive');
+    const canApproveAllLeaves = isAdmin || perms.leaves_approve === true;
     const items = [];
 
     try {
-      const [accessRows] = await db.query(
-        `SELECT request_id, requester_name, module_label, duration_days, created_at
-         FROM module_access_requests
-         WHERE (? IS NULL OR company_id = ?) AND LOWER(COALESCE(status, 'pending')) = 'pending'
-         ORDER BY created_at DESC
-         LIMIT 15`,
-        [companyId || null, companyId || null]
-      );
+      let accessSql = `SELECT request_id, requester_name, module_label, duration_days, assigned_manager_id, created_at
+                       FROM module_access_requests
+                       WHERE (? IS NULL OR company_id = ?) AND LOWER(COALESCE(status, 'pending')) = 'pending'`;
+      const accessParams = [companyId || null, companyId || null];
+      if (!isAdmin) {
+        if (employeeId) {
+          accessSql += ` AND assigned_manager_id = ?`;
+          accessParams.push(employeeId);
+        } else {
+          accessSql += ` AND 1 = 0`;
+        }
+      }
+      accessSql += ` ORDER BY created_at DESC LIMIT 15`;
+
+      const [accessRows] = await db.query(accessSql, accessParams);
       for (const r of accessRows) {
         const dur = Number(r.duration_days) || 0;
         const durText = dur > 0 ? `${dur} days` : 'permanent';
@@ -4091,18 +4390,25 @@ exports.getPendingApprovals = async (req, res) => {
     }
 
     try {
-      const [leaveRows] = await db.query(
-        `SELECT l.leave_id, e.full_name, l.leave_type,
-                COALESCE(l.total_days, GREATEST(1, DATEDIFF(l.end_date, l.start_date) + 1)) AS days_count,
-                l.created_at
-         FROM LEAVE_REQUEST l
-         JOIN EMPLOYEE e ON e.employee_id = l.employee_id
-         WHERE (? IS NULL OR l.company_id = ? OR e.company_id = ?)
-           AND LOWER(COALESCE(l.status, 'pending')) = 'pending'
-         ORDER BY l.leave_id DESC
-         LIMIT 15`,
-        [companyId || null, companyId || null, companyId || null]
-      );
+      let leaveSql = `SELECT l.leave_id, e.full_name, l.leave_type,
+                             COALESCE(l.total_days, GREATEST(1, DATEDIFF(l.end_date, l.start_date) + 1)) AS days_count,
+                             l.created_at
+                      FROM LEAVE_REQUEST l
+                      JOIN EMPLOYEE e ON e.employee_id = l.employee_id
+                      WHERE (? IS NULL OR l.company_id = ? OR e.company_id = ?)
+                        AND LOWER(COALESCE(l.status, 'pending')) = 'pending'`;
+      const leaveParams = [companyId || null, companyId || null, companyId || null];
+      if (!canApproveAllLeaves) {
+        if (employeeId) {
+          leaveSql += ` AND e.reporting_manager_id = ?`;
+          leaveParams.push(employeeId);
+        } else {
+          leaveSql += ` AND 1 = 0`;
+        }
+      }
+      leaveSql += ` ORDER BY l.leave_id DESC LIMIT 15`;
+
+      const [leaveRows] = await db.query(leaveSql, leaveParams);
       for (const l of leaveRows) {
         const days = Number(l.days_count) || 1;
         items.push({
@@ -4128,7 +4434,7 @@ exports.getPendingApprovals = async (req, res) => {
 exports.updateAccessRequestStatus = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const companyId = req.user.company_id;
+    const { companyId, userId, employeeId } = await resolvePortalIdentity(req);
     const requestId = req.params.id;
     const rawStatus = (req.body?.status || '').toString().trim().toLowerCase();
     const status = rawStatus === 'approved' ? 'Approved' : (rawStatus === 'rejected' ? 'Rejected' : null);
@@ -4137,14 +4443,292 @@ exports.updateAccessRequestStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid status.' });
     }
 
-    await db.query(
-      `UPDATE module_access_requests SET status = ? WHERE request_id = ? AND company_id = ?`,
-      [status, requestId, companyId]
+    const [reqRows] = await db.query(
+      `SELECT * FROM module_access_requests WHERE request_id = ? AND company_id = ? LIMIT 1`,
+      [requestId, companyId]
     );
+    if (reqRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Access request not found.' });
+    }
+    const accessReq = reqRows[0];
+
+    const normRole = String(req.user?.role || '').trim().toLowerCase();
+    const isAdmin = normRole.includes('admin') || normRole.includes('executive');
+    if (!canApproveManagerGatedRequest({
+      actorEmployeeId: employeeId,
+      isAdmin,
+      assignedManagerId: accessReq.assigned_manager_id,
+    })) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the assigned reporting manager or Super Admin can approve or reject this request.',
+      });
+    }
+
+    await db.query(
+      `UPDATE module_access_requests
+       SET status = ?, reviewed_by = ?, reviewed_at = NOW()
+       WHERE request_id = ? AND company_id = ?`,
+      [status, userId || null, requestId, companyId]
+    );
+
+    if (status === 'Approved') {
+      let targetEmpId = accessReq.employee_id || null;
+      if (!targetEmpId && (accessReq.user_id || accessReq.requester_email)) {
+        const [empRows] = await db.query(
+          `SELECT employee_id FROM EMPLOYEE
+           WHERE company_id = ? AND (user_id = ? OR (? <> '' AND LOWER(email) = LOWER(?)))
+           LIMIT 1`,
+          [companyId, accessReq.user_id || null, accessReq.requester_email || '', accessReq.requester_email || '']
+        );
+        if (empRows.length > 0) targetEmpId = empRows[0].employee_id;
+      }
+
+      const permKeys = MODULE_PERMISSION_MAP[accessReq.module_key] || [];
+      if (targetEmpId && permKeys.length > 0) {
+        try {
+          await db.query(`
+            CREATE TABLE IF NOT EXISTS EMPLOYEE_PERMISSION (
+              employee_id INT NOT NULL,
+              permission_key VARCHAR(60) NOT NULL,
+              is_granted TINYINT(1) DEFAULT 1,
+              PRIMARY KEY (employee_id, permission_key),
+              CONSTRAINT fk_emp_perm FOREIGN KEY (employee_id) REFERENCES EMPLOYEE(employee_id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+          `);
+          for (const key of permKeys) {
+            await db.query(
+              `INSERT INTO EMPLOYEE_PERMISSION (employee_id, permission_key, is_granted)
+               VALUES (?, ?, 1)
+               ON DUPLICATE KEY UPDATE is_granted = 1`,
+              [targetEmpId, key]
+            );
+          }
+        } catch (permErr) {
+          console.warn('Grant module permissions error:', permErr.message);
+        }
+      }
+    }
+
+    if (accessReq.user_id) {
+      try {
+        await ensureNotificationTable();
+        const isApproved = status === 'Approved';
+        const dur = Number(accessReq.duration_days) || 0;
+        const durText = dur > 0 ? `${dur} days` : 'permanent';
+        await db.query(
+          `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id)
+           VALUES (?, ?, ?, 'ACCESS_REQUEST_STATUS', ?, ?)`,
+          [
+            companyId,
+            isApproved ? 'Module Access Approved' : 'Module Access Rejected',
+            `Your request for ${accessReq.module_label || accessReq.module_key} (${durText}) was ${status.toLowerCase()}.`,
+            requestId,
+            accessReq.user_id,
+          ]
+        );
+      } catch (_) {}
+    }
 
     return res.status(200).json({ success: true, message: `Request ${status.toLowerCase()}.` });
   } catch (err) {
     console.error('updateAccessRequestStatus error:', err);
     return res.status(500).json({ success: false, message: 'Failed to update access request.' });
+  }
+};
+
+exports.getUnifiedRequests = async (req, res) => {
+  try {
+    await ensureModuleAccessRequestsTable();
+    const { companyId, userId, employeeId } = await resolvePortalIdentity(req);
+    const perms = await effectivePermissions(req).catch(() => ({}));
+    const normRole = String(req.user?.role || '').trim().toLowerCase();
+    const isAdmin = normRole.includes('admin') || normRole.includes('executive');
+    const hasGlobalLeavesApprove = isAdmin || perms.leaves_approve === true;
+
+    const scope = String(req.query.scope || 'all').toLowerCase(); // all | team | mine
+    const kindFilter = String(req.query.kind || 'all').toLowerCase(); // all | leave | access
+    const statusFilter = String(req.query.status || 'all').toLowerCase(); // all | pending | approved | rejected
+
+    const teamSummary = await fetchManagerTeamSummary(employeeId, companyId);
+    const isManager = teamSummary.direct_reports_count > 0;
+    const unified = [];
+
+    if (kindFilter === 'all' || kindFilter === 'leave') {
+      let leaveSql = `
+        SELECT l.leave_id, l.employee_id, l.leave_type, l.start_date, l.end_date, l.total_days,
+               l.reason, l.status, l.created_at,
+               COALESCE(l.is_paid, 1) AS is_paid,
+               COALESCE(l.paid_days, l.total_days) AS paid_days,
+               COALESCE(l.unpaid_days, 0) AS unpaid_days,
+               COALESCE(l.deduction_amount, 0.00) AS deduction_amount,
+               e.full_name, e.emp_code, e.designation, e.reporting_manager_id,
+               mgr.full_name AS reporting_manager_name,
+               d.name AS department_name
+        FROM LEAVE_REQUEST l
+        JOIN EMPLOYEE e ON e.employee_id = l.employee_id
+        LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
+        LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+        WHERE (l.company_id = ? OR e.company_id = ?)
+      `;
+      const leaveParams = [companyId, companyId];
+
+      if (scope === 'mine') {
+        leaveSql += employeeId ? ` AND l.employee_id = ?` : ` AND 1 = 0`;
+        if (employeeId) leaveParams.push(employeeId);
+      } else if (scope === 'team') {
+        leaveSql += employeeId ? ` AND e.reporting_manager_id = ?` : ` AND 1 = 0`;
+        if (employeeId) leaveParams.push(employeeId);
+      } else if (!hasGlobalLeavesApprove) {
+        if (employeeId) {
+          leaveSql += ` AND (l.employee_id = ? OR e.reporting_manager_id = ?)`;
+          leaveParams.push(employeeId, employeeId);
+        } else {
+          leaveSql += ` AND 1 = 0`;
+        }
+      }
+
+      if (statusFilter !== 'all') {
+        leaveSql += ` AND LOWER(COALESCE(l.status, 'pending')) = ?`;
+        leaveParams.push(statusFilter);
+      }
+
+      leaveSql += ` ORDER BY l.leave_id DESC LIMIT 100`;
+      const [leaveRows] = await db.query(leaveSql, leaveParams);
+
+      const managerIds = [...new Set(leaveRows.map(l => l.reporting_manager_id).filter(Boolean))];
+      const byManager = {};
+      if (managerIds.length > 0) {
+        try {
+          const [approvedTeamRows] = await db.query(
+            `SELECT l.employee_id, l.start_date, l.end_date, e.reporting_manager_id
+             FROM LEAVE_REQUEST l
+             JOIN EMPLOYEE e ON l.employee_id = e.employee_id
+             WHERE e.reporting_manager_id IN (?) AND UPPER(COALESCE(l.status, '')) = 'APPROVED'`,
+            [managerIds]
+          );
+          for (const r of approvedTeamRows) {
+            if (!byManager[r.reporting_manager_id]) byManager[r.reporting_manager_id] = [];
+            byManager[r.reporting_manager_id].push(r);
+          }
+        } catch (_) {}
+      }
+
+      for (const l of leaveRows) {
+        const teamOnLeaveCount = l.reporting_manager_id
+          ? countOverlappingTeamLeaves(l, byManager[l.reporting_manager_id] || [])
+          : 0;
+        const canApprove = canApproveEmployeeRequest({
+          actorEmployeeId: employeeId,
+          hasGlobalPermission: hasGlobalLeavesApprove,
+          assignedManagerId: l.reporting_manager_id,
+        });
+        unified.push({
+          kind: 'leave',
+          id: l.leave_id,
+          employee_id: l.employee_id,
+          employee_name: l.full_name || 'Employee',
+          emp_code: l.emp_code || '',
+          department_name: l.department_name || '',
+          reporting_manager_id: l.reporting_manager_id || null,
+          reporting_manager_name: l.reporting_manager_name || null,
+          title: l.leave_type || 'Leave',
+          subtitle: `${l.total_days || 1} day(s) · ${String(l.start_date || '').slice(0, 10)} to ${String(l.end_date || '').slice(0, 10)}`,
+          reason: l.reason || '',
+          status: String(l.status || 'PENDING').toUpperCase(),
+          start_date: l.start_date,
+          end_date: l.end_date,
+          total_days: Number(l.total_days) || 1,
+          paid_days: Number(l.paid_days) || 0,
+          unpaid_days: Number(l.unpaid_days) || 0,
+          deduction_amount: Number(l.deduction_amount) || 0,
+          team_on_leave_count: teamOnLeaveCount,
+          can_approve: canApprove,
+          created_at: l.created_at,
+        });
+      }
+    }
+
+    if (kindFilter === 'all' || kindFilter === 'access') {
+      let accessSql = `
+        SELECT m.request_id, m.employee_id, m.user_id, m.requester_name, m.requester_email,
+               m.module_key, m.module_label, m.duration_days, m.reason, m.status,
+               m.assigned_manager_id, m.created_at,
+               e.emp_code, d.name AS department_name, mgr.full_name AS reporting_manager_name
+        FROM module_access_requests m
+        LEFT JOIN EMPLOYEE e ON e.employee_id = m.employee_id
+        LEFT JOIN EMPLOYEE mgr ON COALESCE(m.assigned_manager_id, e.reporting_manager_id) = mgr.employee_id
+        LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+        WHERE m.company_id = ?
+      `;
+      const accessParams = [companyId];
+
+      if (scope === 'mine') {
+        accessSql += ` AND (m.user_id = ? OR (? IS NOT NULL AND m.employee_id = ?))`;
+        accessParams.push(userId, employeeId, employeeId);
+      } else if (scope === 'team') {
+        accessSql += employeeId ? ` AND COALESCE(m.assigned_manager_id, e.reporting_manager_id) = ?` : ` AND 1 = 0`;
+        if (employeeId) accessParams.push(employeeId);
+      } else if (!isAdmin) {
+        accessSql += ` AND (m.user_id = ? OR (? IS NOT NULL AND (m.employee_id = ? OR COALESCE(m.assigned_manager_id, e.reporting_manager_id) = ?)))`;
+        accessParams.push(userId, employeeId, employeeId, employeeId);
+      }
+
+      if (statusFilter !== 'all') {
+        accessSql += ` AND LOWER(COALESCE(m.status, 'pending')) = ?`;
+        accessParams.push(statusFilter);
+      }
+
+      accessSql += ` ORDER BY m.created_at DESC LIMIT 100`;
+      const [accessRows] = await db.query(accessSql, accessParams);
+
+      for (const a of accessRows) {
+        const dur = Number(a.duration_days) || 0;
+        const durText = dur > 0 ? `${dur} days` : 'Permanent';
+        const effManagerId = a.assigned_manager_id || null;
+        const canApprove = canApproveManagerGatedRequest({
+          actorEmployeeId: employeeId,
+          isAdmin,
+          assignedManagerId: effManagerId,
+        });
+        unified.push({
+          kind: 'access',
+          id: a.request_id,
+          employee_id: a.employee_id || null,
+          employee_name: a.requester_name || 'Employee',
+          emp_code: a.emp_code || '',
+          department_name: a.department_name || '',
+          reporting_manager_id: effManagerId,
+          reporting_manager_name: a.reporting_manager_name || null,
+          title: a.module_label || a.module_key || 'Module Access',
+          subtitle: `Module Access · ${durText}`,
+          reason: a.reason || '',
+          status: String(a.status || 'Pending').toUpperCase(),
+          module_key: a.module_key,
+          module_label: a.module_label,
+          duration_days: dur,
+          can_approve: canApprove,
+          created_at: a.created_at,
+        });
+      }
+    }
+
+    unified.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        team_summary: {
+          ...teamSummary,
+          is_manager: isManager,
+          is_admin: isAdmin,
+          has_global_leave_approve: hasGlobalLeavesApprove,
+        },
+        requests: unified,
+      },
+    });
+  } catch (err) {
+    console.error('getUnifiedRequests error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to load requests.' });
   }
 };

@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -263,6 +263,232 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return grouped.values.toList();
   }
 
+  Future<void> _openBiometricImport() async {
+    if (MediaQuery.sizeOf(context).width < 700) {
+      await _pickAndUploadBiometricMobile();
+      return;
+    }
+
+    final imported = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute<Map<String, dynamic>>(
+        builder: (_) => const BiometricImportScreen(),
+      ),
+    );
+    if (imported != null && mounted) {
+      final month = int.tryParse('${imported['importedMonth'] ?? ''}');
+      final year = int.tryParse('${imported['importedYear'] ?? ''}');
+      if (month != null || year != null) {
+        setState(() {
+          if (month != null) _selectedMonth = month;
+          if (year != null) _selectedYear = year;
+          _customDateRange = null;
+        });
+      }
+    }
+    await _fetchAttendance();
+  }
+
+  Future<void> _pickAndUploadBiometricMobile() async {
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv'],
+        withData: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('File pick error: $e'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    if (result == null || result.files.isEmpty || !mounted) return;
+    final picked = result.files.first;
+    final fileBytes = picked.bytes;
+    if (fileBytes == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Unable to read selected file bytes.'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final outcome = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) {
+        var started = false;
+        return StatefulBuilder(
+          builder: (ctx, _) {
+            if (!started) {
+              started = true;
+              Future.microtask(() async {
+                final res = await _uploadBiometricBytes(
+                  bytes: fileBytes,
+                  fileName: picked.name,
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(res);
+                }
+              });
+            }
+
+            final isDark = ThemeController.isDarkMode.value;
+            final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+            final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
+            final subColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+
+            return Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.6,
+                      color: Color(0xFF059669),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Uploading biometric dump...',
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          picked.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: subColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (!mounted || outcome == null) return;
+
+    if (outcome['ok'] == true) {
+      final month = outcome['importedMonth'] as int?;
+      final year = outcome['importedYear'] as int?;
+      if (month != null || year != null) {
+        setState(() {
+          if (month != null) _selectedMonth = month;
+          if (year != null) _selectedYear = year;
+          _customDateRange = null;
+        });
+      }
+      await _fetchAttendance();
+      if (!mounted) return;
+      final synced = outcome['synced'] as int? ?? 0;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(outcome['message'] as String),
+          backgroundColor:
+              synced > 0 ? const Color(0xFF059669) : const Color(0xFFF59E0B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(outcome['message'] as String? ?? 'Upload failed.'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> _uploadBiometricBytes({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    try {
+      final uri = Uri.parse('${ApiClient.apiHost}/api/hr/upload-attendance');
+      final request = http.MultipartRequest('POST', uri)
+        ..headers.addAll(await ApiClient.getMultipartHeaders());
+      request.files.add(
+        http.MultipartFile.fromBytes('file', bytes, filename: fileName),
+      );
+
+      final streamedRes = await request.send();
+      final res = await http.Response.fromStream(streamedRes);
+      final data = jsonDecode(res.body);
+
+      if (res.statusCode == 200 && data is Map && data['success'] == true) {
+        final summary = data['summary'] is Map
+            ? data['summary'] as Map
+            : const <String, dynamic>{};
+        final synced = int.tryParse('${summary['successCount'] ?? 0}') ?? 0;
+        final failed = int.tryParse('${summary['failedCount'] ?? 0}') ?? 0;
+        final importedMonth = int.tryParse('${data['importedMonth'] ?? ''}');
+        final importedYear = int.tryParse('${data['importedYear'] ?? ''}');
+        final message = synced == 0
+            ? 'No rows synced. $failed row(s) skipped.'
+            : 'Synced $synced punches${failed > 0 ? ', $failed unmatched rows' : ''}.';
+        return {
+          'ok': true,
+          'message': message,
+          'synced': synced,
+          'importedMonth': importedMonth,
+          'importedYear': importedYear,
+        };
+      }
+
+      final errMsg = (data is Map ? data['message'] : null)?.toString();
+      return {
+        'ok': false,
+        'message': (errMsg != null && errMsg.isNotEmpty)
+            ? errMsg
+            : 'Upload failed (HTTP ${res.statusCode}).',
+      };
+    } catch (e) {
+      return {
+        'ok': false,
+        'message': 'Network error: $e',
+      };
+    }
+  }
+
   // 2. 📤 UPLOAD BIOMETRIC EXCEL DUMP MODAL
   void _openUploadDialog() {
     String? pickedFileName;
@@ -280,7 +506,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
 
           return Dialog(
             backgroundColor: dialogBg,
@@ -478,7 +704,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
 
           return Dialog(
             backgroundColor: dialogBg,
@@ -646,6 +872,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   // 4. 👤 SINGLE EMPLOYEE ATTENDANCE HISTORY MODAL
   void _openEmployeeHistoryModal(dynamic emp) {
+    final empLogs = _attendanceRecords.where((r) => r['employee_id'] == emp['employee_id']).toList();
+    if (MediaQuery.sizeOf(context).width < 700) {
+      _openMobileDailyPunchLogsSheet(emp, empLogs);
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) {
@@ -845,6 +1076,274 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
+  void _openMobileDailyPunchLogsSheet(dynamic emp, List<dynamic> empLogs) {
+    const fullDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: false,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.84,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E8F0),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 12, 12),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.history_rounded, color: Color(0xFF059669), size: 21),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Daily Punch Logs (${empLogs.length})',
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded, color: Color(0xFF475569), size: 21),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFCBD5E1)),
+                Flexible(
+                  child: empLogs.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Text(
+                              'No attendance logs found.',
+                              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                          shrinkWrap: true,
+                          itemCount: empLogs.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (_, i) {
+                            final log = empLogs[i];
+                            final dt = DateTime.tryParse(log['work_date']?.toString() ?? '');
+                            final dayFull = dt != null ? fullDays[dt.weekday - 1] : '';
+                            final status = (log['status'] ?? 'Absent').toString();
+                            final inTime = isMissingAttendanceTime(log['check_in_time'])
+                                ? '--:--'
+                                : '${log['check_in_time']}';
+                            final outTime = isMissingAttendanceTime(log['check_out_time'])
+                                ? '--:--'
+                                : '${log['check_out_time']}';
+                            final rawDur = _formatWorkDuration(
+                              log['work_minutes'],
+                              log['check_in_time'],
+                              log['check_out_time'],
+                            );
+                            final durText = (outTime == '--:--' && (rawDur == '0h 0m' || rawDur == '--'))
+                                ? '--'
+                                : rawDur;
+
+                            Color pillBg = const Color(0xFFFEE2E2);
+                            Color pillBorder = const Color(0xFFFCA5A5);
+                            Color pillText = const Color(0xFFEF4444);
+                            if (status == 'Present' || status == 'Missing') {
+                              pillBg = const Color(0xFFECFDF5);
+                              pillBorder = const Color(0xFFA7F3D0);
+                              pillText = const Color(0xFF059669);
+                            } else if (status == 'Late' || status == 'Short Leave') {
+                              pillBg = const Color(0xFFFEF3C7);
+                              pillBorder = const Color(0xFFFCD34D);
+                              pillText = const Color(0xFFD97706);
+                            } else if (status == 'Half-Day') {
+                              pillBg = const Color(0xFFEDE9FE);
+                              pillBorder = const Color(0xFFC4B5FD);
+                              pillText = const Color(0xFF7C3AED);
+                            } else if (status == 'Weekly Off' || status == 'Holiday') {
+                              pillBg = const Color(0xFFE0F2FE);
+                              pillBorder = const Color(0xFF7DD3FC);
+                              pillText = const Color(0xFF0284C7);
+                            }
+
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: const Color(0xFFCBD5E1)),
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFF059669)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: RichText(
+                                          text: TextSpan(
+                                            children: [
+                                              TextSpan(
+                                                text: '${log['work_date'] ?? ''}',
+                                                style: const TextStyle(
+                                                  color: Color(0xFF0F172A),
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              if (dayFull.isNotEmpty)
+                                                TextSpan(
+                                                  text: '  ($dayFull)',
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF64748B),
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: pillBg,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: pillBorder),
+                                        ),
+                                        child: Text(
+                                          status,
+                                          style: TextStyle(
+                                            color: pillText,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      if (_canOverride) ...[
+                                        const SizedBox(width: 6),
+                                        InkWell(
+                                          borderRadius: BorderRadius.circular(8),
+                                          onTap: () {
+                                            Navigator.pop(ctx);
+                                            _openEditAttendanceDialog(log);
+                                          },
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(4),
+                                            child: Icon(Icons.edit_outlined, size: 17, color: Color(0xFF059669)),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: IntrinsicHeight(
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: _punchMetricCol(
+                                              icon: Icons.login_rounded,
+                                              iconColor: const Color(0xFF059669),
+                                              label: 'In Time',
+                                              value: inTime,
+                                            ),
+                                          ),
+                                          const VerticalDivider(width: 1, color: Color(0xFFCBD5E1)),
+                                          Expanded(
+                                            child: _punchMetricCol(
+                                              icon: Icons.logout_rounded,
+                                              iconColor: const Color(0xFFF59E0B),
+                                              label: 'Out Time',
+                                              value: outTime,
+                                            ),
+                                          ),
+                                          const VerticalDivider(width: 1, color: Color(0xFFCBD5E1)),
+                                          Expanded(
+                                            child: _punchMetricCol(
+                                              icon: Icons.timer_outlined,
+                                              iconColor: const Color(0xFF2563EB),
+                                              label: 'Duration',
+                                              value: durText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _punchMetricCol({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 13, color: iconColor),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
   // Mini helper badge for modal top bar
   Widget _buildMiniStatBadge(String label, int count, Color color) {
     return Container(
@@ -867,7 +1366,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF475569);
     final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
     // Phones get a card list instead of the wide 10-column DataTable.
     final isMobileView = MediaQuery.of(context).size.width < 650;
 
@@ -877,345 +1376,316 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final totalAbsent = _filteredRecords.where((r) => r['status'] == 'Absent' && !isSundayAttendanceRecord(r)).length;
     final totalHalfDay = _filteredRecords.where((r) => r['status'] == 'Half-Day').length;
 
-    final mainBody = SafeArea(
-      child: Column(
+    final searchFieldRadius = isMobileView ? 22.0 : 9.0;
+    final dropdownRadius = isMobileView ? 20.0 : 9.0;
+
+    final searchField = SizedBox(
+      height: isMobileView ? 42 : 36,
+      child: TextField(
+        onChanged: (val) {
+          _searchQuery = val;
+          _applySearchFilter();
+        },
+        style: TextStyle(color: textTitle, fontSize: 12.5),
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          hintText: 'Search staff / code...',
+          hintStyle: TextStyle(color: textSub, fontSize: 12),
+          prefixIcon: Icon(Icons.search, size: 16, color: textSub),
+          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          isDense: true,
+          filled: true,
+          fillColor: cardBg,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(searchFieldRadius), borderSide: BorderSide(color: cardBorder)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(searchFieldRadius), borderSide: BorderSide(color: cardBorder)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(searchFieldRadius), borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4)),
+        ),
+      ),
+    );
+
+    final dropdownRow = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
         children: [
-              // 1. TOP HEADER + UPLOAD BUTTON (Responsive)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isMobile = constraints.maxWidth < 650;
-
-                    final uploadButton = _canImportExcel
-                        ? ElevatedButton.icon(
-                            icon: const Icon(Icons.upload_file_rounded, size: 16),
-                            label: const Text('Upload Machine Dump', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF059669),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                            ),
-                      onPressed: () async {
-                        final imported = await Navigator.push<Map<String, dynamic>>(
-                          context,
-                          MaterialPageRoute<Map<String, dynamic>>(
-                            builder: (_) => const BiometricImportScreen(),
-                          ),
-                        );
-                        if (imported != null && mounted) {
-                          final month = int.tryParse('${imported['importedMonth'] ?? ''}');
-                          final year = int.tryParse('${imported['importedYear'] ?? ''}');
-                          if (month != null || year != null) {
-                            setState(() {
-                              if (month != null) _selectedMonth = month;
-                              if (year != null) _selectedYear = year;
-                              _customDateRange = null;
-                            });
-                          }
-                        }
-                        await _fetchAttendance();
-                      },
-                          )
-                        : null;
-
-                    if (isMobile) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: Icon(Icons.arrow_back_rounded, color: textTitle),
-                                onPressed: () => Navigator.pop(context),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  'Biometric Attendance & Logs',
-                                  style: TextStyle(color: textTitle, fontSize: 16.5, fontWeight: FontWeight.bold),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 48, bottom: 8),
-                            child: Text(
-                              'Offline face scanner dumps, punctuality & manual overrides',
-                              style: TextStyle(color: textSub, fontSize: 11),
-                            ),
-                          ),
-                          if (uploadButton != null)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 8, top: 4),
-                              child: uploadButton,
-                            ),
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      children: [
-                        IconButton(
-                          icon: Icon(Icons.arrow_back_rounded, color: textTitle),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Biometric Attendance & Logs', style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold)),
-                              Text('Offline face scanner dumps, punctuality & manual overrides', style: TextStyle(color: textSub, fontSize: 11.5)),
-                            ],
-                          ),
-                        ),
-                        if (uploadButton != null) uploadButton,
-                      ],
-                    );
-                  },
-                ),
+          Container(
+            height: isMobileView ? 38 : 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(dropdownRadius),
+              border: Border.all(color: cardBorder),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: _selectedMonth,
+                isDense: true,
+                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                style: TextStyle(color: textTitle, fontSize: 12),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('All Months')),
+                  ...List.generate(12, (i) => i + 1).map((m) {
+                    return DropdownMenuItem(value: m, child: Text(_monthNames[m - 1]));
+                  }),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _selectedMonth = val;
+                      _customDateRange = null;
+                    });
+                    _fetchAttendance();
+                  }
+                },
               ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            height: isMobileView ? 38 : 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(dropdownRadius),
+              border: Border.all(color: cardBorder),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: _selectedYear,
+                isDense: true,
+                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                style: TextStyle(color: textTitle, fontSize: 12),
+                items: (() {
+                  final maxY = DateTime.now().year + 1;
+                  final years = <int>{
+                    for (int y = 2024; y <= maxY; y++) y,
+                    _selectedYear,
+                  }.toList()..sort();
+                  return years.map((y) {
+                    return DropdownMenuItem(value: y, child: Text('$y'));
+                  }).toList();
+                })(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _selectedYear = val;
+                      _customDateRange = null;
+                    });
+                    _fetchAttendance();
+                  }
+                },
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: isMobileView ? 38 : 36,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: textTitle,
+                side: BorderSide(color: cardBorder),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(dropdownRadius)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+              ),
+              icon: const Icon(Icons.date_range_rounded, size: 15),
+              label: Text(_customDateRange == null ? 'Custom Range' : 'Active Range', style: const TextStyle(fontSize: 12)),
+              onPressed: () async {
+                final picked = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2030),
+                );
+                if (picked != null) {
+                  setState(() => _customDateRange = picked);
+                  _fetchAttendance();
+                }
+              },
+            ),
+          ),
+          if (_customDateRange != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Reset Custom Range',
+              icon: const Icon(Icons.close_rounded, size: 16),
+              onPressed: () {
+                setState(() => _customDateRange = null);
+                _fetchAttendance();
+              },
+            ),
+          ],
+        ],
+      ),
+    );
 
-              // 2. FILTER & SEARCH BAR (Mobile-Friendly)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isMobile = constraints.maxWidth < 650;
+    final mobileStatsStrip = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
+              const SizedBox(width: 10),
+              _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
+              const SizedBox(width: 10),
+              _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
+              const SizedBox(width: 10),
+              _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
+              const SizedBox(width: 10),
+              _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
+              const SizedBox(width: 10),
+              _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
+              const SizedBox(width: 10),
+              _buildStatPill('Absent', totalAbsent, Colors.redAccent),
+            ],
+          ),
+        ),
+      ),
+    );
 
-                    final searchField = SizedBox(
-                      height: 36,
-                      child: TextField(
-                        onChanged: (val) {
-                          _searchQuery = val;
-                          _applySearchFilter();
-                        },
-                        style: TextStyle(color: textTitle, fontSize: 12.5),
-                        textAlignVertical: TextAlignVertical.center,
-                        decoration: InputDecoration(
-                          hintText: 'Search staff / code...',
-                          hintStyle: TextStyle(color: textSub, fontSize: 12),
-                          prefixIcon: Icon(Icons.search, size: 16, color: textSub),
-                          prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                          isDense: true,
-                          filled: true,
-                          fillColor: cardBg,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: cardBorder)),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: cardBorder)),
+    final mainBody = SafeArea(
+      child: isMobileView
+          ? ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 90),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          IconButton(
+                            icon: Icon(Icons.arrow_back_rounded, color: textTitle),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              'Biometric Attendance & Logs',
+                              style: TextStyle(color: textTitle, fontSize: 16.5, fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 48, bottom: 4),
+                        child: Text(
+                          'Offline face scanner dumps, punctuality & manual overrides',
+                          style: TextStyle(color: textSub, fontSize: 11),
                         ),
                       ),
-                    );
-
-                    final dropdownRow = SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                          // Month Dropdown (36px)
-                          Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: cardBg,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: cardBorder),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<int>(
-                              value: _selectedMonth,
-                              isDense: true,
-                              dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                              style: TextStyle(color: textTitle, fontSize: 12),
-                              items: [
-                                const DropdownMenuItem(value: 0, child: Text('All Months')),
-                                ...List.generate(12, (i) => i + 1).map((m) {
-                                  return DropdownMenuItem(value: m, child: Text(_monthNames[m - 1]));
-                                }),
-                              ],
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() {
-                                    _selectedMonth = val;
-                                    _customDateRange = null;
-                                  });
-                                  _fetchAttendance();
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-
-                        // Year Dropdown (36px)
-                        Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: cardBg,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: cardBorder),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<int>(
-                              value: _selectedYear,
-                              isDense: true,
-                              dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                              style: TextStyle(color: textTitle, fontSize: 12),
-                              items: (() {
-                                final maxY = DateTime.now().year + 1;
-                                final years = <int>{
-                                  for (int y = 2024; y <= maxY; y++) y,
-                                  _selectedYear,
-                                }.toList()..sort();
-                                return years.map((y) {
-                                  return DropdownMenuItem(value: y, child: Text('$y'));
-                                }).toList();
-                              })(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() {
-                                    _selectedYear = val;
-                                    _customDateRange = null;
-                                  });
-                                  _fetchAttendance();
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-
-                        // Custom Date Range Button (36px)
-                        SizedBox(
-                          height: 36,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: textTitle,
-                              side: BorderSide(color: cardBorder),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                            ),
-                            icon: const Icon(Icons.date_range_rounded, size: 15),
-                            label: Text(_customDateRange == null ? 'Custom Range' : 'Active Range', style: const TextStyle(fontSize: 12)),
-                            onPressed: () async {
-                              final picked = await showDateRangePicker(
-                                context: context,
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2030),
-                              );
-                              if (picked != null) {
-                                setState(() => _customDateRange = picked);
-                                _fetchAttendance();
-                              }
-                            },
-                          ),
-                        ),
-
-                        if (_customDateRange != null) ...[
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: 'Reset Custom Range',
-                            icon: const Icon(Icons.close_rounded, size: 16),
-                            onPressed: () {
-                              setState(() => _customDateRange = null);
-                              _fetchAttendance();
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-
-                    if (isMobile) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          searchField,
-                          const SizedBox(height: 8),
-                          dropdownRow,
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      children: [
-                        SizedBox(width: 240, child: searchField),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
-                                  const SizedBox(width: 8),
-                                  _buildStatPill('Absent', totalAbsent, Colors.redAccent),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        dropdownRow,
-                      ],
-                    );
-                  },
-                ),
-              ),
-
-          // 3. STATS KPI STRIP (Mobile only — Desktop par upar wali line mein hai)
-          if (isMobileView)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
-                      const SizedBox(width: 10),
-                      _buildStatPill('Absent', totalAbsent, Colors.redAccent),
                     ],
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      searchField,
+                      const SizedBox(height: 10),
+                      dropdownRow,
+                    ],
+                  ),
+                ),
+                mobileStatsStrip,
+                const SizedBox(height: 6),
+                if (_isLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 60),
+                    child: Center(child: CircularProgressIndicator(color: Color(0xFF059669))),
+                  )
+                else if (_monthlyEmployeeSummaries.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 60),
+                    child: Center(child: Text('No attendance records found for this period.', style: TextStyle(color: textSub))),
+                  )
+                else
+                  _buildMobileAttendanceList(cardBg, cardBorder, textTitle, textSub, isDark, shrinkWrap: true),
+              ],
+            )
+          : Column(
+        children: [
+              // 1. TOP HEADER + UPLOAD BUTTON (Desktop)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Biometric Attendance & Logs', style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('Offline face scanner dumps, punctuality & manual overrides', style: TextStyle(color: textSub, fontSize: 11.5)),
+                        ],
+                      ),
+                    ),
+                    if (_canImportExcel)
+                      ElevatedButton.icon(
+                        icon: const Icon(Icons.upload_file_rounded, size: 16),
+                        label: const Text('Upload Machine Dump', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                        ),
+                        onPressed: _openBiometricImport,
+                      ),
+                  ],
+                ),
               ),
-            ),
 
-              // 4. MONTHLY EMPLOYEE ATTENDANCE SUMMARY TABLE (1 Row Per Staff Member)
+              // 2. FILTER & SEARCH BAR (Desktop)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
+                child: Row(
+                  children: [
+                    SizedBox(width: 240, child: searchField),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _buildStatPill('Total Staff Active', _monthlyEmployeeSummaries.length, const Color(0xFF0284C7)),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Total Punches', _filteredRecords.length, const Color(0xFF6366F1)),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Present', totalPresent, const Color(0xFF10B981)),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Late', totalLate, const Color(0xFFF59E0B)),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Half-Day', totalHalfDay, const Color(0xFF8B5CF6)),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Missing', _filteredRecords.where((r) => r['status'] == 'Missing').length, Colors.deepOrange),
+                              const SizedBox(width: 8),
+                              _buildStatPill('Absent', totalAbsent, Colors.redAccent),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    dropdownRow,
+                  ],
+                ),
+              ),
+
+              // 4. MONTHLY EMPLOYEE ATTENDANCE SUMMARY TABLE (Desktop)
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator(color: Color(0xFF059669)))
                     : _monthlyEmployeeSummaries.isEmpty
                     ? Center(child: Text('No attendance records found for this period.', style: TextStyle(color: textSub)))
-                    : isMobileView
-                    ? _buildMobileAttendanceList(cardBg, cardBorder, textTitle, textSub, isDark)
                     : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Container(
@@ -1261,6 +1731,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           horizontalMargin: 16,
                           columnSpacing: 22,
                           dividerThickness: 0.7,
+                          showCheckboxColumn: false,
                           columns: const [
                             DataColumn(label: Text('#')),
                             DataColumn(label: Text('EMPLOYEE')),
@@ -1483,8 +1954,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           ),
         );
 
+    final showMobileFab = MediaQuery.sizeOf(context).width < 650 && _canImportExcel;
+
     return Scaffold(
-      backgroundColor: isDark ? null : Colors.white,
+      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
+      floatingActionButton: showMobileFab
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 76),
+              child: FloatingActionButton.extended(
+                onPressed: _openBiometricImport,
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                elevation: 4,
+                shape: const StadiumBorder(),
+                icon: const Icon(Icons.upload_rounded, size: 19),
+                label: const Text(
+                  'Upload dump',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+              ),
+            )
+          : null,
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -1503,11 +1993,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     Color cardBorder,
     Color textTitle,
     Color textSub,
-    bool isDark,
-  ) {
+    bool isDark, {
+    bool shrinkWrap = false,
+  }) {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      physics: const BouncingScrollPhysics(),
+      shrinkWrap: shrinkWrap,
+      physics: shrinkWrap ? const NeverScrollableScrollPhysics() : const BouncingScrollPhysics(),
       itemCount: _monthlyEmployeeSummaries.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {

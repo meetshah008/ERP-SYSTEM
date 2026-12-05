@@ -109,7 +109,8 @@ async function testConnection() {
       { name: 'unpaid_leave_limit', sql: "INT DEFAULT 10" },
       { name: 'unpaid_leave_per_day_deduction', sql: "DECIMAL(12,2) DEFAULT 0.00" },
       { name: 'unpaid_leaves_taken', sql: "INT DEFAULT 0" },
-      { name: 'total_leave_deduction', sql: "DECIMAL(12,2) DEFAULT 0.00" }
+      { name: 'total_leave_deduction', sql: "DECIMAL(12,2) DEFAULT 0.00" },
+      { name: 'reporting_manager_id', sql: "INT NULL" }
     ];
 
     for (const col of columns) {
@@ -782,6 +783,44 @@ async function testConnection() {
                   await connection.query('ALTER TABLE hr_categories ADD COLUMN default_gross DECIMAL(15,2) NULL AFTER default_template_id');
                 } catch (_) {}
                 */
+
+    // Ensure project.project_code is unique per company (not globally across tenants)
+    try {
+      try {
+        await connection.query(`ALTER TABLE project ADD COLUMN company_id INT NOT NULL DEFAULT 1 AFTER project_id`);
+      } catch (_) {}
+
+      const [projIndexes] = await connection.query(`
+        SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS cols
+        FROM INFORMATION_SCHEMA.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'project'
+          AND NON_UNIQUE = 0
+          AND INDEX_NAME != 'PRIMARY'
+        GROUP BY INDEX_NAME
+      `);
+
+      let hasCompanyCodeUnique = false;
+      for (const idx of projIndexes) {
+        if (idx.cols === 'project_code') {
+          await connection.query(`ALTER TABLE project DROP INDEX \`${idx.INDEX_NAME.replace(/`/g, '')}\``);
+        } else if (idx.cols === 'company_id,project_code') {
+          hasCompanyCodeUnique = true;
+        }
+      }
+
+      if (!hasCompanyCodeUnique) {
+        await connection.query(`ALTER TABLE project ADD UNIQUE KEY uk_project_company_code (company_id, project_code)`);
+      }
+
+      try {
+        await connection.query(
+          `ALTER TABLE project MODIFY COLUMN status ENUM('Active', 'Planning', 'Completed', 'On Hold', 'Archived') DEFAULT 'Active'`
+        );
+      } catch (_) {}
+    } catch (projIdxErr) {
+      console.warn('Project unique key migration warning:', projIdxErr.message);
+    }
 
     console.log('✅ Master Database tables & columns verified!');
     connection.release();

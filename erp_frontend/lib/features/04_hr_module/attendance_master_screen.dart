@@ -507,37 +507,82 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                       if (type == 'National Holiday') badgeColor = const Color(0xFF0EA5E9);
                                       if (type == 'Optional Holiday') badgeColor = const Color(0xFFF59E0B);
 
-                                      return ListTile(
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                                        leading: Container(
-                                          width: 52,
-                                          height: 50,
-                                          decoration: BoxDecoration(
-                                            color: badgeColor.withValues(alpha: 0.12),
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
-                                          ),
-                                          child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
+                                      final leadingBadge = Container(
+                                        width: 52,
+                                        height: 50,
+                                        decoration: BoxDecoration(
+                                          color: badgeColor.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: badgeColor.withValues(alpha: 0.3)),
+                                        ),
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(dayNum, style: TextStyle(color: badgeColor, fontWeight: FontWeight.w800, fontSize: 15, height: 1)),
+                                            Text(monStr, style: TextStyle(color: badgeColor, fontWeight: FontWeight.w700, fontSize: 10)),
+                                          ],
+                                        ),
+                                      );
+
+                                      final typeChip = Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: badgeColor.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(EnterpriseRadius.pill),
+                                        ),
+                                        child: Text(type, style: TextStyle(color: badgeColor, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                      );
+
+                                      if (isMobile) {
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 10),
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.center,
                                             children: [
-                                              Text(dayNum, style: TextStyle(color: badgeColor, fontWeight: FontWeight.w800, fontSize: 15, height: 1)),
-                                              Text(monStr, style: TextStyle(color: badgeColor, fontWeight: FontWeight.w700, fontSize: 10)),
+                                              leadingBadge,
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      '${item['holiday_name']}',
+                                                      style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14.5),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Wrap(
+                                                      spacing: 8,
+                                                      runSpacing: 4,
+                                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                                      children: [
+                                                        Text('$dateStr • $weekdayStr', style: TextStyle(color: textSub, fontSize: 12)),
+                                                        typeChip,
+                                                      ],
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                                                tooltip: 'Remove Holiday',
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                                onPressed: () => _deleteHoliday(item['id']),
+                                              ),
                                             ],
                                           ),
-                                        ),
+                                        );
+                                      }
+
+                                      return ListTile(
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                        leading: leadingBadge,
                                         title: Text('${item['holiday_name']}', style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14.5)),
                                         subtitle: Text('$dateStr  •  $weekdayStr', style: TextStyle(color: textSub, fontSize: 12)),
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: badgeColor.withValues(alpha: 0.12),
-                                                borderRadius: BorderRadius.circular(EnterpriseRadius.pill),
-                                              ),
-                                              child: Text(type, style: TextStyle(color: badgeColor, fontSize: 11, fontWeight: FontWeight.w700)),
-                                            ),
+                                            typeChip,
                                             const SizedBox(width: 8),
                                             IconButton(
                                               icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),

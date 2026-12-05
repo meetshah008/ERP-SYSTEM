@@ -48,6 +48,8 @@ class AppTheme {
       tertiary: violet,
       surface: cardColor,
       onSurface: titleColor,
+      outline: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+      outlineVariant: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
       error: isDark ? const Color(0xFFFB7185) : const Color(0xFFDC2626),
     );
 
@@ -60,7 +62,7 @@ class AppTheme {
     final textTheme = _textTheme(base.textTheme, titleColor, bodyColor);
     final fieldBorder = isDark
         ? const Color(0xFF1E293B)
-        : const Color(0xFFE2E8F0);
+        : const Color(0xFFCBD5E1);
     final fieldFill = isDark
         ? const Color(0xFF0F1A2B)
         : Colors.white;
@@ -154,7 +156,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: titleColor,
-          side: BorderSide(color: fieldBorder, width: 1.1),
+          side: BorderSide(color: fieldBorder, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           textStyle: const TextStyle(
             fontSize: 13,
@@ -184,7 +186,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       cardTheme: CardThemeData(
-        color: cardColor.withValues(alpha: isDark ? 0.85 : 0.95),
+        color: isDark ? cardColor.withValues(alpha: 0.85) : cardColor,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
@@ -192,7 +194,8 @@ class AppTheme {
           side: BorderSide(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.08)
-                : const Color(0xFFE2E8F0),
+                : const Color(0xFFCBD5E1),
+            width: 1,
           ),
         ),
       ),
@@ -232,9 +235,22 @@ class AppTheme {
       dividerTheme: DividerThemeData(
         color: isDark
             ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFE2E8F0),
+            : const Color(0xFFCBD5E1),
         thickness: 1,
         space: 1,
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(
+          isDark ? const Color(0xFF16233A) : const Color(0xFFF1F5F9),
+        ),
+        dataRowColor: WidgetStatePropertyAll(cardColor),
+        dividerThickness: 1,
+        headingTextStyle: TextStyle(
+          color: bodyColor,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: isDark ? Colors.white70 : const Color(0xFF475569),
@@ -287,7 +303,7 @@ class AppTheme {
           side: BorderSide(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.10)
-                : const Color(0xFFE2E8F0),
+                : const Color(0xFFCBD5E1),
           ),
         ),
         textStyle: TextStyle(color: titleColor, fontSize: 13),

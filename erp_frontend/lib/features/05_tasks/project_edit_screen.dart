@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/theme/theme_controller.dart';
@@ -44,6 +44,25 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
 
   bool get isEdit => widget.project != null;
 
+  String _normalizeProjectStatus(dynamic raw) {
+    final s = (raw ?? 'Active').toString().trim().toUpperCase().replaceAll(RegExp(r'[\s_-]+'), '_');
+    switch (s) {
+      case 'PLANNING':
+        return 'Planning';
+      case 'ON_HOLD':
+      case 'ONHOLD':
+        return 'On Hold';
+      case 'COMPLETED':
+      case 'COMPLETE':
+      case 'DONE':
+        return 'Completed';
+      case 'ARCHIVED':
+        return 'Archived';
+      default:
+        return 'Active';
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -55,7 +74,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
     _descCtrl = TextEditingController(text: isEdit ? (p!['description'] ?? '') : '');
     _selectedLeaderId = isEdit ? p!['project_leader_id'] : null;
     _selectedDeptId = isEdit ? p!['department_id'] : null;
-    _selectedStatus = isEdit ? (p!['status'] ?? 'Active') : 'Active';
+    _selectedStatus = isEdit ? _normalizeProjectStatus(p!['status']) : 'Active';
     _selectedPriority = isEdit ? (p!['priority'] ?? 'MEDIUM').toString().toUpperCase() : 'MEDIUM';
 
     if (isEdit && p!['start_date'] != null) {
@@ -234,7 +253,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
     final isMobile = screenWidth < 700;
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
 
@@ -567,13 +586,13 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
 
     if (isMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
         body: mainContent,
       );
     }
 
     return Scaffold(
-      backgroundColor: isDark ? null : Colors.white,
+      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -873,7 +892,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
             decoration: BoxDecoration(
               color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+              border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
             ),
             child: Row(
               children: [
@@ -922,8 +941,8 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
       filled: true,
       fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0))),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0))),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1))),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1))),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5)),
     );
   }

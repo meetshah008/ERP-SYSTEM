@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -101,9 +101,13 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     return false;
   }
 
+  bool get _isAssignedBy =>
+      _currentEmployeeId != null &&
+      _task?['assigned_by']?.toString() == _currentEmployeeId.toString();
+
   bool get _isInReview => (_task?['status'] ?? _selectedStatus).toString().toUpperCase() == 'REVIEW';
 
-  bool get _canApproveTask => _isInReview && (_isReviewer || _isSuperAdmin);
+  bool get _canApproveTask => _isInReview && (_isReviewer || _isAssignedBy || _isSuperAdmin);
 
   @override
   void initState() {
@@ -293,6 +297,655 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       });
       _showSnackbar('Error updating status: $e', isSuccess: false);
     }
+  }
+
+  // 1B. UPDATE TASK PRIORITY LIVE (Only assigned employee or admin is allowed!)
+  Future<void> _updatePriority(String newPriority) async {
+    if (!_canManageTask) {
+      _showSnackbar('Access Denied: Only the assigned employee or admin can change task priority!', isSuccess: false);
+      return;
+    }
+
+    final prevPriority = _selectedPriority;
+    setState(() {
+      _selectedPriority = newPriority;
+      if (_task != null) _task!['priority'] = newPriority;
+      _hasChanges = true;
+    });
+
+    try {
+      final res = await ApiClient.put(
+        Uri.parse('$_apiHost/api/tasks/${widget.taskId}/priority'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'priority': newPriority}),
+      );
+      if (res.statusCode == 200) {
+        widget.onTaskUpdated?.call();
+        _showSnackbar('Task priority changed to $newPriority', isSuccess: true);
+      } else {
+        setState(() {
+          _selectedPriority = prevPriority;
+          if (_task != null) _task!['priority'] = prevPriority;
+        });
+        String msg = 'Error updating priority (${res.statusCode})';
+        try {
+          final err = jsonDecode(res.body);
+          if (err is Map && err['message'] != null) msg = err['message'].toString();
+        } catch (_) {}
+        _showSnackbar(msg, isSuccess: false);
+      }
+    } catch (e) {
+      setState(() {
+        _selectedPriority = prevPriority;
+        if (_task != null) _task!['priority'] = prevPriority;
+      });
+      _showSnackbar('Error updating priority: $e', isSuccess: false);
+    }
+  }
+
+  // 1C. UPDATE TASK ASSIGNEES OR REVIEWERS LIVE
+  Future<void> _updatePeopleAssignment({List<int>? newAssigneeIds, List<int>? newReviewerIds}) async {
+    if (!_canManageTask) {
+      _showSnackbar('Access Denied: Only the assigned employee or admin can update people on this task!', isSuccess: false);
+      return;
+    }
+
+    final currentAssignees = <int>[];
+    if (_task?['assignees'] is List) {
+      for (final a in (_task!['assignees'] as List)) {
+        final id = a is Map ? int.tryParse('${a['employee_id']}') : int.tryParse('$a');
+        if (id != null && !currentAssignees.contains(id)) currentAssignees.add(id);
+      }
+    }
+    if (currentAssignees.isEmpty && _task?['assigned_to'] != null) {
+      final id = int.tryParse('${_task!['assigned_to']}');
+      if (id != null) currentAssignees.add(id);
+    }
+
+    final currentReviewers = <int>[];
+    for (final r in _reviewers) {
+      final id = r is Map ? int.tryParse('${r['employee_id']}') : int.tryParse('$r');
+      if (id != null && !currentReviewers.contains(id)) currentReviewers.add(id);
+    }
+
+    final assigneesToSend = newAssigneeIds ?? currentAssignees;
+    if (assigneesToSend.isEmpty) {
+      _showSnackbar('At least 1 assignee is required.', isSuccess: false);
+      return;
+    }
+    final reviewersToSend = newReviewerIds ?? currentReviewers;
+
+    final body = {
+      'title': (_task?['title'] ?? '').toString(),
+      'description': (_task?['description'] ?? '').toString(),
+      'project_id': _task?['project_id'],
+      'priority': (_task?['priority'] ?? _selectedPriority).toString(),
+      'status': (_task?['status'] ?? _selectedStatus).toString(),
+      'due_date': _task?['due_date'] != null ? _task!['due_date'].toString().split('T')[0] : null,
+      'estimated_hours': _task?['estimated_hours'] ?? 0,
+      'assigned_to': assigneesToSend.first,
+      'assignees': assigneesToSend,
+      'reviewers': reviewersToSend,
+    };
+
+    try {
+      final res = await ApiClient.put(
+        Uri.parse('$_apiHost/api/tasks/${widget.taskId}'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      );
+      if (res.statusCode == 200) {
+        _hasChanges = true;
+        await _fetchTaskDetails();
+        widget.onTaskUpdated?.call();
+        if (newAssigneeIds != null) {
+          _showSnackbar('Task reassigned successfully', isSuccess: true);
+        } else {
+          _showSnackbar('Reviewers updated', isSuccess: true);
+        }
+      } else {
+        String msg = 'Failed to update (${res.statusCode})';
+        try {
+          final err = jsonDecode(res.body);
+          if (err is Map && err['message'] != null) msg = err['message'].toString();
+        } catch (_) {}
+        _showSnackbar(msg, isSuccess: false);
+      }
+    } catch (e) {
+      _showSnackbar('Error updating task: $e', isSuccess: false);
+    }
+  }
+
+  void _showMobileEditTaskSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final inputBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+
+    final titleCtrl = TextEditingController(text: (_task?['title'] ?? '').toString());
+    final descCtrl = TextEditingController(text: (_task?['description'] ?? '').toString());
+    DateTime? selectedDue = _task?['due_date'] != null
+        ? DateTime.tryParse(_task!['due_date'].toString().split('T')[0])
+        : null;
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final dueStr = selectedDue != null
+              ? '${selectedDue!.year.toString().padLeft(4, '0')}-${selectedDue!.month.toString().padLeft(2, '0')}-${selectedDue!.day.toString().padLeft(2, '0')}'
+              : '';
+
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Container(
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(top: BorderSide(color: cardBorder)),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Edit Task #${widget.taskId}', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
+                          IconButton(
+                            icon: Icon(Icons.close_rounded, color: textSub),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('Task Title', style: TextStyle(color: textSub, fontSize: 11, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 5),
+                      TextField(
+                        controller: titleCtrl,
+                        style: TextStyle(color: textTitle, fontSize: 13),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: inputBg,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cardBorder)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cardBorder)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF009A66))),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text('Due Date', style: TextStyle(color: textSub, fontSize: 11, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 5),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: selectedDue ?? DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (picked != null) {
+                            setSheetState(() => selectedDue = picked);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: inputBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: cardBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.calendar_today_rounded, size: 15, color: selectedDue != null ? const Color(0xFFF59E0B) : textSub),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  dueStr.isNotEmpty ? dueStr : 'Select due date (optional)',
+                                  style: TextStyle(
+                                    color: dueStr.isNotEmpty ? textTitle : textSub,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              if (selectedDue != null)
+                                GestureDetector(
+                                  onTap: () => setSheetState(() => selectedDue = null),
+                                  child: Icon(Icons.close_rounded, size: 16, color: textSub),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text('Description & Work Brief', style: TextStyle(color: textSub, fontSize: 11, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 5),
+                      TextField(
+                        controller: descCtrl,
+                        maxLines: 3,
+                        style: TextStyle(color: textTitle, fontSize: 13),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: inputBg,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cardBorder)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cardBorder)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF009A66))),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: textSub,
+                                side: BorderSide(color: cardBorder),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                              child: const Text('Cancel', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF009A66),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: isSaving
+                                  ? null
+                                  : () async {
+                                      final newTitle = titleCtrl.text.trim();
+                                      if (newTitle.isEmpty) {
+                                        _showSnackbar('Task title cannot be empty.', isSuccess: false);
+                                        return;
+                                      }
+                                      setSheetState(() => isSaving = true);
+                                      final currentAssignees = <int>[];
+                                      if (_task?['assignees'] is List) {
+                                        for (final a in (_task!['assignees'] as List)) {
+                                          final id = a is Map ? int.tryParse('${a['employee_id']}') : int.tryParse('$a');
+                                          if (id != null && !currentAssignees.contains(id)) currentAssignees.add(id);
+                                        }
+                                      }
+                                      if (currentAssignees.isEmpty && _task?['assigned_to'] != null) {
+                                        final id = int.tryParse('${_task!['assigned_to']}');
+                                        if (id != null) currentAssignees.add(id);
+                                      }
+                                      final currentReviewers = <int>[];
+                                      for (final r in _reviewers) {
+                                        final id = r is Map ? int.tryParse('${r['employee_id']}') : int.tryParse('$r');
+                                        if (id != null && !currentReviewers.contains(id)) currentReviewers.add(id);
+                                      }
+
+                                      try {
+                                        final res = await ApiClient.put(
+                                          Uri.parse('$_apiHost/api/tasks/${widget.taskId}'),
+                                          headers: {'Content-Type': 'application/json'},
+                                          body: jsonEncode({
+                                            'title': newTitle,
+                                            'description': descCtrl.text.trim(),
+                                            'project_id': _task?['project_id'],
+                                            'priority': (_task?['priority'] ?? _selectedPriority).toString(),
+                                            'status': (_task?['status'] ?? _selectedStatus).toString(),
+                                            'due_date': dueStr.isNotEmpty ? dueStr : null,
+                                            'estimated_hours': _task?['estimated_hours'] ?? 0,
+                                            'assigned_to': currentAssignees.isNotEmpty ? currentAssignees.first : null,
+                                            'assignees': currentAssignees,
+                                            'reviewers': currentReviewers,
+                                          }),
+                                        );
+                                        if (res.statusCode == 200) {
+                                          _hasChanges = true;
+                                          if (ctx.mounted) Navigator.pop(ctx);
+                                          await _fetchTaskDetails();
+                                          widget.onTaskUpdated?.call();
+                                          _showSnackbar('Task details updated', isSuccess: true);
+                                        } else {
+                                          setSheetState(() => isSaving = false);
+                                          String msg = 'Failed to update (${res.statusCode})';
+                                          try {
+                                            final err = jsonDecode(res.body);
+                                            if (err is Map && err['message'] != null) msg = err['message'].toString();
+                                          } catch (_) {}
+                                          _showSnackbar(msg, isSuccess: false);
+                                        }
+                                      } catch (e) {
+                                        setSheetState(() => isSaving = false);
+                                        _showSnackbar('Error updating task: $e', isSuccess: false);
+                                      }
+                                    },
+                              child: isSaving
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                  : const Text('Save Changes', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showReassignSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final currentAssigneeId = int.tryParse('${_task?['assigned_to'] ?? ''}');
+
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: cardBorder)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Reassign Task', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 2),
+                      Text('Choose a staff member for this task', style: TextStyle(color: textSub, fontSize: 12)),
+                    ],
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded, color: textSub),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.45),
+                child: _employees.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Center(child: Text('No staff members found', style: TextStyle(color: textSub, fontSize: 13))),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: _employees.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final emp = _employees[idx];
+                          final empId = int.tryParse('${emp['employee_id']}');
+                          final name = (emp['full_name'] ?? 'Unknown').toString();
+                          final code = (emp['emp_code'] ?? empId ?? '').toString();
+                          final desig = (emp['designation'] ?? emp['department'] ?? 'Staff').toString();
+                          final isCurrent = empId != null && empId == currentAssigneeId;
+
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: empId == null
+                                ? null
+                                : () {
+                                    Navigator.pop(ctx);
+                                    _updatePeopleAssignment(newAssigneeIds: [empId]);
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? const Color(0xFF009A66).withValues(alpha: isDark ? 0.18 : 0.08)
+                                    : (isDark ? const Color(0xFF1E293B).withValues(alpha: 0.7) : const Color(0xFFF8FAFC)),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: isCurrent ? const Color(0xFF009A66) : cardBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 16,
+                                    backgroundColor: const Color(0xFF009A66).withValues(alpha: 0.15),
+                                    child: Text(
+                                      name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                      style: const TextStyle(color: Color(0xFF009A66), fontSize: 12, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(name, style: TextStyle(color: textTitle, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                                        Text('ID: $code · $desig', style: TextStyle(color: textSub, fontSize: 10.5)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isCurrent)
+                                    const Text('Assigned', style: TextStyle(color: Color(0xFF009A66), fontSize: 11, fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showReviewersSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final selectedIds = <int>{};
+    for (final r in _reviewers) {
+      final id = r is Map ? int.tryParse('${r['employee_id']}') : int.tryParse('$r');
+      if (id != null) selectedIds.add(id);
+    }
+
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
+          decoration: BoxDecoration(
+            color: sheetBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: cardBorder)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Select Reviewers', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 2),
+                        Text('Tap to add or remove approvers', style: TextStyle(color: textSub, fontSize: 12)),
+                      ],
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: textSub),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.42),
+                  child: _employees.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Center(child: Text('No staff members found', style: TextStyle(color: textSub, fontSize: 13))),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: _employees.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, idx) {
+                            final emp = _employees[idx];
+                            final empId = int.tryParse('${emp['employee_id']}');
+                            final name = (emp['full_name'] ?? 'Unknown').toString();
+                            final isSelected = empId != null && selectedIds.contains(empId);
+
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: empId == null
+                                  ? null
+                                  : () {
+                                      setSheetState(() {
+                                        if (isSelected) {
+                                          selectedIds.remove(empId);
+                                        } else {
+                                          selectedIds.add(empId);
+                                        }
+                                      });
+                                    },
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFF8B5CF6).withValues(alpha: isDark ? 0.18 : 0.08)
+                                      : (isDark ? const Color(0xFF1E293B).withValues(alpha: 0.7) : const Color(0xFFF8FAFC)),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: isSelected ? const Color(0xFF8B5CF6) : cardBorder),
+                                ),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: const Color(0xFF8B5CF6).withValues(alpha: 0.15),
+                                      child: Text(
+                                        name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                        style: const TextStyle(color: Color(0xFF8B5CF6), fontSize: 12, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(name, style: TextStyle(color: textTitle, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                                    ),
+                                    Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: isSelected ? const Color(0xFF7C3AED) : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: isSelected ? const Color(0xFF7C3AED) : (isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1)),
+                                        ),
+                                      ),
+                                      child: isSelected
+                                          ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                                          : null,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C3AED),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _updatePeopleAssignment(newReviewerIds: selectedIds.toList());
+                    },
+                    child: const Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // 2B. APPROVE REVIEW (Only a chosen reviewer or admin)
@@ -545,10 +1198,81 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
   // 7. DELETE WHOLE TASK
   Future<void> _deleteTask() async {
+    final isMobile = MediaQuery.of(context).size.width < 700;
     final confirm = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) {
         final isDark = ThemeController.isDarkMode.value;
+        if (isMobile) {
+          final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+          final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+          final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+          final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+          return Dialog(
+            backgroundColor: cardBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: cardBorder),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF43F5E).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFF43F5E), size: 22),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Delete Task #${widget.taskId}?', style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Are you sure you want to permanently delete this task, its checklist, and attachments?',
+                    style: TextStyle(color: textSub, fontSize: 12.5, height: 1.45),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: textSub,
+                            side: BorderSide(color: cardBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFE11D48),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Delete', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return AlertDialog(
           backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -624,7 +1348,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
     final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
     final inputBg = isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC);
 
     final rawSubtasks = _task?['subtasks'];
@@ -645,8 +1369,32 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final priColor = _getPriorityColor(priority);
     final statColor = _getStatusColor(status);
 
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
+    final mobileCanvasBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+
+    Widget mobileSectionCard(Widget child) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: isDark ? 0.2 : 0.03),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: child,
+      );
+    }
+
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF030D08) : Colors.white,
+      backgroundColor: isMobile ? mobileCanvasBg : (isDark ? const Color(0xFF030D08) : const Color(0xFFF1F5F9)),
       body: SafeArea(
           child: Column(
             children: [
@@ -700,8 +1448,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                       ),
                     ),
 
-                    // Edit Task Button (Permission Controlled)
-                    if (_canEditTask)
+                    // Edit Task Button (Desktop only; mobile uses inline card Edit)
+                    if (_canEditTask && !isMobile)
                       IconButton(
                         icon: const Icon(Icons.edit_note_rounded, color: Color(0xFF2563EB)),
                         tooltip: 'Edit Task Details',
@@ -729,11 +1477,24 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
                     // Delete Task Button (Permission Controlled)
                     if (_canDeleteTask)
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                        tooltip: 'Delete Task',
-                        onPressed: _deleteTask,
-                      ),
+                      isMobile
+                          ? InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: _deleteTask,
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 20,
+                                  color: isDark ? const Color(0xFFFB7185) : const Color(0xFFF43F5E),
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                              tooltip: 'Delete Task',
+                              onPressed: _deleteTask,
+                            ),
                   ],
                 ),
               ),
@@ -742,8 +1503,32 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator(color: Color(0xFF10B981)))
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
+                    : isMobile
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                mobileSectionCard(
+                                  _buildHeroTaskCard(cardBg, cardBorder, textTitle, textSub, priColor, statColor, isDone, priority, status),
+                                ),
+                                mobileSectionCard(
+                                  _buildMobilePeopleAndApprovalCard(cardBg, cardBorder, textTitle, textSub, isDark),
+                                ),
+                                mobileSectionCard(
+                                  _buildMobileDescriptionCard(cardBg, cardBorder, textTitle, textSub, isDark),
+                                ),
+                                mobileSectionCard(
+                                  _buildMobileChecklistCard(cardBg, cardBorder, textTitle, textSub, inputBg, subtasks, doneSubtasks, totalSubtasks, subtaskProgress, isDark),
+                                ),
+                                mobileSectionCard(
+                                  _buildMobileAttachmentsCard(cardBg, cardBorder, textTitle, textSub, isDark),
+                                ),
+                              ],
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 900),
@@ -825,26 +1610,71 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: Priority & Status Badges
+          // Row 1: Priority & Status Badges (Slim compact pills)
           Row(
             children: [
-              // Priority Chip
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: priColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: priColor.withValues(alpha: 0.4)),
+              // Priority Chip (clickable to change priority when permitted)
+              if (_canManageTask)
+                PopupMenuButton<String>(
+                  tooltip: 'Change Priority',
+                  onSelected: _updatePriority,
+                  itemBuilder: (ctx) => ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((p) {
+                    final pColor = _getPriorityColor(p);
+                    return PopupMenuItem<String>(
+                      value: p,
+                      child: Row(
+                        children: [
+                          Icon(Icons.flag_rounded, size: 15, color: pColor),
+                          const SizedBox(width: 8),
+                          Text(
+                            p,
+                            style: TextStyle(
+                              fontWeight: p == priority ? FontWeight.w700 : FontWeight.w500,
+                              color: p == priority ? pColor : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  child: Container(
+                    height: 28,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    decoration: BoxDecoration(
+                      color: priColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: priColor.withValues(alpha: 0.28)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.flag_rounded, size: 12.5, color: priColor),
+                        const SizedBox(width: 4),
+                        Text(priority, style: TextStyle(color: priColor, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                        const SizedBox(width: 3),
+                        Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: priColor),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  decoration: BoxDecoration(
+                    color: priColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: priColor.withValues(alpha: 0.28)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.flag_rounded, size: 12.5, color: priColor),
+                      const SizedBox(width: 4),
+                      Text(priority, style: TextStyle(color: priColor, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.flag_rounded, size: 14, color: priColor),
-                    const SizedBox(width: 4),
-                    Text(priority, style: TextStyle(color: priColor, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-              ),
               const SizedBox(width: 8),
 
               // Status controls: assignees can send to REVIEW, reviewers approve to DONE
@@ -853,27 +1683,29 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   tooltip: 'Change Status',
                   onSelected: _updateStatus,
                   itemBuilder: (ctx) => [
-                    const PopupMenuItem(value: 'TODO', child: Text('⏳ TO DO')),
-                    const PopupMenuItem(value: 'IN_PROGRESS', child: Text('⚡ IN PROGRESS')),
-                    const PopupMenuItem(value: 'REVIEW', child: Text('🔎 FOR REVIEW')),
+                    const PopupMenuItem(value: 'TODO', child: Text('TO DO')),
+                    const PopupMenuItem(value: 'IN_PROGRESS', child: Text('IN PROGRESS')),
+                    const PopupMenuItem(value: 'REVIEW', child: Text('FOR REVIEW')),
                     if (!_hasReviewers)
-                      const PopupMenuItem(value: 'DONE', child: Text('✅ COMPLETED')),
+                      const PopupMenuItem(value: 'DONE', child: Text('DONE')),
                   ],
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    height: 28,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
                     decoration: BoxDecoration(
-                      color: statColor.withValues(alpha: 0.15),
+                      color: cardBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: statColor.withValues(alpha: 0.4)),
+                      border: Border.all(color: const Color(0xFF059669), width: 1.2),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(isDone ? Icons.check_circle_rounded : Icons.pending_rounded, size: 14, color: statColor),
+                        Text(
+                          status.replaceAll('_', ' '),
+                          style: TextStyle(color: textTitle, fontSize: 10.5, fontWeight: FontWeight.w700),
+                        ),
                         const SizedBox(width: 4),
-                        Text(status, style: TextStyle(color: statColor, fontSize: 11, fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 4),
-                        Icon(Icons.arrow_drop_down, size: 16, color: statColor),
+                        Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSub),
                       ],
                     ),
                   ),
@@ -971,46 +1803,48 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           // Row 3: Linked Project & Due Date
           const SizedBox(height: 12),
           Wrap(
-            spacing: 12,
-            runSpacing: 8,
+            spacing: 8,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (_task?['project_name'] != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
                     color: const Color(0xFF6366F1).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                     border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.25)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.folder_open_rounded, size: 14, color: Color(0xFF6366F1)),
-                      const SizedBox(width: 5),
+                      const Icon(Icons.folder_open_rounded, size: 12.5, color: Color(0xFF6366F1)),
+                      const SizedBox(width: 4),
                       Text(
                         'Project: ${_task!['project_name']}',
-                        style: const TextStyle(color: Color(0xFF6366F1), fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Color(0xFF6366F1), fontSize: 11, fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),
                 ),
               if (_task?['due_date'] != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF59E0B).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                     border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.25)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.calendar_today_rounded, size: 13, color: Color(0xFFF59E0B)),
-                      const SizedBox(width: 5),
+                      const Icon(Icons.calendar_today_rounded, size: 11.5, color: Color(0xFFF59E0B)),
+                      const SizedBox(width: 4),
                       Text(
                         'Due: ${_task!['due_date'].toString().split('T')[0]}',
-                        style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),
@@ -1019,6 +1853,220 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  // 2A. MOBILE PEOPLE & APPROVAL CARD (HTML-matched consolidated layout)
+  Widget _buildMobilePeopleAndApprovalCard(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
+    final worker = (_task?['assigned_worker'] ?? 'Unassigned').toString();
+    final empCode = (_task?['emp_code'] ?? '').toString();
+    final desig = (_task?['worker_designation'] ?? 'Operator').toString();
+    final assignedBy = (_task?['assigned_by_name'] ?? '').toString();
+    final reviewedById = _task?['reviewed_by'];
+
+    final reviewerList = _reviewers
+        .map((r) => r is Map ? (r['full_name'] ?? '').toString() : r.toString())
+        .where((name) => name.isNotEmpty)
+        .toList();
+
+    final metaText = empCode.isNotEmpty && empCode != 'N/A' ? 'ID: $empCode · $desig' : desig;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.people_outline_rounded, size: 16, color: Color(0xFF8B5CF6)),
+            const SizedBox(width: 8),
+            Text('People & Approval', style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Row 1: Assigned To + Reassign
+        Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF009A66).withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      worker.isNotEmpty ? worker[0].toUpperCase() : 'W',
+                      style: TextStyle(
+                        color: isDark ? const Color(0xFF34D399) : const Color(0xFF009A66),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Assigned To', style: TextStyle(color: textSub, fontSize: 10.5, fontWeight: FontWeight.w500)),
+                        Text(
+                          worker,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          metaText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: textSub, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_canManageTask)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _showReassignSheet,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Reassign',
+                    style: TextStyle(
+                      color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+
+        const SizedBox(height: 12),
+        Divider(height: 1, color: cardBorder),
+        const SizedBox(height: 12),
+
+        // Row 2: 2-Column Grid (Assigned By | Reviewer(s))
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Assigned By', style: TextStyle(color: textSub, fontSize: 10.5, fontWeight: FontWeight.w500)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6366F1).withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          assignedBy.isNotEmpty ? assignedBy[0].toUpperCase() : '—',
+                          style: TextStyle(
+                            color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          assignedBy.isNotEmpty ? assignedBy : '—',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Reviewer(s)', style: TextStyle(color: textSub, fontSize: 10.5, fontWeight: FontWeight.w500)),
+                      if (_canManageTask)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: _showReviewersSheet,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '+ Add',
+                              style: TextStyle(
+                                color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED),
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (reviewerList.isEmpty)
+                    Text('None', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w500))
+                  else
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: reviewerList.map((name) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF8B5CF6).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.2)),
+                          ),
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              color: isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (reviewedById != null) ...[
+          const SizedBox(height: 8),
+          Text('Approved by reviewer #$reviewedById', style: const TextStyle(color: Color(0xFF10B981), fontSize: 11, fontWeight: FontWeight.w600)),
+        ],
+      ],
     );
   }
 
@@ -1128,6 +2176,339 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
         return isNarrow ? Column(children: children) : Row(children: children);
       },
+    );
+  }
+
+  // 3A. MOBILE DESCRIPTION CARD (HTML-matched with inline Edit button + sheet)
+  Widget _buildMobileDescriptionCard(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
+    final desc = (_task?['description'] ?? '').toString().trim();
+
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.notes_rounded, size: 16, color: Color(0xFF009A66)),
+                  const SizedBox(width: 8),
+                  Text('Description & Work Brief', style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              if (_canEditTask || _canManageTask)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _showMobileEditTaskSheet,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Text('Edit', style: TextStyle(color: textSub, fontSize: 11, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            desc.isNotEmpty ? desc : 'No description provided.',
+            style: TextStyle(
+              color: desc.isNotEmpty ? (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)) : textSub,
+              fontSize: 13,
+              height: 1.5,
+              fontStyle: desc.isEmpty ? FontStyle.italic : FontStyle.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 4A. MOBILE CHECKLIST & SUBTASKS CARD (HTML-matched)
+  Widget _buildMobileChecklistCard(
+    Color cardBg,
+    Color cardBorder,
+    Color textTitle,
+    Color textSub,
+    Color inputBg,
+    List<dynamic> subtasks,
+    int doneCount,
+    int totalCount,
+    double progress,
+    bool isDark,
+  ) {
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.checklist_rtl_rounded, size: 16, color: Color(0xFF009A66)),
+                  const SizedBox(width: 8),
+                  Text('Checklist & Subtasks', style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '$doneCount of $totalCount completed',
+                  style: TextStyle(color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569), fontSize: 10.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF009A66)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (subtasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'No checklist items yet. Add steps below to track progress.',
+                style: TextStyle(color: textSub, fontSize: 12, fontStyle: FontStyle.italic),
+              ),
+            )
+          else
+            ...subtasks.map((st) {
+              final comp = st['is_completed'];
+              final isComp = comp == 1 || comp == true || comp == '1';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: Checkbox(
+                        value: isComp,
+                        activeColor: const Color(0xFF009A66),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                        onChanged: _canManageTask ? (val) => _toggleSubtask(st['subtask_id'], val ?? false) : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        st['title']?.toString() ?? '',
+                        style: TextStyle(
+                          color: isComp ? textSub : textTitle,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          decoration: isComp ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                    ),
+                    if (_canDeleteTask && _canManageTask)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _deleteSubtask(st['subtask_id']),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.close_rounded, size: 15, color: textSub),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          if (_canEditTask && _canManageTask) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _newSubtaskCtrl,
+                    style: TextStyle(color: textTitle, fontSize: 12),
+                    decoration: InputDecoration(
+                      hintText: 'Add a new step...',
+                      hintStyle: TextStyle(color: textSub, fontSize: 12),
+                      filled: true,
+                      fillColor: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.8) : const Color(0xFFF8FAFC),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF009A66))),
+                    ),
+                    onSubmitted: (_) => _addNewSubtask(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF009A66),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 15),
+                  label: const Text('Add', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  onPressed: _addNewSubtask,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 5A. MOBILE ATTACHMENTS CARD (HTML-matched)
+  Widget _buildMobileAttachmentsCard(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
+    final attachments = (_task?['attachments'] as List?) ?? [];
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.attach_file_rounded, size: 16, color: Color(0xFF0EA5E9)),
+                  const SizedBox(width: 8),
+                  RichText(
+                    text: TextSpan(
+                      style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold),
+                      children: [
+                        const TextSpan(text: 'Attachments '),
+                        TextSpan(
+                          text: '(${attachments.length})',
+                          style: TextStyle(color: textSub, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_canManageTask)
+                ElevatedButton.icon(
+                  onPressed: _isUploadingFile ? null : _uploadAttachment,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0EA5E9),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: _isUploadingFile
+                      ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.add_rounded, size: 14),
+                  label: const Text('Attach', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (attachments.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.3) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: cardBorder),
+              ),
+              child: Text(
+                'No work files attached yet. Upload deliverables before sending for review.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: textSub, fontSize: 11.5, height: 1.4),
+              ),
+            )
+          else
+            ...attachments.map((att) {
+              final kb = ((int.tryParse('${att['file_size'] ?? 0}') ?? 0) / 1024).toStringAsFixed(1);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.7) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.description_outlined, size: 17, color: Color(0xFF0EA5E9)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _downloadAttachment(Map<String, dynamic>.from(att)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${att['file_name']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              '$kb KB · ${att['uploader_name'] ?? 'Staff'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: textSub, fontSize: 10.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.download_rounded, size: 18, color: Color(0xFF009A66)),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      tooltip: 'View / Download',
+                      onPressed: () => _downloadAttachment(Map<String, dynamic>.from(att)),
+                    ),
+                    if (_canManageTask)
+                      IconButton(
+                        icon: Icon(Icons.delete_outline_rounded, size: 18, color: textSub),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                        tooltip: 'Remove File',
+                        onPressed: () => _deleteAttachment(att['attachment_id']),
+                      ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
     );
   }
 
@@ -1316,6 +2697,46 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final validLogWorkers = _employees.where((e) => e['employee_id'] != null).toList();
     final hasWorker = validLogWorkers.any((e) => int.tryParse(e['employee_id'].toString()) == _logWorkerId);
     final safeLogWorkerValue = hasWorker ? _logWorkerId : (validLogWorkers.isNotEmpty ? int.tryParse(validLogWorkers.first['employee_id'].toString()) : null);
+    final isMobileLog = MediaQuery.sizeOf(context).width < 700;
+
+    final workerDropdown = DropdownButtonFormField<int>(
+      value: safeLogWorkerValue,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Worker',
+        labelStyle: TextStyle(color: textSub, fontSize: 12),
+        filled: true,
+        fillColor: inputBg,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+      ),
+      dropdownColor: cardBg,
+      style: TextStyle(color: textTitle, fontSize: 12.5),
+      items: validLogWorkers.map<DropdownMenuItem<int>>((e) {
+        final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
+        return DropdownMenuItem<int>(
+          value: empId,
+          child: Text(e['full_name']?.toString() ?? 'Staff', overflow: TextOverflow.ellipsis),
+        );
+      }).toList(),
+      onChanged: (val) => setState(() => _logWorkerId = val),
+    );
+
+    final hoursField = TextField(
+      controller: _logHoursCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      style: TextStyle(color: textTitle, fontSize: 13),
+      decoration: InputDecoration(
+        labelText: 'Hours',
+        hintText: '0.0',
+        suffixText: 'hrs',
+        labelStyle: TextStyle(color: textSub, fontSize: 12),
+        filled: true,
+        fillColor: inputBg,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+      ),
+    );
 
     return SizedBox(
       width: double.infinity,
@@ -1389,90 +2810,87 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             Text('Log Time on this Task', style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
 
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                // Worker selector
-                if (validLogWorkers.isNotEmpty)
+            if (isMobileLog) ...[
+              Row(
+                children: [
+                  if (validLogWorkers.isNotEmpty) ...[
+                    Expanded(flex: 65, child: workerDropdown),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(flex: 35, child: hoursField),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _logDescCtrl,
+                style: TextStyle(color: textTitle, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Work Done Note',
+                  hintText: 'What was worked on?',
+                  labelStyle: TextStyle(color: textSub, fontSize: 12),
+                  filled: true,
+                  fillColor: inputBg,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    elevation: 0,
+                  ),
+                  icon: _isLoggingHours
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Icon(Icons.access_time_rounded, size: 17),
+                  label: const Text('Log Time', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  onPressed: _isLoggingHours ? null : _logWorkHours,
+                ),
+              ),
+            ] else
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (validLogWorkers.isNotEmpty)
+                    SizedBox(width: 220, child: workerDropdown),
+                  SizedBox(width: 120, child: hoursField),
                   SizedBox(
-                    width: 220,
-                    child: DropdownButtonFormField<int>(
-                      value: safeLogWorkerValue,
+                    width: 260,
+                    child: TextField(
+                      controller: _logDescCtrl,
+                      style: TextStyle(color: textTitle, fontSize: 13),
                       decoration: InputDecoration(
-                        labelText: 'Worker',
+                        labelText: 'Work Done Note',
+                        hintText: 'What was worked on?',
                         labelStyle: TextStyle(color: textSub, fontSize: 12),
                         filled: true,
                         fillColor: inputBg,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
                       ),
-                      dropdownColor: cardBg,
-                      style: TextStyle(color: textTitle, fontSize: 12.5),
-                      items: validLogWorkers.map<DropdownMenuItem<int>>((e) {
-                        final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
-                        return DropdownMenuItem<int>(
-                          value: empId,
-                          child: Text(e['full_name']?.toString() ?? 'Staff', overflow: TextOverflow.ellipsis),
-                        );
-                      }).toList(),
-                      onChanged: (val) => setState(() => _logWorkerId = val),
                     ),
                   ),
-
-                // Hours input
-                SizedBox(
-                  width: 120,
-                  child: TextField(
-                    controller: _logHoursCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: TextStyle(color: textTitle, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: 'Hours',
-                      hintText: 'e.g. 2.5',
-                      labelStyle: TextStyle(color: textSub, fontSize: 12),
-                      filled: true,
-                      fillColor: inputBg,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
+                    icon: _isLoggingHours
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Icon(Icons.add_task_rounded, size: 16),
+                    label: const Text('Log Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    onPressed: _isLoggingHours ? null : _logWorkHours,
                   ),
-                ),
-
-                // Work note
-                SizedBox(
-                  width: 260,
-                  child: TextField(
-                    controller: _logDescCtrl,
-                    style: TextStyle(color: textTitle, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: 'Work Done Note',
-                      hintText: 'What was worked on?',
-                      labelStyle: TextStyle(color: textSub, fontSize: 12),
-                      filled: true,
-                      fillColor: inputBg,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
-                    ),
-                  ),
-                ),
-
-                // Submit Button
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  icon: _isLoggingHours
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Icon(Icons.add_task_rounded, size: 16),
-                  label: const Text('Log Time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  onPressed: _isLoggingHours ? null : _logWorkHours,
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ],
       ),

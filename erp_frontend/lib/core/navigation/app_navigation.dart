@@ -11,7 +11,9 @@ import '../../features/05_tasks/project_edit_screen.dart';
 import '../../features/05_tasks/project_tasks_screen.dart';
 import '../../features/05_tasks/task_form_screen.dart';
 import '../../features/06_finance/salary_components/salary_components_screen.dart';
+import '../../features/06_finance/salary_payroll/payroll_approval_screen.dart';
 import '../../features/06_finance/salary_payroll/payroll_processing_screen.dart';
+import '../../features/06_finance/salary_payroll/salary_payments_screen.dart';
 import '../../features/06_finance/salary_templates/salary_templates_screen.dart';
 import '../network/session_manager.dart';
 
@@ -327,12 +329,28 @@ abstract final class AppNavCatalog {
           targetMenu: 'Accounts & Finance',
         ),
         AppNavItem(
-          id: 'finance_payroll',
-          label: 'Salary & Payroll',
+          id: 'finance_salary_calc',
+          label: 'Salary Calculation',
+          icon: Icons.calculate_outlined,
+          module: AppNavModule.finance,
+          permissionKey: 'salary_calc_view',
+          screenBuilder: _openSalaryCalculation,
+        ),
+        AppNavItem(
+          id: 'finance_payroll_approval',
+          label: 'Payroll Approval',
+          icon: Icons.verified_outlined,
+          module: AppNavModule.finance,
+          permissionKey: 'payroll_approval_view',
+          screenBuilder: _openPayrollApproval,
+        ),
+        AppNavItem(
+          id: 'finance_salary_payments',
+          label: 'Salary Payments',
           icon: Icons.payments_outlined,
           module: AppNavModule.finance,
-          permissionKey: 'payroll_view',
-          screenBuilder: _openPayrollProcessing,
+          permissionKey: 'salary_payment_view',
+          screenBuilder: _openSalaryPayments,
         ),
       ],
     ),
@@ -359,7 +377,9 @@ abstract final class AppNavCatalog {
   static Widget _openProjectTasks() => const ProjectTasksScreen();
   static Widget _openProjectEdit() => const ProjectEditScreen();
   static Widget _openTaskForm() => const TaskFormScreen();
-  static Widget _openPayrollProcessing() => const PayrollProcessingScreen();
+  static Widget _openSalaryCalculation() => const PayrollProcessingScreen();
+  static Widget _openPayrollApproval() => const PayrollApprovalScreen();
+  static Widget _openSalaryPayments() => const SalaryPaymentsScreen();
   static Widget _openSalaryTemplates() => const SalaryTemplatesScreen();
   static Widget _openSalaryComponents() => const SalaryComponentsScreen();
 

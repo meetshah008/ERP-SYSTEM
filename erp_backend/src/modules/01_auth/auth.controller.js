@@ -3,6 +3,18 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { getDefaultPermissions } = require('../../utils/permissions');
 
+function getEmailValidationError(rawEmail) {
+  const email = String(rawEmail || '').trim();
+  const gmailRegex = /^[a-zA-Z0-9._%+\-]+@gmail\.com$/i;
+  if (!email.includes('@') || email.includes('..')) {
+    return 'Please enter a valid Gmail address (e.g. name@gmail.com).';
+  }
+  if (!gmailRegex.test(email)) {
+    return 'you mean @gmail.com?';
+  }
+  return null;
+}
+
 // 1. REGISTER COMPANY (First-Time Setup Wizard)
 exports.registerCompany = async (req, res) => {
   const connection = await db.getConnection();
@@ -22,6 +34,10 @@ exports.registerCompany = async (req, res) => {
     // Validation
     if (!company_name || !company_code || !admin_email || !admin_password) {
       return res.status(400).json({ success: false, message: 'Please fill all required fields.' });
+    }
+    const emailErr = getEmailValidationError(admin_email);
+    if (emailErr) {
+      return res.status(400).json({ success: false, message: emailErr });
     }
 
     await connection.beginTransaction();
@@ -115,6 +131,10 @@ exports.login = async (req, res) => {
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    }
+    const loginEmailErr = getEmailValidationError(email);
+    if (loginEmailErr) {
+      return res.status(400).json({ success: false, message: loginEmailErr });
     }
 
     // Query user and their role

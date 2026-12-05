@@ -28,6 +28,29 @@ const sendNotification = async ({ companyId = 1, title, message, type, reference
   }
 };
 
+// Normalize project status to match MySQL ENUM('Active', 'Planning', 'Completed', 'On Hold', 'Archived')
+function normalizeProjectStatus(raw, fallback = 'Active') {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const key = String(raw).trim().toUpperCase().replace(/[\s_-]+/g, '_');
+  switch (key) {
+    case 'ACTIVE':
+      return 'Active';
+    case 'PLANNING':
+      return 'Planning';
+    case 'ON_HOLD':
+    case 'ONHOLD':
+      return 'On Hold';
+    case 'COMPLETED':
+    case 'COMPLETE':
+    case 'DONE':
+      return 'Completed';
+    case 'ARCHIVED':
+      return 'Archived';
+    default:
+      return fallback;
+  }
+}
+
 // 1. NAYA PROJECT CREATE KARNA (Leader & Team ke sath)
 exports.createProject = async (req, res) => {
   try {
@@ -40,16 +63,34 @@ exports.createProject = async (req, res) => {
       head_user_id,
       project_leader_id,
       priority,
+      status,
       start_date,
       target_end_date,
       member_ids // Array of employee_ids [1, 2, 3]
     } = req.body;
 
-    if (!project_code || !project_name) {
+    const normalizedCode = project_code ? String(project_code).trim().toUpperCase() : '';
+    const normalizedName = project_name ? String(project_name).trim() : '';
+
+    if (!normalizedCode || !normalizedName) {
       return res.status(400).json({ success: false, message: 'Project Code and Name are required!' });
     }
 
     const companyId = resolveCompanyId(req) || req.body.company_id || 1;
+
+    // Check if project_code already exists for this company
+    const [existing] = await db.query(
+      `SELECT project_id FROM project WHERE company_id = ? AND project_code = ? LIMIT 1`,
+      [companyId, normalizedCode]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Project code "${normalizedCode}" already exists for your company. Please choose a different project code.`
+      });
+    }
+
+    const initialStatus = normalizeProjectStatus(status, 'Active');
 
     // A. Project table mein entry daali
     const [result] = await db.query(
@@ -57,11 +98,11 @@ exports.createProject = async (req, res) => {
         company_id, project_code, project_name, client_name, description,
         department_id, head_user_id, project_leader_id,
         priority, start_date, target_end_date, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         companyId,
-        project_code,
-        project_name,
+        normalizedCode,
+        normalizedName,
         client_name || null,
         description || null,
         department_id || null,
@@ -69,7 +110,8 @@ exports.createProject = async (req, res) => {
         project_leader_id || null,
         priority || 'Medium',
         start_date || null,
-        target_end_date || null
+        target_end_date || null,
+        initialStatus
       ]
     );
 
@@ -129,11 +171,15 @@ exports.createProject = async (req, res) => {
       project_id: projectId
     });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        message: 'Project code already exists for your company. Please choose a different project code.'
+      });
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };
-
-// 2. SAARE PROJECTS KI LIST LANA (Dashboard ke cards ke liye)
 exports.getProjects = async (req, res) => {
   try {
     const { employee_id, user_id, role } = req.query;
@@ -571,17 +617,17 @@ exports.updateProject = async (req, res) => {
         target_end_date = ?
       WHERE project_id = ?`,
       [
-        project_code || null,
-        project_name || null,
+        project_code ? String(project_code).trim().toUpperCase() : null,
+        project_name ? String(project_name).trim() : null,
         client_name !== undefined ? client_name : null,
         description !== undefined ? description : null,
         department_id !== undefined ? department_id : null,
         head_user_id !== undefined ? head_user_id : null,
         project_leader_id !== undefined ? project_leader_id : null,
         priority || null,
-        status || null,
-        start_date !== undefined ? start_date : null,
-        target_end_date !== undefined ? target_end_date : null,
+        status ? normalizeProjectStatus(status, null) : null,
+        start_date ? String(start_date).split('T')[0] : null,
+        target_end_date ? String(target_end_date).split('T')[0] : null,
         id
       ]
     );
@@ -613,6 +659,12 @@ exports.updateProject = async (req, res) => {
 
     return res.status(200).json({ success: true, message: 'Project updated successfully!' });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        message: 'Project code already exists for your company. Please choose a different project code.'
+      });
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };

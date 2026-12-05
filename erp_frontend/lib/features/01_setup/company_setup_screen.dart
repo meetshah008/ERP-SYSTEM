@@ -1,8 +1,9 @@
-import 'dart:ui';
+﻿import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/email_validator.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../02_auth/login_screen.dart';
 
@@ -26,6 +27,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
 
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _hasSubmitted = false;
   String? _errorMessage;
 
   @override
@@ -40,6 +42,9 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
   }
 
   Future<void> _submitSetup() async {
+    if (!_hasSubmitted) {
+      setState(() => _hasSubmitted = true);
+    }
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
       setState(() {
@@ -208,7 +213,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
   // 📱 MOBILE NATIVE: CENTERED ALL-IN-ONE CARD
   Widget _buildMobileLayout(bool isDark) {
     final cardBg = isDark ? const Color(0xFF0F172A).withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.94);
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
 
@@ -357,7 +362,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
 Widget _buildFormContent({required bool isDark, bool isMobile = false}) {
   return Form(
     key: _formKey,
-    autovalidateMode: AutovalidateMode.onUserInteraction,
+    autovalidateMode: _hasSubmitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -435,13 +440,11 @@ Widget _buildFormContent({required bool isDark, bool isMobile = false}) {
             icon: Icons.email_outlined,
             isDark: isDark,
             keyboardType: TextInputType.emailAddress,
+            autovalidateMode: _hasSubmitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.onUnfocus,
             validator: (v) {
               final val = (v ?? '').trim();
-              if (val.isEmpty) return 'Official email is required';
-              if (!RegExp(r'^[\w.+\-]+@[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}$').hasMatch(val)) {
-                return 'Enter a valid email (e.g. name@company.com)';
-              }
-              return null;
+              if (val.isEmpty) return _hasSubmitted ? 'Official email is required' : null;
+              return validateOfficialEmail(val);
             },
           ),
           const SizedBox(height: 14),
@@ -606,6 +609,7 @@ Widget _buildFormContent({required bool isDark, bool isMobile = false}) {
     bool isPassword = false,
     Widget? suffixIcon,
     TextInputType? keyboardType,
+    AutovalidateMode? autovalidateMode,
     List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) {
@@ -613,6 +617,7 @@ Widget _buildFormContent({required bool isDark, bool isMobile = false}) {
       controller: controller,
       obscureText: isPassword,
       keyboardType: keyboardType,
+      autovalidateMode: autovalidateMode,
       inputFormatters: inputFormatters,
       validator: validator,
       style: TextStyle(

@@ -58,13 +58,23 @@ async function ensureDefaultTemplates(companyId) {
       company_id INT NOT NULL,
       template_id INT NOT NULL,
       component_id INT NOT NULL,
-      calc_mode ENUM('FIXED', 'PERCENT_OF_BASIC') NOT NULL DEFAULT 'FIXED',
+      calc_mode ENUM('FIXED', 'PERCENT_OF_BASIC', 'PERCENT_OF_GROSS') NOT NULL DEFAULT 'FIXED',
       value_override DECIMAL(15,2) NOT NULL DEFAULT 0.00,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uk_sti_tpl_comp (template_id, component_id),
       INDEX idx_sti_tpl (template_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  try {
+    await db.query(
+      "ALTER TABLE salary_template_items MODIFY COLUMN calc_mode ENUM('FIXED', 'PERCENT_OF_BASIC', 'PERCENT_OF_GROSS') NOT NULL DEFAULT 'FIXED'"
+    );
+  } catch (_) {}
+  try {
+    await db.query(
+      "ALTER TABLE employee_salary_structure_items MODIFY COLUMN calc_mode ENUM('FIXED', 'PERCENT_OF_BASIC', 'PERCENT_OF_GROSS') NOT NULL DEFAULT 'FIXED'"
+    );
+  } catch (_) {}
 
   /* Default salary templates auto-seeding disabled — templates are only created by admin
   const [cnt] = await db.query(
@@ -460,7 +470,9 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
     if (coreCodes.has(code)) continue;
     const mode = ti.calc_mode || 'FIXED';
     const rawVal = num(ti.value_override || ti.default_value);
-    let computed = mode === 'PERCENT_OF_BASIC' ? round2((basic * rawVal) / 100) : round2(rawVal);
+    let computed = mode === 'PERCENT_OF_BASIC'
+      ? round2((basic * rawVal) / 100)
+      : (mode === 'PERCENT_OF_GROSS' ? round2((gross * rawVal) / 100) : round2(rawVal));
     if (code === 'PF_EE' && tpl.pf_applicable) computed = round2(Math.min(basic, 15000) * 0.12);
     if (code === 'ESI_EE' && tpl.esi_applicable) {
       computed = rawVal > 0 ? computed : round2(gross * 0.0075);

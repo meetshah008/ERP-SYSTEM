@@ -27,12 +27,12 @@ abstract final class ErpColors {
   static const Color lime = Color(0xFFDCF58A);
 
   // Light Surfaces & Text
-  static const Color background = Color(0xFFFFFFFF);
+  static const Color background = Color(0xFFF1F5F9);
   static const Color canvas = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color softSurface = Color(0xFFF3F4F1);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderWarm = Color(0xFFE8EAE4);
+  static const Color border = Color(0xFFCBD5E1);
+  static const Color borderWarm = Color(0xFFCBD5E1);
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color ink = Color(0xFF101714);
   static const Color textSecondary = Color(0xFF64748B);
@@ -88,6 +88,8 @@ class ErpTheme {
       tertiary: ErpColors.violet,
       surface: surface,
       onSurface: titleColor,
+      outline: borderColor,
+      outlineVariant: Color(0xFFE2E8F0),
       error: ErpColors.red,
     );
 
@@ -158,6 +160,17 @@ class ErpTheme {
         errorBorder: fieldBorder(ErpColors.red),
       ),
       dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: const WidgetStatePropertyAll(ErpColors.background),
+        dataRowColor: const WidgetStatePropertyAll(ErpColors.surface),
+        dividerThickness: 1,
+        headingTextStyle: const TextStyle(
+          color: ErpColors.textSecondary,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
+      ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;

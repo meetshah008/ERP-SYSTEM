@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/network/session_manager.dart';
@@ -144,7 +144,7 @@ class _DepartmentDetailsScreenState extends State<DepartmentDetailsScreen> {
         builder: (dialogCtx, setDialogState) {
           final isDark = ThemeController.isDarkMode.value;
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFE2E8F0);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
           final listBg = isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0xFFF8FAFC);
@@ -431,7 +431,7 @@ class _DepartmentDetailsScreenState extends State<DepartmentDetailsScreen> {
   Widget build(BuildContext context) {
     final isDark = ThemeController.isDarkMode.value;
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final isWide = MediaQuery.of(context).size.width >= 700;

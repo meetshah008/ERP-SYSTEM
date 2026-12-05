@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -37,6 +37,7 @@ class TaskFormScreen extends StatefulWidget {
   final List<dynamic> employees;
   final VoidCallback? onTaskSaved;
   final bool? forcePrivate;
+  final bool isDrawer;
 
   const TaskFormScreen({
     super.key,
@@ -48,6 +49,7 @@ class TaskFormScreen extends StatefulWidget {
     this.employees = const [],
     this.onTaskSaved,
     this.forcePrivate,
+    this.isDrawer = false,
   });
 
   @override
@@ -532,10 +534,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         );
 
         if (res.statusCode == 200) {
-          widget.onTaskSaved?.call();
           if (mounted) {
+            final messenger = ScaffoldMessenger.maybeOf(context);
             Navigator.pop(context, true);
-            ScaffoldMessenger.of(context).showSnackBar(
+            widget.onTaskSaved?.call();
+            messenger?.showSnackBar(
               const SnackBar(
                 content: Text('Task updated successfully!'),
                 backgroundColor: Color(0xFF10B981),
@@ -571,10 +574,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         );
 
         if (res.statusCode == 201 || res.statusCode == 200) {
-          widget.onTaskSaved?.call();
           if (mounted) {
+            final messenger = ScaffoldMessenger.maybeOf(context);
             Navigator.pop(context, true);
-            ScaffoldMessenger.of(context).showSnackBar(
+            widget.onTaskSaved?.call();
+            messenger?.showSnackBar(
               const SnackBar(
                 content: Text('Task created successfully!'),
                 backgroundColor: Color(0xFF10B981),
@@ -615,11 +619,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
@@ -712,7 +716,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   ) async {
     final searchCtrl = TextEditingController();
     String query = '';
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
 
     final picked = await showDialog<int?>(
       context: context,
@@ -824,7 +828,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       ),
     );
 
-    searchCtrl.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => searchCtrl.dispose());
     if (picked != -1 && mounted) {
       if (picked == null && widget.preselectedProjectId == null && _selectedProjectId != null) {
         setState(() => _selectedProjectId = null);
@@ -989,7 +993,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       ),
     );
 
-    searchCtrl.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => searchCtrl.dispose());
     if (applied == true && mounted) {
       onApply(tempSelected);
     }
@@ -1156,14 +1160,16 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       ),
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: Icon(Icons.arrow_back, color: isDark ? Colors.white70 : const Color(0xFF334155), size: 20),
-            tooltip: 'Back',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          ),
-          const SizedBox(width: 8),
+          if (!widget.isDrawer) ...[
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(Icons.arrow_back, color: isDark ? Colors.white70 : const Color(0xFF334155), size: 20),
+              tooltip: 'Back',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1189,38 +1195,46 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               ],
             ),
           ),
-          if (!isMobile) ...[
-            OutlinedButton(
+          if (widget.isDrawer)
+            IconButton(
               onPressed: () => Navigator.pop(context),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                side: BorderSide(color: borderColor),
+              icon: Icon(Icons.close_rounded, color: isDark ? Colors.white70 : const Color(0xFF334155), size: 22),
+              tooltip: 'Close',
+            )
+          else ...[
+            if (!isMobile) ...[
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  side: BorderSide(color: borderColor),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text('Cancel', style: TextStyle(color: textSub, fontSize: 13)),
+              ),
+              const SizedBox(width: 10),
+            ],
+            ElevatedButton.icon(
+              onPressed: _isSaving ? null : _saveTask,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 14 : 20,
+                  vertical: isMobile ? 8 : 10,
+                ),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 1,
               ),
-              child: Text('Cancel', style: TextStyle(color: textSub, fontSize: 13)),
+              icon: _isSaving
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Icon(Icons.check_circle_outline, size: 16),
+              label: Text(
+                _isSaving ? 'Saving...' : (isEdit ? (isMobile ? 'Save' : 'Save Changes') : (isMobile ? 'Create' : 'Create Task')),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: isMobile ? 12 : 13),
+              ),
             ),
-            const SizedBox(width: 10),
           ],
-          ElevatedButton.icon(
-            onPressed: _isSaving ? null : _saveTask,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF059669),
-              foregroundColor: Colors.white,
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 14 : 20,
-                vertical: isMobile ? 8 : 10,
-              ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              elevation: 1,
-            ),
-            icon: _isSaving
-                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.check_circle_outline, size: 16),
-            label: Text(
-              _isSaving ? 'Saving...' : (isEdit ? (isMobile ? 'Save' : 'Save Changes') : (isMobile ? 'Create' : 'Create Task')),
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: isMobile ? 12 : 13),
-            ),
-          ),
         ],
       ),
     );
@@ -1231,9 +1245,10 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     final isDark = ThemeController.isDarkMode.value;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
+    final isCompact = isMobile || widget.isDrawer;
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
 
@@ -1241,7 +1256,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       child: Column(
         children: [
           // 1. TOP HEADER (Botanical ERP Theme)
-          _buildHeader(textTitle, textSub, cardBorder, isDark, isMobile),
+          _buildHeader(textTitle, textSub, cardBorder, isDark, isCompact),
 
           // 2. FORM CONTENT
           Expanded(
@@ -1249,8 +1264,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               key: _formKey,
               child: SingleChildScrollView(
                 padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 14 : 24,
-                  vertical: isMobile ? 14 : 20,
+                  horizontal: isCompact ? 14 : 24,
+                  vertical: isCompact ? 14 : 20,
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -1361,7 +1376,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                           children: [
                             // Row: Multi-Worker Assignee & Assigned By
                             _buildResponsiveRow(
-                              isMobile: isMobile,
+                              isMobile: isCompact,
                               first: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -1454,7 +1469,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                       decoration: BoxDecoration(
                                         color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                       ),
                                       child: Row(
                                         children: [
@@ -1534,7 +1549,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                     decoration: BoxDecoration(
                                       color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                       borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                      border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                     ),
                                     child: Row(
                                       children: [
@@ -1729,7 +1744,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
                             // Row: Start Date & Due Date
                             _buildResponsiveRow(
-                              isMobile: isMobile,
+                              isMobile: isCompact,
                               first: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -1742,7 +1757,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                       decoration: BoxDecoration(
                                         color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                       ),
                                       child: Row(
                                         children: [
@@ -1773,7 +1788,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                       decoration: BoxDecoration(
                                         color: isDark ? const Color(0xFF0B132B) : Colors.white,
                                         borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                        border: Border.all(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                       ),
                                       child: Row(
                                         children: [
@@ -1856,11 +1871,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                           border: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(10),
-                                            borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                            borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                           ),
                                           enabledBorder: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(10),
-                                            borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                                            borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
                                           ),
                                           focusedBorder: OutlineInputBorder(
                                             borderRadius: BorderRadius.circular(10),
@@ -1895,8 +1910,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             ),
           ),
 
-          // 3. MOBILE BOTTOM ACTION BAR
-          if (isMobile)
+          // 3. COMPACT / DRAWER BOTTOM ACTION BAR
+          if (isCompact)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
@@ -1943,15 +1958,22 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       ),
     );
 
+    if (widget.isDrawer) {
+      return Material(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+        child: mainContent,
+      );
+    }
+
     if (isMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+        backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
         body: mainContent,
       );
     }
 
     return Scaffold(
-      backgroundColor: isDark ? null : Colors.white,
+      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,

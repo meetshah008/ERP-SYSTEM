@@ -1,8 +1,9 @@
-import 'dart:ui';
+﻿import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/email_validator.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../01_setup/company_setup_screen.dart';
 import '../03_dashboard/admin_dashboard_screen.dart';
@@ -23,6 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _rememberMe = true;
   bool _isLoading = false;
+  bool _hasSubmitted = false;
   String? _errorMessage;
 
   @override
@@ -33,6 +35,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (!_hasSubmitted) {
+      setState(() => _hasSubmitted = true);
+    }
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -207,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // 📱 MOBILE NATIVE: CENTERED ALL-IN-ONE LUXURY FROSTED CARD
   Widget _buildMobileLayout(bool isDark) {
     final cardBg = isDark ? const Color(0xFF111C2E) : Colors.white;
-    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
     final textTitle = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
 
@@ -378,6 +383,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildFormContent({required bool isDark, bool isMobile = false}) {
     return Form(
       key: _formKey,
+      autovalidateMode: _hasSubmitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -435,7 +441,12 @@ class _LoginScreenState extends State<LoginScreen> {
             isDark: isDark,
             isMobile: isMobile,
             keyboardType: TextInputType.emailAddress,
-            validator: (v) => v!.trim().isEmpty ? 'Official email is required' : null,
+            autovalidateMode: _hasSubmitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.onUnfocus,
+            validator: (v) {
+              final val = (v ?? '').trim();
+              if (val.isEmpty) return _hasSubmitted ? 'Official email is required' : null;
+              return validateOfficialEmail(val);
+            },
           ),
           const SizedBox(height: 18),
 
@@ -488,14 +499,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
-              ),
-              Text(
-                'Forgot password?',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? Colors.white.withValues(alpha: 0.5) : const Color(0xFF64748B),
-                  decoration: TextDecoration.underline,
-                ),
               ),
             ],
           ),
@@ -609,12 +612,14 @@ class _LoginScreenState extends State<LoginScreen> {
     bool isMobile = false,
     Widget? suffixIcon,
     TextInputType? keyboardType,
+    AutovalidateMode? autovalidateMode,
     String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
       obscureText: isPassword,
       keyboardType: keyboardType,
+      autovalidateMode: autovalidateMode,
       validator: validator,
       style: TextStyle(
         color: isDark ? Colors.white : const Color(0xFF0F172A),

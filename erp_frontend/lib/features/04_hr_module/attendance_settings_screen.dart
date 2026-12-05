@@ -168,25 +168,32 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     return ValueListenableBuilder<bool>(
       valueListenable: ThemeController.isDarkMode,
       builder: (context, isDark, _) {
-        final bg = isDark ? const Color(0xFF0B1120) : Colors.white;
+        final bg = isDark ? const Color(0xFF0B1120) : EnterpriseColors.canvas;
         final cardBg = isDark ? const Color(0xFF111827) : EnterpriseColors.surface;
         final borderColor = isDark ? Colors.white12 : EnterpriseColors.border;
         final textTitle = isDark ? Colors.white : EnterpriseColors.textPrimary;
         final textSub = isDark ? Colors.white60 : EnterpriseColors.textSecondary;
 
         final isMobile = MediaQuery.sizeOf(context).width < 650;
+        final mobileInk = isDark ? Colors.white : const Color(0xFF101714);
+        final mobileMuted = isDark ? Colors.white60 : const Color(0xFF6F7A73);
+        final mobileLine = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
 
         return DefaultTabController(
           length: 2,
           child: Scaffold(
-            backgroundColor: bg,
+            backgroundColor: isMobile && !isDark ? const Color(0xFFF1F5F9) : bg,
             appBar: AppBar(
               title: Text(
-                'Attendance Setting & Rules',
-                style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: isMobile ? 15.5 : 17),
+                isMobile ? 'Attendance Settings' : 'Attendance Setting & Rules',
+                style: TextStyle(
+                  color: isMobile ? mobileInk : textTitle,
+                  fontWeight: isMobile ? FontWeight.w800 : FontWeight.w700,
+                  fontSize: isMobile ? 18 : 17,
+                ),
               ),
-              backgroundColor: cardBg,
-              foregroundColor: textTitle,
+              backgroundColor: isMobile && !isDark ? Colors.white : cardBg,
+              foregroundColor: isMobile ? mobileInk : textTitle,
               elevation: 0,
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(49),
@@ -194,17 +201,17 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TabBar(
-                      labelColor: EnterpriseColors.emerald,
-                      unselectedLabelColor: textSub,
-                      indicatorColor: EnterpriseColors.emerald,
-                      indicatorWeight: 2.5,
-                      labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                      tabs: const [
-                        Tab(text: 'Attendance Rules'),
-                        Tab(text: 'Attendance Master'),
+                      labelColor: isMobile ? mobileInk : EnterpriseColors.emerald,
+                      unselectedLabelColor: isMobile ? mobileMuted : textSub,
+                      indicatorColor: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald,
+                      indicatorWeight: isMobile ? 3 : 2.5,
+                      labelStyle: TextStyle(fontWeight: isMobile ? FontWeight.w700 : FontWeight.w600, fontSize: 13.5),
+                      tabs: [
+                        Tab(text: isMobile ? 'Attendance rules' : 'Attendance Rules'),
+                        Tab(text: isMobile ? 'Attendance master' : 'Attendance Master'),
                       ],
                     ),
-                    Divider(height: 1, color: borderColor),
+                    Divider(height: 1, color: isMobile ? mobileLine : borderColor),
                   ],
                 ),
               ),
@@ -214,7 +221,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                 _isLoading
                     ? const Center(child: CircularProgressIndicator(color: EnterpriseColors.emerald))
                     : SingleChildScrollView(
-                  padding: EdgeInsets.all(isMobile ? 14 : 24),
+                  padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, isMobile ? 16 : 24, isMobile ? 16 : 24, isMobile ? 96 : 24),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 860),
@@ -223,71 +230,70 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                         children: [
                           // 1. SHIFT & AUTO ABSENT / PRESENT
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
                             title: '1. Shift Timings & Auto Absent / Present',
                             subtitle: 'Configure office shift timings and default status when no punch is recorded.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: _responsiveFields(
                               isMobile: isMobile,
                               children: [
-                                _field('Shift Start (HH:mm)', _shiftStartCtrl, textTitle, borderColor),
-                                _field('Shift End (HH:mm)', _shiftEndCtrl, textTitle, borderColor),
-                                _field('Grace Minutes', _graceMinsCtrl, textTitle, borderColor, isNumber: true),
+                                _field('Shift Start (HH:mm)', _shiftStartCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isMobile: isMobile),
+                                _field('Shift End (HH:mm)', _shiftEndCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isMobile: isMobile),
+                                _field('Grace Minutes', _graceMinsCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
                                 _dropdown(
                                   label: 'No Punch Rule',
                                   value: _noPunchDefaultStatus,
                                   items: const ['Absent', 'Present'],
                                   cardBg: cardBg,
-                                  textTitle: textTitle,
-                                  textSub: textSub,
-                                  borderColor: borderColor,
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  borderColor: isMobile ? mobileLine : borderColor,
+                                  isMobile: isMobile,
                                   onChanged: (v) => setState(() => _noPunchDefaultStatus = v ?? 'Absent'),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: isMobile ? 18 : 16),
 
                           // 2. LATE MARK RULE
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
                             title: '2. Late Mark Rule & Warning Quota',
                             subtitle: 'Set monthly late warning allowances after grace time and the penalty once exhausted.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: Column(
                               children: [
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: EnterpriseColors.emerald,
-                                  title: Text(
-                                    'Enable Late Warning Quota -> Half-Day / Short Leave',
-                                    style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14),
-                                  ),
-                                  subtitle: Text(
-                                    'After exhausting allowed warnings (e.g. 3 lates), further lates will count as Half-Day or Short Leave.',
-                                    style: TextStyle(color: textSub, fontSize: 12),
-                                  ),
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: isMobile ? 'Late warning quota' : 'Enable Late Warning Quota -> Half-Day / Short Leave',
+                                  subtitle: 'After exhausting allowed warnings (e.g. 3 lates), further lates will count as Half-Day or Short Leave.',
                                   value: _enableWarningQuota,
-                                  onChanged: (v) => setState(() => _enableWarningQuota = v ?? true),
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  onChanged: (v) => setState(() => _enableWarningQuota = v),
                                 ),
                                 if (_enableWarningQuota) ...[
                                   const SizedBox(height: 10),
                                   _responsiveFields(
                                     isMobile: isMobile,
                                     children: [
-                                      _field('Allowed Warnings / Month (e.g. 3 or 4)', _warningLimitCtrl, textTitle, borderColor, isNumber: true),
+                                      _field('Allowed Warnings / Month (e.g. 3 or 4)', _warningLimitCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
                                       _dropdown(
                                         label: 'Action After Quota Ends',
                                         value: _latePenaltyAction,
                                         items: const ['Half-Day', 'Short Leave'],
                                         cardBg: cardBg,
-                                        textTitle: textTitle,
-                                        textSub: textSub,
-                                        borderColor: borderColor,
+                                        textTitle: isMobile ? mobileInk : textTitle,
+                                        textSub: isMobile ? mobileMuted : textSub,
+                                        borderColor: isMobile ? mobileLine : borderColor,
+                                        isMobile: isMobile,
                                         onChanged: (v) => setState(() => _latePenaltyAction = v ?? 'Half-Day'),
                                       ),
                                     ],
@@ -296,70 +302,73 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: isMobile ? 18 : 16),
 
                           // 3. HALF DAY / FULL DAY & MISSING OUT-PUNCH
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
                             title: '3. Half-Day / Full-Day & Missing Punch Rules',
                             subtitle: 'Configure minimum working hours for Full-Day/Half-Day and missing out-punch behavior.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: _responsiveFields(
                               isMobile: isMobile,
                               children: [
-                                _field('Full Day Min Hours (e.g. 8)', _fullDayHoursCtrl, textTitle, borderColor, isNumber: true),
-                                _field('Half Day Min Hours (e.g. 4)', _halfDayHoursCtrl, textTitle, borderColor, isNumber: true),
+                                _field('Full Day Min Hours (e.g. 8)', _fullDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                _field('Half Day Min Hours (e.g. 4)', _halfDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
                                 _dropdown(
                                   label: 'Missing Out-Punch Rule',
                                   value: _missingOutStatus,
                                   items: const ['Missing', 'Half-Day', 'Absent', 'Present'],
                                   cardBg: cardBg,
-                                  textTitle: textTitle,
-                                  textSub: textSub,
-                                  borderColor: borderColor,
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  borderColor: isMobile ? mobileLine : borderColor,
+                                  isMobile: isMobile,
                                   onChanged: (v) => setState(() => _missingOutStatus = v ?? 'Missing'),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: isMobile ? 18 : 16),
 
                           // 4. EARLY GOING RULE
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
                             title: '4. Early Going Rule',
                             subtitle: 'Configure action when an employee leaves before the shift end time.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: Column(
                               children: [
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: EnterpriseColors.emerald,
-                                  title: Text(
-                                    'Enable Early Going Check',
-                                    style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14),
-                                  ),
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: isMobile ? 'Early going check' : 'Enable Early Going Check',
+                                  subtitle: isMobile ? 'Track employees who leave before shift end.' : null,
                                   value: _enableEarlyGoing,
-                                  onChanged: (v) => setState(() => _enableEarlyGoing = v ?? true),
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  onChanged: (v) => setState(() => _enableEarlyGoing = v),
                                 ),
                                 if (_enableEarlyGoing) ...[
                                   const SizedBox(height: 10),
                                   _responsiveFields(
                                     isMobile: isMobile,
                                     children: [
-                                      _field('Early Grace Minutes (before Shift End)', _earlyGraceCtrl, textTitle, borderColor, isNumber: true),
+                                      _field('Early Grace Minutes (before Shift End)', _earlyGraceCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
                                       _dropdown(
                                         label: 'Early Going Action',
                                         value: _earlyGoingAction,
                                         items: const ['Half-Day', 'Late', 'Ignore'],
                                         cardBg: cardBg,
-                                        textTitle: textTitle,
-                                        textSub: textSub,
-                                        borderColor: borderColor,
+                                        textTitle: isMobile ? mobileInk : textTitle,
+                                        textSub: isMobile ? mobileMuted : textSub,
+                                        borderColor: isMobile ? mobileLine : borderColor,
+                                        isMobile: isMobile,
                                         onChanged: (v) => setState(() => _earlyGoingAction = v ?? 'Half-Day'),
                                       ),
                                     ],
@@ -368,86 +377,79 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: isMobile ? 18 : 16),
 
                           // 5. OVERTIME (OT) RULE
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
                             title: '5. Overtime (OT) Rule & Rate',
                             subtitle: 'Configure overtime start buffer and hourly pay rate multiplier after shift end.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: Column(
                               children: [
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: EnterpriseColors.emerald,
-                                  title: Text(
-                                    'Auto-Calculate Overtime (OT)',
-                                    style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14),
-                                  ),
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: 'Auto-Calculate Overtime (OT)',
+                                  subtitle: null,
                                   value: _enableAutoOvertime,
-                                  onChanged: (v) => setState(() => _enableAutoOvertime = v ?? true),
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  onChanged: (v) => setState(() => _enableAutoOvertime = v),
                                 ),
                                 if (_enableAutoOvertime) ...[
                                   const SizedBox(height: 10),
                                   _responsiveFields(
                                     isMobile: isMobile,
                                     children: [
-                                      _field('OT Buffer Minutes', _otBufferCtrl, textTitle, borderColor, isNumber: true),
-                                      _field('OT Multiplier (e.g. 1.5x)', _otMultiplierCtrl, textTitle, borderColor, isNumber: true),
-                                      _field('Fixed OT Rate (₹/hr, 0 = Auto)', _otFixedRateCtrl, textTitle, borderColor, isNumber: true),
+                                      _field('OT Buffer Minutes', _otBufferCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                      _field('OT Multiplier (e.g. 1.5x)', _otMultiplierCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                      _field('Fixed OT Rate (₹/hr, 0 = Auto)', _otFixedRateCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
                                     ],
                                   ),
                                 ],
                               ],
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          SizedBox(height: isMobile ? 18 : 16),
 
                           // 6. LEAVE & PAYROLL INTEGRATION
                           _sectionCard(
+                            isMobile: isMobile,
                             cardBg: cardBg,
-                            borderColor: borderColor,
+                            borderColor: isMobile ? mobileLine : borderColor,
+                            isLast: isMobile,
                             title: '6. Leave Balance & Payroll Integration',
                             subtitle: 'Connect approved leaves with attendance and sync absences/half-days with payroll deductions.',
-                            textTitle: textTitle,
-                            textSub: textSub,
+                            textTitle: isMobile ? mobileInk : textTitle,
+                            textSub: isMobile ? mobileMuted : textSub,
                             child: Column(
                               children: [
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: EnterpriseColors.emerald,
-                                  title: Text(
-                                    'Sync Approved Leaves with Biometric Logs ("On Leave")',
-                                    style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14),
-                                  ),
-                                  subtitle: Text(
-                                    'Approved leave days will automatically show as "On Leave" instead of Absent.',
-                                    style: TextStyle(color: textSub, fontSize: 12),
-                                  ),
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: 'Sync Approved Leaves with Biometric Logs ("On Leave")',
+                                  subtitle: 'Approved leave days will automatically show as "On Leave" instead of Absent.',
                                   value: _enableLeaveIntegration,
-                                  onChanged: (v) => setState(() => _enableLeaveIntegration = v ?? true),
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  onChanged: (v) => setState(() => _enableLeaveIntegration = v),
                                 ),
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  activeColor: EnterpriseColors.emerald,
-                                  title: Text(
-                                    'Auto-Sync Attendance Deductions to Employee Payroll',
-                                    style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14),
-                                  ),
-                                  subtitle: Text(
-                                    'Automatically update monthly salary deductions based on Absent and Half-Day counts.',
-                                    style: TextStyle(color: textSub, fontSize: 12),
-                                  ),
+                                if (isMobile) const SizedBox(height: 8),
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: 'Auto-Sync Attendance Deductions to Employee Payroll',
+                                  subtitle: 'Automatically update monthly salary deductions based on Absent and Half-Day counts.',
                                   value: _autoSyncPayrollDeduction,
-                                  onChanged: (v) => setState(() => _autoSyncPayrollDeduction = v ?? true),
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  onChanged: (v) => setState(() => _autoSyncPayrollDeduction = v),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 20),
 
                           SizedBox(
                             width: double.infinity,
@@ -455,11 +457,14 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                             child: ElevatedButton.icon(
                               onPressed: _isSaving ? null : _saveSettings,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: EnterpriseColors.emerald,
+                                backgroundColor: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald,
                                 foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                ),
+                                elevation: 0,
+                                shape: isMobile
+                                    ? const StadiumBorder()
+                                    : RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+                                      ),
                               ),
                               icon: _isSaving
                                   ? const SizedBox(
@@ -468,9 +473,9 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                     )
                                   : const Icon(Icons.sync_rounded, size: 18),
-                              label: const Text(
-                                'Save All Rules & Recalculate Biometric Logs',
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                              label: Text(
+                                isMobile ? 'Save rules & recalculate' : 'Save All Rules & Recalculate Biometric Logs',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
                               ),
                             ),
                           ),
@@ -496,7 +501,30 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     required Color textTitle,
     required Color textSub,
     required Widget child,
+    bool isMobile = false,
+    bool isLast = false,
   }) {
+    if (isMobile) {
+      return Container(
+        padding: const EdgeInsets.only(bottom: 20),
+        decoration: isLast
+            ? null
+            : BoxDecoration(
+                border: Border(bottom: BorderSide(color: borderColor)),
+              ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: TextStyle(color: textTitle, fontSize: 16.5, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(subtitle, style: TextStyle(color: textSub, fontSize: 12.5)),
+            const SizedBox(height: 14),
+            child,
+          ],
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: EnterpriseTheme.card(
@@ -517,6 +545,54 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     );
   }
 
+  Widget _ruleToggle({
+    required bool isMobile,
+    required String title,
+    required String? subtitle,
+    required bool value,
+    required Color textTitle,
+    required Color textSub,
+    required ValueChanged<bool> onChanged,
+  }) {
+    if (isMobile) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(color: textTitle, fontWeight: FontWeight.w700, fontSize: 14)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: TextStyle(color: textSub, fontSize: 12.5)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Switch.adaptive(
+              value: value,
+              activeTrackColor: const Color(0xFF16A34A),
+              activeThumbColor: Colors.white,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      activeColor: EnterpriseColors.emerald,
+      title: Text(title, style: TextStyle(color: textTitle, fontWeight: FontWeight.w600, fontSize: 14)),
+      subtitle: subtitle != null ? Text(subtitle, style: TextStyle(color: textSub, fontSize: 12)) : null,
+      value: value,
+      onChanged: (v) => onChanged(v ?? true),
+    );
+  }
+
   Widget _dropdown({
     required String label,
     required String value,
@@ -526,8 +602,10 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     required Color textSub,
     required Color borderColor,
     required ValueChanged<String?> onChanged,
+    bool isMobile = false,
   }) {
     final safeValue = items.contains(value) ? value : items.first;
+    final radius = isMobile ? 14.0 : EnterpriseRadius.md;
     return DropdownButtonFormField<String>(
       value: safeValue,
       dropdownColor: cardBg,
@@ -535,10 +613,14 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(color: textSub),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: borderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radius),
+          borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
         ),
       ),
       items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
@@ -552,21 +634,23 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     Color textColor,
     Color borderColor, {
     bool isNumber = false,
+    bool isMobile = false,
   }) {
+    final radius = isMobile ? 14.0 : EnterpriseRadius.md;
     return TextField(
       controller: ctrl,
       keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
       style: TextStyle(color: textColor, fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
+          borderRadius: BorderRadius.circular(radius),
           borderSide: BorderSide(color: borderColor),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-          borderSide: const BorderSide(color: EnterpriseColors.emerald, width: 1.5),
+          borderRadius: BorderRadius.circular(radius),
+          borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
         ),
       ),
     );

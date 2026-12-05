@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 
@@ -15,6 +15,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
   bool _loading = true;
   String? _error;
   List<dynamic> _components = [];
+  Map<String, dynamic> _rules = {};
 
 
   @override
@@ -43,14 +44,25 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
       _error = null;
     });
     try {
-      final res = await ApiClient.get(
-        Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company'),
-      );
-      final body = jsonDecode(res.body);
-      if (res.statusCode == 200 && body['success'] == true) {
+      final responses = await Future.wait([
+        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company')),
+        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/rules')),
+      ]);
+      final compRes = responses[0];
+      final rulesRes = responses[1];
+      final body = jsonDecode(compRes.body);
+      Map<String, dynamic> rulesData = _rules;
+      if (rulesRes.statusCode == 200) {
+        final rulesBody = jsonDecode(rulesRes.body);
+        if (rulesBody['success'] == true && rulesBody['data'] is Map) {
+          rulesData = Map<String, dynamic>.from(rulesBody['data'] as Map);
+        }
+      }
+      if (compRes.statusCode == 200 && body['success'] == true) {
         if (!mounted) return;
         setState(() {
           _components = body['data'] ?? [];
+          _rules = rulesData;
           _loading = false;
         });
       } else {
@@ -262,21 +274,98 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
     }
   }
 
+  List<Map<String, dynamic>> _buildReadOnlyRuleItems() {
+    if (_rules.isEmpty) return const [];
+    return [
+      {
+        'is_read_only_rule': true,
+        'name': 'Provident Fund (PF)',
+        'code': 'PF_RULE',
+        'component_type': 'STATUTORY',
+        'calc_label': '% of Basic (Ceiling ₹${_num(_rules['pf_wage_ceiling'] ?? 15000).toStringAsFixed(0)})',
+        'value_label': '${_num(_rules['pf_employee_rate'] ?? 12)}% EE / ${_num(_rules['pf_employer_rate'] ?? 12)}% ER',
+        'is_active': _rules['pf_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'Employee State Insurance (ESI)',
+        'code': 'ESI_RULE',
+        'component_type': 'STATUTORY',
+        'calc_label': '% of Gross (Ceiling ₹${_num(_rules['esi_wage_ceiling'] ?? 21000).toStringAsFixed(0)})',
+        'value_label': '${_num(_rules['esi_employee_rate'] ?? 0.75)}% EE / ${_num(_rules['esi_employer_rate'] ?? 3.25)}% ER',
+        'is_active': _rules['esi_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'Professional Tax (PT)',
+        'code': 'PT_SLAB',
+        'component_type': 'STATUTORY',
+        'calc_label': 'Slab Based (Monthly Gross)',
+        'value_label': 'Configured Slabs',
+        'is_active': _rules['pt_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'TDS (Income Tax)',
+        'code': 'TDS_RULE',
+        'component_type': 'STATUTORY',
+        'calc_label': '${_rules['tds_mode'] ?? 'SLAB'}',
+        'value_label': '${_num(_rules['tds_default_rate'] ?? 0)}%',
+        'is_active': _rules['tds_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'Gratuity Rules',
+        'code': 'GRATUITY_RULE',
+        'component_type': 'BENEFIT',
+        'calc_label': '% of Basic (${_rules['gratuity_min_years'] ?? 5}+ Years)',
+        'value_label': '${_num(_rules['gratuity_rate'] ?? 4.81)}%',
+        'is_active': _rules['gratuity_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'Applicable Minimum Wage',
+        'code': 'MIN_WAGE',
+        'component_type': 'COMPLIANCE',
+        'calc_label': 'Monthly Wage Floor',
+        'value_label': '₹${_num(_rules['min_wage_amount'] ?? 0).toStringAsFixed(0)}',
+        'is_active': _rules['min_wage_enabled'] == 1 ? 1 : 0,
+      },
+      {
+        'is_read_only_rule': true,
+        'name': 'Statutory Bonus Rules',
+        'code': 'STAT_BONUS',
+        'component_type': 'BENEFIT',
+        'calc_label': '% of Wage (Ceiling ₹${_num(_rules['statutory_bonus_ceiling'] ?? 21000).toStringAsFixed(0)})',
+        'value_label': '${_num(_rules['statutory_bonus_rate'] ?? 8.33)}%',
+        'is_active': _rules['statutory_bonus_enabled'] == 1 ? 1 : 0,
+      },
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 700;
     final earnings = _components.where((c) => c['component_type'] == 'EARNING').toList();
     final deductions = _components.where((c) => c['component_type'] != 'EARNING').toList();
+    final combinedDeductions = [...deductions, ..._buildReadOnlyRuleItems()];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFFFF),
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         elevation: 0.5,
-        title: const Text('Salary Components', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(
+          'Salary Components',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: isMobile ? 17 : null,
+          ),
+        ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: EdgeInsets.only(right: isMobile ? 12 : 16),
             child: PopupMenuButton<String>(
               onSelected: (type) => _showComponentDialog(initialType: type),
               itemBuilder: (_) => const [
@@ -284,18 +373,25 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                 PopupMenuItem(value: 'DEDUCTION', child: Text('Deduction')),
               ],
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 12 : 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF0F766E),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Row(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.add, color: Colors.white, size: 18),
-                    SizedBox(width: 6),
-                    Text('Add Component', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    SizedBox(width: 4),
-                    Icon(Icons.arrow_drop_down, color: Colors.white, size: 18),
+                    const Icon(Icons.add, color: Colors.white, size: 18),
+                    const SizedBox(width: 4),
+                    Text(
+                      isMobile ? 'Add' : 'Add Component',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(Icons.arrow_drop_down, color: Colors.white, size: 18),
                   ],
                 ),
               ),
@@ -304,12 +400,14 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
         ],
         bottom: TabBar(
           controller: _tabs,
+          isScrollable: isMobile,
+          tabAlignment: isMobile ? TabAlignment.start : null,
           labelColor: const Color(0xFF0F766E),
           unselectedLabelColor: const Color(0xFF64748B),
           indicatorColor: const Color(0xFF0F766E),
           tabs: [
             Tab(text: 'Earnings (${earnings.length})'),
-            Tab(text: 'Benefits & Deductions (${deductions.length})'),
+            Tab(text: 'Benefits & Deductions (${combinedDeductions.length})'),
           ],
         ),
       ),
@@ -329,10 +427,230 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
           : TabBarView(
         controller: _tabs,
         children: [
-          _buildTable(earnings),
-          _buildTable(deductions),
+          isMobile ? _buildMobileCards(earnings) : _buildTable(earnings),
+          isMobile ? _buildMobileCards(combinedDeductions) : _buildTable(combinedDeductions),
         ],
       ),
+    );
+  }
+
+  Widget _buildMobileCards(List<dynamic> list) {
+    if (list.isEmpty) {
+      return const Center(child: Text('No salary components found.'));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+      itemCount: list.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final c = list[index];
+        final isRule = c['is_read_only_rule'] == true;
+        final isFixed = c['calc_mode'] == 'FIXED';
+        final valText = isRule
+            ? '${c['value_label'] ?? ''}'
+            : (isFixed
+                ? '₹${_num(c['default_value']).toStringAsFixed(0)}'
+                : '${_num(c['default_value']).toStringAsFixed(1)}%');
+        final active = c['is_active'] == 1;
+        final isEarning = c['component_type'] == 'EARNING';
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0A0F172A),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${c['name'] ?? ''}',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F766E),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${c['code'] ?? ''}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isEarning
+                                    ? const Color(0xFFECFDF5)
+                                    : const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '${c['component_type'] ?? ''}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: isEarning
+                                      ? const Color(0xFF059669)
+                                      : const Color(0xFFD97706),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? const Color(0xFFDCFCE7)
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                active ? 'Active' : 'Inactive',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: active
+                                      ? const Color(0xFF15803D)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (isRule)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.lock_outline_rounded, size: 12, color: Color(0xFF64748B)),
+                          SizedBox(width: 4),
+                          Text('Rule', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    )
+                  else
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 19, color: Color(0xFF475569)),
+                          onPressed: () => _showComponentDialog(existing: c),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.delete_outline, size: 19, color: Colors.redAccent),
+                          onPressed: () => _deleteComponent(c),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CALCULATION',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isRule
+                                ? '${c['calc_label'] ?? ''}'
+                                : (isFixed ? 'Fixed Amount' : '% of Basic'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text(
+                          'AMOUNT / %',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          valText,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -347,15 +665,16 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
           ),
           child: Column(
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+                  color: Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
+                  border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                 ),
                 child: const Row(
                   children: [
@@ -369,15 +688,21 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                 ),
               ),
               ...list.map((c) {
+                final isRule = c['is_read_only_rule'] == true;
                 final isFixed = c['calc_mode'] == 'FIXED';
-                final valText = isFixed
-                    ? '₹${_num(c['default_value']).toStringAsFixed(0)}'
-                    : '${_num(c['default_value']).toStringAsFixed(1)}%';
+                final calcText = isRule
+                    ? '${c['calc_label'] ?? ''}'
+                    : (isFixed ? 'Fixed Amount' : '% of Basic');
+                final valText = isRule
+                    ? '${c['value_label'] ?? ''}'
+                    : (isFixed
+                        ? '₹${_num(c['default_value']).toStringAsFixed(0)}'
+                        : '${_num(c['default_value']).toStringAsFixed(1)}%');
                 final active = c['is_active'] == 1;
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                    border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
                   ),
                   child: Row(
                     children: [
@@ -394,7 +719,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                       Expanded(flex: 2, child: Text('${c['component_type']}', style: const TextStyle(fontSize: 12.5))),
                       Expanded(
                         flex: 2,
-                        child: Text(isFixed ? 'Fixed Amount' : '% of Basic', style: const TextStyle(fontSize: 12.5)),
+                        child: Text(calcText, style: const TextStyle(fontSize: 12.5)),
                       ),
                       Expanded(
                         flex: 2,
@@ -413,21 +738,42 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                       ),
                       SizedBox(
                         width: 104,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            IconButton(
-                              tooltip: 'Edit',
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              onPressed: () => _showComponentDialog(existing: c),
-                            ),
-                            IconButton(
-                              tooltip: 'Remove',
-                              icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
-                              onPressed: () => _deleteComponent(c),
-                            ),
-                          ],
-                        ),
+                        child: isRule
+                            ? Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.lock_outline_rounded, size: 12, color: Color(0xFF64748B)),
+                                        SizedBox(width: 4),
+                                        Text('Rule', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Edit',
+                                    icon: const Icon(Icons.edit_outlined, size: 18),
+                                    onPressed: () => _showComponentDialog(existing: c),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Remove',
+                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                                    onPressed: () => _deleteComponent(c),
+                                  ),
+                                ],
+                              ),
                       ),
                     ],
                   ),

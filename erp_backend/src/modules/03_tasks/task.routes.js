@@ -15,8 +15,9 @@ router.post('/', taskController.createTask);
 router.get('/', taskController.getTasks);
 router.get('/:id', taskController.getTaskDetails);
 
-// 3. Task ka status badalna (PUT)
+// 3. Task ka status & priority badalna (PUT)
 router.put('/:id/status', taskController.updateTaskStatus);
+router.put('/:id/priority', taskController.updateTaskPriority);
 
 // 3B. Review approval flow (POST)
 router.post('/:id/approve', taskController.approveTask);
