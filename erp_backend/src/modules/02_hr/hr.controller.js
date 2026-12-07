@@ -792,25 +792,41 @@ exports.uploadBiometricSheet = async (req, res) => {
         }
       }
 
-      // Match employee by biometric code within the same company only.
+      // Match employee within the same company only (strict tenant isolation).
       const bioCodeNoZero = bioCode.replace(/^0+/, '');
+      const trimmedName = userName ? String(userName).trim() : '';
       let empRows = [];
 
       const [byCode] = await db.query(
         `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
-         WHERE (biometric_emp_code = ? OR emp_code = ? OR biometric_emp_code = ? OR emp_code = ?)
-           AND (company_id = ? OR company_id IS NULL)`,
-        [bioCode, bioCode, bioCodeNoZero, bioCodeNoZero, companyId]
+         WHERE company_id = ?
+           AND (biometric_emp_code = ? OR emp_code = ? OR biometric_emp_code = ? OR emp_code = ?)`,
+        [companyId, bioCode, bioCode, bioCodeNoZero, bioCodeNoZero]
       );
       empRows = byCode;
 
-      if (empRows.length === 0 && userName && String(userName).trim() !== '') {
-        const trimmedName = String(userName).trim();
+      // If Excel has a staff name and byCode matched a different person (e.g. Excel ID 1 is 'HR' while company Emp 1 is 'pm'),
+      // prefer an exact full_name match within the same company when available.
+      if (trimmedName !== '' && empRows.length > 0) {
+        const matchedName = String(empRows[0].full_name || '').trim().toLowerCase();
+        if (matchedName !== trimmedName.toLowerCase()) {
+          const [exactByName] = await db.query(
+            `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
+             WHERE company_id = ? AND LOWER(TRIM(full_name)) = LOWER(?)
+             LIMIT 1`,
+            [companyId, trimmedName]
+          );
+          if (exactByName.length > 0) {
+            empRows = exactByName;
+          }
+        }
+      }
+
+      if (empRows.length === 0 && trimmedName !== '') {
         const [byName] = await db.query(
           `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
-           WHERE (full_name LIKE ? OR full_name LIKE ?)
-             AND (company_id = ? OR company_id IS NULL)`,
-          [`%${trimmedName}%`, trimmedName, companyId]
+           WHERE company_id = ? AND (full_name LIKE ? OR full_name LIKE ?)`,
+          [companyId, `%${trimmedName}%`, trimmedName]
         );
         const exact = byName.filter(
           (emp) => String(emp.full_name).trim().toLowerCase() === trimmedName.toLowerCase(),
@@ -836,9 +852,13 @@ exports.uploadBiometricSheet = async (req, res) => {
       const employeeId = employee.employee_id;
       const attSettings = await getOrCreateAttendanceSettings(companyId);
 
-      // Prefer the sheet's own status; otherwise derive it from rules & leaves.
-      let status = normaliseSheetStatus(getNormalizedValue(rawRow, ['status']));
-      if (!status) {
+      // Always evaluate Attendance Settings rules when punches exist (do not bypass rules with raw Excel status)
+      const sheetStatus = normaliseSheetStatus(getNormalizedValue(rawRow, ['status']));
+      let status = '';
+      const hasPunches = Boolean(inTime || outTime || workMinutes > 0);
+      if (!hasPunches && sheetStatus && ['Weekly Off', 'On Leave', 'Holiday'].includes(sheetStatus)) {
+        status = sheetStatus;
+      } else {
         let isApprovedLeave = false;
         if (Number(attSettings.enable_leave_integration ?? 1) === 1) {
           try {
@@ -2378,8 +2398,8 @@ exports.updateEmployeeStatus = async (req, res) => {
       const params = [];
 
       if (companyId) {
-        // ATTENDANCE has no company_id column; tenant scope comes from EMPLOYEE.
-        query += ` AND (e.company_id = ? OR e.company_id IS NULL)`;
+        // ATTENDANCE tenant scope comes strictly from EMPLOYEE.company_id.
+        query += ` AND e.company_id = ?`;
         params.push(companyId);
       }
 
