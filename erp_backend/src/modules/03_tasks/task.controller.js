@@ -1,6 +1,7 @@
 const db = require('../../config/db');
 const jwt = require('jsonwebtoken');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
+const { effectivePermissions } = require('../../utils/auth');
 const {
   normalizeEmployeeIds,
   normalizeStatus,
@@ -615,7 +616,7 @@ exports.updateTask = async (req, res) => {
     const { assigned_to, assignees, reviewers, project_id, title, description, priority, status, due_date, estimated_hours } = req.body;
 
     // Fetch existing task
-    const [existingTasks] = await db.query('SELECT task_id, assigned_to, status FROM task WHERE task_id = ?', [id]);
+    const [existingTasks] = await db.query('SELECT task_id, assigned_to, assigned_by, status FROM task WHERE task_id = ?', [id]);
     if (existingTasks.length === 0) {
       return res.status(404).json({ success: false, message: 'Task not found!' });
     }
@@ -624,19 +625,39 @@ exports.updateTask = async (req, res) => {
     // Resolve requester once for all checks
     const requester = await resolveRequesterInfo(req);
 
-    // PERMISSION CHECK: Only the assigned employee (self-assigned task owner) OR Admin can edit this task!
+    // PERMISSION CHECK: Admin, users with tasks_edit permission, task assigner (assigned_by), or assigned employee can edit.
     if (!requester.isSuperAdmin) {
-      const [assigneeRows] = await db.query('SELECT employee_id FROM task_assignees WHERE task_id = ?', [id]);
-      const assigneeIds = new Set(
-        [existing.assigned_to, ...assigneeRows.map(r => r.employee_id)]
-          .filter(e => e !== null && e !== undefined)
-          .map(e => parseInt(e, 10))
+      let hasTasksEditPerm = false;
+      try {
+        const permReq = {
+          user: {
+            employeeId: requester.employeeId || null,
+            role: requester.role || '',
+          },
+        };
+        const perms = await effectivePermissions(permReq);
+        hasTasksEditPerm = perms.tasks_edit === true;
+      } catch (_) {}
+
+      const isAssigner = Boolean(
+        requester.employeeId &&
+        existing.assigned_by &&
+        Number(existing.assigned_by) === Number(requester.employeeId)
       );
-      if (!requester.employeeId || !assigneeIds.has(requester.employeeId)) {
-        return res.status(403).json({
-          success: false,
-          message: 'Access Denied: Only the assigned employee or admin can edit this task!'
-        });
+
+      if (!hasTasksEditPerm && !isAssigner) {
+        const [assigneeRows] = await db.query('SELECT employee_id FROM task_assignees WHERE task_id = ?', [id]);
+        const assigneeIds = new Set(
+          [existing.assigned_to, ...assigneeRows.map(r => r.employee_id)]
+            .filter(e => e !== null && e !== undefined)
+            .map(e => parseInt(e, 10))
+        );
+        if (!requester.employeeId || !assigneeIds.has(requester.employeeId)) {
+          return res.status(403).json({
+            success: false,
+            message: 'Access Denied: Only the assigned employee, task assigner, or a manager with Edit Tasks permission can edit this task!'
+          });
+        }
       }
     }
 
