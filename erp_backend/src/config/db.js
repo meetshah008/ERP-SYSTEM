@@ -183,6 +183,12 @@ async function testConnection() {
                     { name: 'overtime_fixed_hourly_rate', sql: 'DECIMAL(10,2) NOT NULL DEFAULT 0.00' },
                     { name: 'enable_leave_integration', sql: 'TINYINT(1) NOT NULL DEFAULT 1' },
                     { name: 'auto_sync_payroll_deduction', sql: 'TINYINT(1) NOT NULL DEFAULT 1' },
+                    { name: 'enable_working_hours_rule', sql: 'TINYINT(1) NOT NULL DEFAULT 1' },
+                    { name: 'working_hours_grace_minutes', sql: 'INT NOT NULL DEFAULT 0' },
+                    { name: 'below_half_day_status', sql: "VARCHAR(20) NOT NULL DEFAULT 'Absent'" },
+                    { name: 'enable_late_rule', sql: 'TINYINT(1) NOT NULL DEFAULT 1' },
+                    { name: 'weekly_off_status', sql: "VARCHAR(20) NOT NULL DEFAULT 'Weekly Off'" },
+                    { name: 'leave_override_status', sql: "VARCHAR(20) NOT NULL DEFAULT 'On Leave'" },
                   ]) {
                     try {
                       await connection.query(`ALTER TABLE attendance_settings ADD COLUMN ${col.name} ${col.sql}`);

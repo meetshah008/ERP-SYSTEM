@@ -24,10 +24,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   static const Color _blueT = Color(0xFFEAF0FE);
 
   bool _loading = true;
-  String _scope = 'all'; // all | team | mine
-  String _kind = 'all'; // all | leave | access
-  String _status = 'pending'; // all | pending | approved | rejected
-  Map<String, dynamic> _teamSummary = {};
+  final String _kind = 'access'; // non-leave requests (Module Access & future ERP requests)
   List<Map<String, dynamic>> _requests = [];
   int? _currentUserId;
 
@@ -47,7 +44,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
     if (mounted) setState(() => _loading = true);
     try {
       final uri = Uri.parse(
-        '${ApiClient.baseUrl}/hr/requests?scope=$_scope&kind=$_kind&status=$_status',
+        '${ApiClient.baseUrl}/hr/requests?scope=all&kind=$_kind&status=all',
       );
       final res = await ApiClient.get(uri);
       if (!mounted) return;
@@ -55,9 +52,6 @@ class _RequestsScreenState extends State<RequestsScreen> {
         final decoded = jsonDecode(res.body);
         final data = decoded['data'] as Map<String, dynamic>? ?? {};
         setState(() {
-          _teamSummary = Map<String, dynamic>.from(
-            (data['team_summary'] as Map?) ?? {},
-          );
           _requests = ((data['requests'] as List?) ?? [])
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
@@ -133,11 +127,6 @@ class _RequestsScreenState extends State<RequestsScreen> {
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subColor = isDark ? Colors.white70 : const Color(0xFF64748B);
 
-    final directReports = (_teamSummary['direct_reports_count'] as num?)?.toInt() ?? 0;
-    final onLeaveToday = (_teamSummary['on_leave_today_count'] as num?)?.toInt() ?? 0;
-    final pendingTeam = (_teamSummary['pending_team_total'] as num?)?.toInt() ?? 0;
-    final isManager = _teamSummary['is_manager'] == true;
-
     return Container(
       color: bg,
       padding: const EdgeInsets.all(20),
@@ -160,7 +149,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Unified inbox for Leave, Module Access, and Manager-routed requests',
+                    'Module Access and general ERP approval requests (Leaves are in Staff Leaves)',
                     style: TextStyle(fontSize: 13, color: subColor),
                   ),
                 ],
@@ -173,111 +162,13 @@ class _RequestsScreenState extends State<RequestsScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          if (isManager || directReports > 0) ...[
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _summaryChip(
-                  'Employees Under Me',
-                  '$directReports',
-                  Icons.groups_outlined,
-                  _blue,
-                  card,
-                  border,
-                  titleColor,
-                  subColor,
-                ),
-                _summaryChip(
-                  'Team On Leave Today',
-                  '$onLeaveToday',
-                  Icons.event_busy_outlined,
-                  onLeaveToday > 0 ? _amber : _em,
-                  card,
-                  border,
-                  titleColor,
-                  subColor,
-                ),
-                _summaryChip(
-                  'Pending Team Requests',
-                  '$pendingTeam',
-                  Icons.pending_actions_outlined,
-                  pendingTeam > 0 ? _red : _em,
-                  card,
-                  border,
-                  titleColor,
-                  subColor,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _filterGroup(
-                  'Scope:',
-                  [
-                    ('all', 'All'),
-                    if (isManager) ('team', 'My Team'),
-                    ('mine', 'My Requests'),
-                  ],
-                  _scope,
-                  (v) {
-                    setState(() => _scope = v);
-                    _fetchRequests();
-                  },
-                  isDark,
-                ),
-                _filterGroup(
-                  'Type:',
-                  [
-                    ('all', 'All'),
-                    ('leave', 'Leaves'),
-                    ('access', 'Module Access'),
-                  ],
-                  _kind,
-                  (v) {
-                    setState(() => _kind = v);
-                    _fetchRequests();
-                  },
-                  isDark,
-                ),
-                _filterGroup(
-                  'Status:',
-                  [
-                    ('pending', 'Pending'),
-                    ('approved', 'Approved'),
-                    ('rejected', 'Rejected'),
-                    ('all', 'All'),
-                  ],
-                  _status,
-                  (v) {
-                    setState(() => _status = v);
-                    _fetchRequests();
-                  },
-                  isDark,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: _em))
                 : _requests.isEmpty
                     ? Center(
                         child: Text(
-                          'No requests match the selected filters.',
+                          'No requests yet.',
                           style: TextStyle(color: subColor, fontSize: 14),
                         ),
                       )
@@ -296,94 +187,6 @@ class _RequestsScreenState extends State<RequestsScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _summaryChip(
-    String label,
-    String value,
-    IconData icon,
-    Color accent,
-    Color card,
-    Color border,
-    Color titleColor,
-    Color subColor,
-  ) {
-    return Container(
-      width: 220,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: accent, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: titleColor,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 12, color: subColor),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _filterGroup(
-    String label,
-    List<(String, String)> options,
-    String current,
-    ValueChanged<String> onSelected,
-    bool isDark,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white70 : const Color(0xFF475569),
-          ),
-        ),
-        const SizedBox(width: 6),
-        for (final opt in options) ...[
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
-              selected: current == opt.$1,
-              selectedColor: _em.withValues(alpha: 0.18),
-              onSelected: (_) => onSelected(opt.$1),
-            ),
-          ),
-        ],
-      ],
     );
   }
 

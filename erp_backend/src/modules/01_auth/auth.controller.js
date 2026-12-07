@@ -42,11 +42,16 @@ exports.registerCompany = async (req, res) => {
 
     await connection.beginTransaction();
 
-    // A. Check if company or email already exists
+    // A. Check if company code or email already exists
     const [existingUser] = await connection.query('SELECT user_id FROM USER WHERE email = ?', [admin_email]);
     if (existingUser.length > 0) {
       await connection.rollback();
       return res.status(400).json({ success: false, message: 'Email is already registered.' });
+    }
+    const [existingCompany] = await connection.query('SELECT company_id FROM COMPANY WHERE company_code = ?', [company_code]);
+    if (existingCompany.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({ success: false, message: `Company code "${company_code}" is already in use. Please enter a unique code.` });
     }
 
     // B. Insert Company
@@ -82,20 +87,7 @@ exports.registerCompany = async (req, res) => {
       [companyId, first_branch_name || 'Main Headquarter', 'Default Location']
     );
 
-    // F. Create Initial Employee Record for Super Admin (department is NULL by default so Departments count is 0)
-    try {
-      const adminDisplayName = admin_name && admin_name.trim() ? admin_name.trim() : (admin_email.split('@')[0]);
-      const cleanName = adminDisplayName.charAt(0).toUpperCase() + adminDisplayName.slice(1);
-      await connection.query(
-        `INSERT INTO EMPLOYEE (company_id, user_id, branch_id, department_id, emp_code, full_name, designation, role, email, status, join_date, employment_type)
-         VALUES (?, ?, ?, NULL, 'ADM-001', ?, 'System Administrator', 'Super Admin', ?, 'active', CURDATE(), 'Permanent')`,
-        [companyId, userResult.insertId, branchResult.insertId || 1, cleanName, admin_email]
-      );
-    } catch (empErr) {
-      console.error('Error creating super admin employee:', empErr.message);
-    }
-
-    // Commit Transaction
+    // Commit Transaction (Admin EMPLOYEE profile is filled after first login)
     await connection.commit();
 
     // Generate JWT Token
@@ -166,13 +158,13 @@ exports.login = async (req, res) => {
     // Update last login
     await db.query('UPDATE USER SET last_login = NOW() WHERE user_id = ?', [user.user_id]);
 
-    // 🔍 Resolve / Link Employee Record
+    // 🔍 Resolve / Link Employee Record (do NOT auto-create dummy Admin employee)
     let employeeId = null;
     let employeeFullName = null;
     try {
-      let [empRows] = await db.query(
-        'SELECT employee_id, user_id, full_name FROM EMPLOYEE WHERE user_id = ? OR email = ? LIMIT 1',
-        [user.user_id, user.email]
+      const [empRows] = await db.query(
+        'SELECT employee_id, user_id, full_name FROM EMPLOYEE WHERE company_id = ? AND (user_id = ? OR LOWER(email) = LOWER(?)) LIMIT 1',
+        [user.company_id, user.user_id, user.email]
       );
       if (empRows.length > 0) {
         employeeId = empRows[0].employee_id;
@@ -180,24 +172,13 @@ exports.login = async (req, res) => {
         if (!empRows[0].user_id) {
           await db.query('UPDATE EMPLOYEE SET user_id = ? WHERE employee_id = ?', [user.user_id, employeeId]);
         }
-      } else {
-        // Auto-create employee record for this user if missing
-        const rawName = user.email ? user.email.split('@')[0] : 'Admin';
-        const cleanName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-        const isSuper = user.role_name === 'Super Admin' || user.role_name === 'Admin';
-        const empCode = `${isSuper ? 'ADM' : 'EMP'}-${String(user.user_id).padStart(3, '0')}`;
-        const desig = isSuper ? 'System Administrator' : (user.role_name || 'Staff');
-        const [insEmp] = await db.query(
-          `INSERT INTO EMPLOYEE (user_id, branch_id, emp_code, full_name, designation, role, email, status, join_date, employment_type)
-           VALUES (?, 1, ?, ?, ?, ?, ?, 'active', CURDATE(), 'Permanent')`,
-          [user.user_id, empCode, cleanName, desig, user.role_name, user.email]
-        );
-        employeeId = insEmp.insertId;
-        employeeFullName = cleanName;
       }
     } catch (e) {
       console.warn('Error resolving employee record:', e.message);
     }
+
+    const isSuperAdmin = (user.role_name || '').trim().toLowerCase().includes('admin');
+    const needsEmployeeProfile = Boolean(isSuperAdmin && !employeeId);
 
     // Issue Token
     const token = jwt.sign(
@@ -262,8 +243,8 @@ exports.login = async (req, res) => {
          role: user.role_name,
          companyId: user.company_id,
          companyName: user.company_name,
-
-         employee_id: employeeId
+         employee_id: employeeId,
+         needs_employee_profile: needsEmployeeProfile
        },
        permissions
      }
@@ -272,5 +253,183 @@ exports.login = async (req, res) => {
   } catch (error) {
     console.error('Login Error:', error);
     return res.status(500).json({ success: false, message: 'Internal Server Error', error: error.message });
+  }
+};
+
+// 3. COMPLETE ADMIN EMPLOYEE PROFILE AFTER FIRST LOGIN
+exports.completeAdminProfile = async (req, res) => {
+  try {
+    const userId = req.user?.userId;
+    const companyId = req.user?.companyId;
+    const roleName = req.user?.role || 'Super Admin';
+    if (!userId || !companyId) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+
+    const {
+      full_name,
+      emp_code,
+      designation,
+      department_id,
+      department_name,
+      phone,
+      join_date,
+      salary_base,
+      salary_grade,
+      weekly_off,
+      employment_type,
+      biometric_emp_code,
+      leave_balance_casual,
+      leave_balance_sick,
+      leave_balance_paid,
+    } = req.body || {};
+
+    if (!full_name || !String(full_name).trim() || !emp_code || !String(emp_code).trim()) {
+      return res.status(400).json({ success: false, message: 'Full Name and Employee Code are required.' });
+    }
+
+    const [userRows] = await db.query(
+      'SELECT user_id, email FROM USER WHERE user_id = ? AND company_id = ? LIMIT 1',
+      [userId, companyId]
+    );
+    if (userRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    const userEmail = userRows[0].email;
+
+    let branchId = 1;
+    try {
+      const [bRows] = await db.query('SELECT branch_id FROM BRANCH WHERE company_id = ? ORDER BY branch_id ASC LIMIT 1', [companyId]);
+      if (bRows.length > 0) branchId = bRows[0].branch_id;
+    } catch (_) {}
+
+    let resolvedDeptId = department_id ? parseInt(department_id, 10) : null;
+    if (!resolvedDeptId && department_name && String(department_name).trim()) {
+      const cleanDept = String(department_name).trim();
+      const [dRows] = await db.query(
+        'SELECT department_id FROM DEPARTMENT WHERE company_id = ? AND LOWER(name) = LOWER(?) LIMIT 1',
+        [companyId, cleanDept]
+      );
+      if (dRows.length > 0) {
+        resolvedDeptId = dRows[0].department_id;
+      } else {
+        const [insDept] = await db.query(
+          'INSERT INTO DEPARTMENT (company_id, name) VALUES (?, ?)',
+          [companyId, cleanDept]
+        );
+        resolvedDeptId = insDept.insertId;
+      }
+    }
+
+    const [existingEmp] = await db.query(
+      'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND (user_id = ? OR LOWER(email) = LOWER(?)) LIMIT 1',
+      [companyId, userId, userEmail]
+    );
+
+    const cleanName = String(full_name).trim();
+    const cleanCode = String(emp_code).trim().toUpperCase();
+
+    // Friendly check for duplicate emp_code / biometric_emp_code within this company only
+    const bioTrimmed = biometric_emp_code ? String(biometric_emp_code).trim() : null;
+    const [dupRows] = await db.query(
+      'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND (emp_code = ? OR (? IS NOT NULL AND biometric_emp_code = ?)) AND (user_id IS NULL OR user_id != ?) LIMIT 1',
+      [companyId, cleanCode, bioTrimmed, bioTrimmed, userId]
+    );
+    if (dupRows.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Employee Code or Biometric Machine ID is already in use. Please enter a unique value.',
+      });
+    }
+    const cleanDesig = (designation && String(designation).trim()) ? String(designation).trim() : 'System Administrator';
+    const cleanSalary = salary_base !== undefined && salary_base !== '' && salary_base !== null ? parseFloat(salary_base) : 0;
+    const cleanJoinDate = join_date || new Date().toISOString().split('T')[0];
+    const cleanCasual = leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual, 10) : 12;
+    const cleanSick = leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick, 10) : 8;
+    const cleanPaid = leave_balance_paid !== undefined && leave_balance_paid !== '' ? parseInt(leave_balance_paid, 10) : 15;
+    const perDayDeduction = cleanSalary > 0 ? Number((cleanSalary / 30).toFixed(2)) : 0;
+
+    let employeeId;
+    if (existingEmp.length > 0) {
+      employeeId = existingEmp[0].employee_id;
+      await db.query(
+        `UPDATE EMPLOYEE SET
+          user_id = ?, department_id = ?, emp_code = ?, biometric_emp_code = ?,
+          full_name = ?, designation = ?, phone = ?, join_date = ?,
+          employment_type = ?, weekly_off = ?, salary_grade = ?, salary_base = ?,
+          leave_balance_casual = ?, leave_balance_sick = ?, leave_balance_paid = ?,
+          unpaid_leave_per_day_deduction = ?
+         WHERE employee_id = ?`,
+        [
+          userId,
+          resolvedDeptId,
+          cleanCode,
+          biometric_emp_code ? String(biometric_emp_code).trim() : null,
+          cleanName,
+          cleanDesig,
+          phone ? String(phone).trim() : null,
+          cleanJoinDate,
+          employment_type || 'Permanent',
+          weekly_off || 'Sunday',
+          salary_grade || 'Grade A',
+          cleanSalary,
+          cleanCasual,
+          cleanSick,
+          cleanPaid,
+          perDayDeduction,
+          employeeId,
+        ]
+      );
+    } else {
+      const [ins] = await db.query(
+        `INSERT INTO EMPLOYEE
+         (company_id, user_id, branch_id, department_id, emp_code, biometric_emp_code, full_name, designation, role, phone, email, join_date, status,
+          employment_type, weekly_off, salary_grade, salary_base,
+          leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_per_day_deduction)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          companyId,
+          userId,
+          branchId,
+          resolvedDeptId,
+          cleanCode,
+          biometric_emp_code ? String(biometric_emp_code).trim() : null,
+          cleanName,
+          cleanDesig,
+          roleName,
+          phone ? String(phone).trim() : null,
+          userEmail,
+          cleanJoinDate,
+          employment_type || 'Permanent',
+          weekly_off || 'Sunday',
+          salary_grade || 'Grade A',
+          cleanSalary,
+          cleanCasual,
+          cleanSick,
+          cleanPaid,
+          perDayDeduction,
+        ]
+      );
+      employeeId = ins.insertId;
+    }
+
+    const token = jwt.sign(
+      { userId, companyId, role: roleName, employeeId },
+      process.env.JWT_SECRET || 'secret',
+      { expiresIn: '7d' }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Admin profile saved successfully!',
+      data: {
+        token,
+        employee_id: employeeId,
+        fullName: cleanName,
+      },
+    });
+  } catch (error) {
+    console.error('completeAdminProfile error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to save admin profile.', error: error.message });
   }
 };

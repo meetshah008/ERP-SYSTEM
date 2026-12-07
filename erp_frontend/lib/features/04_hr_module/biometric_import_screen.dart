@@ -234,9 +234,10 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
           if (mounted) setState(() => _uploadSnackbarActive = false);
         });
         // Explicit safety net: some web builds keep an action SnackBar visible
-        // after its duration, so hide it if it is still ours.
+        // after its duration, so close this specific controller even if the
+        // user already navigated away from the screen.
         Future.delayed(const Duration(seconds: 4), () {
-          if (mounted && _uploadSnackbarActive) messenger.hideCurrentSnackBar();
+          snackbarController.close();
         });
       } else {
         setState(() {

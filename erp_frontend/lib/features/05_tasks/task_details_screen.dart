@@ -1454,23 +1454,72 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                         icon: const Icon(Icons.edit_note_rounded, color: Color(0xFF2563EB)),
                         tooltip: 'Edit Task Details',
                         onPressed: () async {
-                          final res = await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TaskFormScreen(
-                                task: _task,
-                                projects: _projects,
-                                employees: _employees,
-                                onTaskSaved: () {
-                                  _fetchTaskDetails();
-                                  widget.onTaskUpdated?.call();
-                                },
-                              ),
-                            ),
+                          final rootNav = Navigator.of(context, rootNavigator: true);
+                          final hostContext = rootNav.context;
+                          final onUpdated = widget.onTaskUpdated;
+                          final taskData = _task;
+                          final projectsList = _projects;
+                          final employeesList = _employees;
+
+                          if (Navigator.canPop(context)) {
+                            Navigator.pop(context);
+                          }
+
+                          final formWidget = TaskFormScreen(
+                            task: taskData,
+                            projects: projectsList,
+                            employees: employeesList,
+                            isDrawer: true,
+                            onTaskSaved: () {
+                              onUpdated?.call();
+                            },
                           );
+                          final isDesktop = MediaQuery.sizeOf(hostContext).width >= 900;
+                          final res = isDesktop
+                              ? await showGeneralDialog<bool>(
+                                  context: hostContext,
+                                  barrierDismissible: true,
+                                  barrierLabel: 'Close drawer',
+                                  barrierColor: const Color(0x59101714),
+                                  transitionDuration: const Duration(milliseconds: 220),
+                                  pageBuilder: (ctx, _, __) => Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: Container(
+                                        width: 440,
+                                        height: double.infinity,
+                                        decoration: const BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border(
+                                            left: BorderSide(color: Color(0xFFCBD5E1), width: 1.0),
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Color(0x24101714),
+                                              blurRadius: 36,
+                                              offset: Offset(-10, 0),
+                                            ),
+                                          ],
+                                        ),
+                                        child: formWidget,
+                                      ),
+                                    ),
+                                  ),
+                                  transitionBuilder: (ctx, anim, _, page) {
+                                    final offset = Tween<Offset>(
+                                      begin: const Offset(1, 0),
+                                      end: Offset.zero,
+                                    ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
+                                    return SlideTransition(position: offset, child: page);
+                                  },
+                                )
+                              : await Navigator.push<bool>(
+                                  hostContext,
+                                  MaterialPageRoute(builder: (_) => formWidget),
+                                );
                           if (res == true) {
-                            _fetchTaskDetails();
-                            widget.onTaskUpdated?.call();
+                            onUpdated?.call();
                           }
                         },
                       ),
@@ -2096,27 +2145,52 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: cardBorder),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
-                    child: Text(
-                      worker.toString().isNotEmpty ? worker.toString()[0].toUpperCase() : 'W',
-                      style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
+                  Row(
+                    children: [
+                      const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFF10B981)),
+                      const SizedBox(width: 6),
+                      Text('Assigned To', style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.bold)),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Assigned To', style: TextStyle(color: textSub, fontSize: 11, fontWeight: FontWeight.w500)),
-                        const SizedBox(height: 2),
-                        Text(worker.toString(), style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.bold)),
-                        Text('$empCode • $desig', style: TextStyle(color: textSub, fontSize: 11.5)),
-                      ],
-                    ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+                        child: Text(
+                          worker.toString().isNotEmpty ? worker.toString()[0].toUpperCase() : 'W',
+                          style: const TextStyle(color: Color(0xFF10B981), fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              worker.toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$empCode • $desig',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: textSub, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2174,7 +2248,18 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           ),
         ];
 
-        return isNarrow ? Column(children: children) : Row(children: children);
+        if (isNarrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        );
       },
     );
   }

@@ -217,6 +217,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       _fetchEmployees(),
       _fetchDepartments(),
     ]);
+    if (!mounted) return;
     setState(() => _isLoading = false);
   }
 
@@ -241,7 +242,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final res = await ApiClient.get(Uri.parse(url));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['success'] == true) {
+        if (data['success'] == true && mounted) {
           setState(() => _projects = data['data'] ?? []);
         }
       }
@@ -269,7 +270,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final res = await ApiClient.get(Uri.parse(url));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['success'] == true) {
+        if (data['success'] == true && mounted) {
           setState(() => _allTasks = data['data'] ?? []);
         }
       }
@@ -282,7 +283,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final res = await ApiClient.get(Uri.parse('$_apiHost/api/hr/departments'));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['success'] == true) {
+        if (data['success'] == true && mounted) {
           setState(() => _departments = data['data'] ?? []);
         }
       }
@@ -671,7 +672,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final res = await ApiClient.get(Uri.parse('$_apiHost/api/hr/employees'));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['success'] == true) {
+        if (data['success'] == true && mounted) {
           setState(() => _employees = data['data'] ?? []);
         }
       }
@@ -700,7 +701,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final res = await ApiClient.get(Uri.parse(url));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        if (data['success'] == true) {
+        if (data['success'] == true && mounted) {
           setState(() {
             _projectDetails = data['data'];
             _isLoadingDetails = false;
@@ -1381,61 +1382,51 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  // ================= ✏️ EDIT TASK (DEDICATED FULL SCREEN) =================
-  void _openEditTaskDialog(Map<String, dynamic> task) async {
+  // ================= ✏️ EDIT TASK (SIDE DRAWER) =================
+  void _openEditTaskDialog(Map<String, dynamic> task) {
     final prjId = task['project_id'] != null ? int.tryParse(task['project_id'].toString()) : null;
-    final res = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TaskFormScreen(
-          task: task,
-          preselectedProjectId: prjId,
-          projectDetails: (_selectedProject != null && _selectedProject!['project_id'] == prjId) ? _projectDetails : null,
-          projects: _projects,
-          employees: _employees,
-          onTaskSaved: () {
-            _refreshAll();
-            if (_selectedProject != null) {
-              _fetchProjectDetails(_selectedProject!['project_id']);
-            }
-          },
-        ),
+    final prj = _projects
+        .where((p) => p['project_id'] == prjId)
+        .map((p) => Map<String, dynamic>.from(p as Map))
+        .firstOrNull;
+    _openSideDrawer(
+      TaskFormScreen(
+        task: task,
+        preselectedProjectId: prjId,
+        preselectedProject: prj,
+        projectDetails: (_selectedProject != null && _selectedProject!['project_id'] == prjId) ? _projectDetails : null,
+        projects: _projects,
+        employees: _employees,
+        isDrawer: true,
+        onTaskSaved: () {
+          _refreshAll();
+          if (_selectedProject != null) {
+            _fetchProjectDetails(_selectedProject!['project_id']);
+          }
+        },
       ),
     );
-    if (res == true) {
-      _refreshAll();
-      if (_selectedProject != null) {
-        _fetchProjectDetails(_selectedProject!['project_id']);
-      }
-    }
   }
 
-  // ================= 🔍 FULL TASK DETAILS & CHECKLIST MODAL =================
+  // ================= 🔍 FULL TASK DETAILS & CHECKLIST (SIDE DRAWER) =================
   
   void _openAddSubtaskDialog(dynamic taskId, String? taskTitle) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TaskDetailsScreen(
-          taskId: taskId,
-          projectId: _selectedProject?['project_id'],
-          employees: _employees,
-          canEdit: _canEditTask,
-          canDelete: _canDeleteTask,
-          onTaskUpdated: () {
-            _refreshAll();
-            if (_selectedProject != null) {
-              _fetchProjectDetails(_selectedProject!['project_id']);
-            }
-          },
-        ),
+    _openSideDrawer(
+      TaskDetailsScreen(
+        taskId: taskId,
+        projectId: _selectedProject?['project_id'],
+        employees: _employees,
+        canEdit: _canEditTask,
+        canDelete: _canDeleteTask,
+        onTaskUpdated: () {
+          _refreshAll();
+          if (_selectedProject != null) {
+            _fetchProjectDetails(_selectedProject!['project_id']);
+          }
+        },
       ),
-    ).then((_) {
-      _refreshAll();
-      if (_selectedProject != null) {
-        _fetchProjectDetails(_selectedProject!['project_id']);
-      }
-    });
+      width: 560,
+    );
   }
 
   void _openTaskDetailsDialog(dynamic task) {
@@ -1443,30 +1434,23 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     // Edit permission: Admin OR assigned employee (self-assigned task owner)
     final canEditThisTask = _canEditTask &&
         (_currentUserRole == 'Super Admin' || _currentUserRole == 'admin' || _isAssignedToTask(taskMap));
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TaskDetailsScreen(
-          taskId: taskMap['task_id'],
-          initialTask: taskMap,
-          projectId: taskMap['project_id'] ?? _selectedProject?['project_id'],
-          employees: _employees,
-          canEdit: canEditThisTask,
-          canDelete: _canDeleteTask,
-          onTaskUpdated: () {
-            _refreshAll();
-            if (_selectedProject != null) {
-              _fetchProjectDetails(_selectedProject!['project_id']);
-            }
-          },
-        ),
+    _openSideDrawer(
+      TaskDetailsScreen(
+        taskId: taskMap['task_id'],
+        initialTask: taskMap,
+        projectId: taskMap['project_id'] ?? _selectedProject?['project_id'],
+        employees: _employees,
+        canEdit: canEditThisTask,
+        canDelete: _canDeleteTask,
+        onTaskUpdated: () {
+          _refreshAll();
+          if (_selectedProject != null) {
+            _fetchProjectDetails(_selectedProject!['project_id']);
+          }
+        },
       ),
-    ).then((_) {
-      _refreshAll();
-      if (_selectedProject != null) {
-        _fetchProjectDetails(_selectedProject!['project_id']);
-      }
-    });
+      width: 560,
+    );
   }
 
   // ================= 📝 CREATE TASK (SIDE DRAWER) =================
@@ -2216,7 +2200,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // ================= 📂 VIEW A: SIMPLIFIED PROJECTS + TASKS BOARD =================
-  void _openSideDrawer(Widget child) {
+  void _openSideDrawer(Widget child, {double width = 440}) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 900;
     if (!isDesktop) {
       showModalBottomSheet(
@@ -2245,7 +2229,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         child: Material(
           color: Colors.transparent,
           child: Container(
-            width: 440,
+            width: width,
             height: double.infinity,
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -2275,26 +2259,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   void _openTaskDetailsDrawer(Map<String, dynamic> task) {
-    final project = _projects
-        .where((p) => p['project_id'] == task['project_id'])
-        .map((p) => Map<String, dynamic>.from(p as Map))
-        .firstOrNull;
-    _openSideDrawer(
-      TaskFormScreen(
-        task: task,
-        preselectedProjectId: task['project_id'] as int?,
-        preselectedProject: project,
-        projects: _projects,
-        employees: _employees,
-        isDrawer: true,
-        onTaskSaved: () {
-          _refreshAll();
-          if (_selectedProject != null) {
-            _fetchProjectDetails(_selectedProject!['project_id']);
-          }
-        },
-      ),
-    );
+    _openTaskDetailsDialog(task);
   }
 
   void _openMembersDrawer(Map<String, dynamic> project) {

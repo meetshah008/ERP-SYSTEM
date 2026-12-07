@@ -544,7 +544,8 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
         ? prjTasks.where((t) => _normTaskStatus(t['status']) == 'DONE').length
         : (prj['completed_tasks'] ?? 0) as int;
     final progress = totalTasks > 0 ? doneTasks / totalTasks : 0.0;
-    final memberCount = prj['team_count'] ??
+    final memberCount = prj['total_members'] ??
+        prj['team_count'] ??
         (prj['members'] is List ? (prj['members'] as List).length : 0);
 
     return InkWell(
@@ -614,7 +615,7 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Lead $lead Â· $client',
+              'Lead $lead · $client',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: textSub, fontSize: 12),
@@ -985,6 +986,8 @@ class ProjectMembersSideDrawer extends StatefulWidget {
 class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
   List<Map<String, dynamic>> _members = [];
   int? _selectedAddId;
+  bool _dropdownOpen = false;
+  final TextEditingController _memberSearchCtrl = TextEditingController();
   bool _loading = true;
   bool _saving = false;
 
@@ -992,6 +995,12 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
   void initState() {
     super.initState();
     _loadMembers();
+  }
+
+  @override
+  void dispose() {
+    _memberSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadMembers() async {
@@ -1104,7 +1113,7 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '$code Â· $name',
+                    '$code · $name',
                     style: const TextStyle(
                       color: Color(0xFF15803D),
                       fontSize: 12,
@@ -1216,46 +1225,244 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                     }),
                   if (widget.canEditProject && available.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<int>(
-                            key: ValueKey('add_member_${_selectedAddId}_${available.length}'),
-                            initialValue: available.any((e) => e['employee_id'] == _selectedAddId)
-                                ? _selectedAddId
-                                : null,
-                            decoration: const InputDecoration(
-                              hintText: 'Select member to add',
-                              isDense: true,
-                            ),
-                            items: available
-                                .map(
-                                  (e) => DropdownMenuItem<int>(
-                                    value: e['employee_id'] as int?,
-                                    child: Text('${e['full_name'] ?? ''}'),
+                    Builder(
+                      builder: (context) {
+                        const isDark = false;
+                        const border = Color(0xFFCBD5E1);
+                        const textTitle = Color(0xFF0F172A);
+                        const textSub = Color(0xFF64748B);
+                        final selectedEmp = available.cast<dynamic>().firstWhere(
+                              (e) => e['employee_id'] == _selectedAddId,
+                              orElse: () => null,
+                            );
+                        final query = _memberSearchCtrl.text.trim().toLowerCase();
+                        final filteredAvailable = available.where((e) {
+                          if (query.isEmpty) return true;
+                          final name = '${e['full_name'] ?? ''}'.toLowerCase();
+                          final code = '${e['emp_code'] ?? ''}'.toLowerCase();
+                          final dept = '${e['department_name'] ?? ''}'.toLowerCase();
+                          return name.contains(query) ||
+                              code.contains(query) ||
+                              dept.contains(query);
+                        }).toList();
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: _saving
+                                        ? null
+                                        : () => setState(() => _dropdownOpen = !_dropdownOpen),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 11,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? Colors.white.withValues(alpha: 0.04)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: _dropdownOpen
+                                              ? const Color(0xFF059669)
+                                              : border,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              selectedEmp != null
+                                                  ? '${selectedEmp['full_name'] ?? ''}'
+                                                  : 'Select member to add',
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                color: selectedEmp != null
+                                                    ? textTitle
+                                                    : textSub,
+                                                fontWeight: selectedEmp != null
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            _dropdownOpen
+                                                ? Icons.keyboard_arrow_up_rounded
+                                                : Icons.keyboard_arrow_down_rounded,
+                                            size: 20,
+                                            color: textSub,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                )
-                                .toList(),
-                            onChanged: _saving
-                                ? null
-                                : (v) => setState(() => _selectedAddId = v),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: (_selectedAddId == null || _saving)
-                              ? null
-                              : () {
-                                  final nextIds = [
-                                    ...existingIds,
-                                    _selectedAddId!,
-                                  ];
-                                  setState(() => _selectedAddId = null);
-                                  _saveMembers(nextIds);
-                                },
-                          child: Text(_saving ? '...' : 'Add'),
-                        ),
-                      ],
+                                ),
+                                const SizedBox(width: 8),
+                                ElevatedButton(
+                                  onPressed: (_selectedAddId == null || _saving)
+                                      ? null
+                                      : () {
+                                          final nextIds = [
+                                            ...existingIds,
+                                            _selectedAddId!,
+                                          ];
+                                          setState(() {
+                                            _selectedAddId = null;
+                                            _dropdownOpen = false;
+                                            _memberSearchCtrl.clear();
+                                          });
+                                          _saveMembers(nextIds);
+                                        },
+                                  child: Text(_saving ? '...' : 'Add'),
+                                ),
+                              ],
+                            ),
+                            if (_dropdownOpen) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF0F172A)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: border),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.08),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: TextField(
+                                        controller: _memberSearchCtrl,
+                                        autofocus: true,
+                                        onChanged: (_) => setState(() {}),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: textTitle,
+                                        ),
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          hintText: 'Search member...',
+                                          hintStyle: TextStyle(
+                                            fontSize: 12.5,
+                                            color: textSub,
+                                          ),
+                                          prefixIcon: Icon(
+                                            Icons.search_rounded,
+                                            size: 18,
+                                            color: textSub,
+                                          ),
+                                          suffixIcon: _memberSearchCtrl.text.isNotEmpty
+                                              ? IconButton(
+                                                  icon: Icon(
+                                                    Icons.close_rounded,
+                                                    size: 16,
+                                                    color: textSub,
+                                                  ),
+                                                  onPressed: () {
+                                                    _memberSearchCtrl.clear();
+                                                    setState(() {});
+                                                  },
+                                                )
+                                              : null,
+                                          contentPadding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 8,
+                                          ),
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(8),
+                                            borderSide: BorderSide(color: border),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(maxHeight: 220),
+                                      child: filteredAvailable.isEmpty
+                                          ? Padding(
+                                              padding: const EdgeInsets.all(14),
+                                              child: Text(
+                                                'No matching member found',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: textSub,
+                                                ),
+                                              ),
+                                            )
+                                          : ListView.builder(
+                                              shrinkWrap: true,
+                                              itemCount: filteredAvailable.length,
+                                              itemBuilder: (_, idx) {
+                                                final emp = filteredAvailable[idx];
+                                                final empId = emp['employee_id'] as int?;
+                                                final isSelected = empId == _selectedAddId;
+                                                final empCode = '${emp['emp_code'] ?? ''}'.trim();
+                                                return InkWell(
+                                                  onTap: () {
+                                                    setState(() {
+                                                      _selectedAddId = empId;
+                                                      _dropdownOpen = false;
+                                                    });
+                                                  },
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 10,
+                                                    ),
+                                                    color: isSelected
+                                                        ? const Color(0xFF059669).withValues(alpha: 0.1)
+                                                        : null,
+                                                    child: Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Text(
+                                                            '${emp['full_name'] ?? ''}',
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 13.5,
+                                                              fontWeight: isSelected
+                                                                  ? FontWeight.w700
+                                                                  : FontWeight.w500,
+                                                              color: textTitle,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        if (empCode.isNotEmpty)
+                                                          Text(
+                                                            empCode,
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              color: textSub,
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ],

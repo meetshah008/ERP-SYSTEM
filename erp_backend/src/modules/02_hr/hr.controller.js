@@ -17,6 +17,12 @@ const {
   countOverlappingTeamLeaves,
 } = require('../../utils/manager_routing');
 const {
+  toIntSetting,
+  toFloatSetting,
+  formatCutoffTime,
+  computeStatusFromRules,
+} = require('../../utils/attendance_rules');
+const {
   findHeaderIndex,
   unpackRows,
   formatPreviewValue,
@@ -155,23 +161,7 @@ exports.addEmployee = async (req, res) => {
       try { await db.query(colSql); } catch (_) {}
     }
 
-    // Check duplicate emp_code or biometric_emp_code
-    let checkSql = 'SELECT employee_id FROM EMPLOYEE WHERE emp_code = ?';
-    let checkParams = [emp_code];
-    if (biometric_emp_code && biometric_emp_code.toString().trim() !== '') {
-      checkSql += ' OR biometric_emp_code = ?';
-      checkParams.push(biometric_emp_code.toString().trim());
-    }
-    const [existing] = await db.query(checkSql, checkParams);
-
-    if (existing.length > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Employee Code or Biometric Machine ID already registered!'
-      });
-    }
-
-    // Resolve company_id & branch_id
+    // Resolve company_id & branch_id first so duplicate checks stay company-scoped
     let effCompanyId = resolveCompanyId(req) || company_id;
     let effBranchId = branch_id;
     if (!effCompanyId || !effBranchId) {
@@ -186,6 +176,23 @@ exports.addEmployee = async (req, res) => {
     effCompanyId = effCompanyId || 1;
     effBranchId = effBranchId || 1;
 
+    // Check duplicate emp_code or biometric_emp_code within this company only
+    let checkSql = 'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND (emp_code = ?';
+    const checkParams = [effCompanyId, emp_code];
+    if (biometric_emp_code && biometric_emp_code.toString().trim() !== '') {
+      checkSql += ' OR biometric_emp_code = ?';
+      checkParams.push(biometric_emp_code.toString().trim());
+    }
+    checkSql += ')';
+    const [existing] = await db.query(checkSql, checkParams);
+
+    if (existing.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Employee Code or Biometric Machine ID already registered in this company!'
+      });
+    }
+
     const calculatedPerDayDeduction = (unpaid_leave_per_day_deduction !== undefined && unpaid_leave_per_day_deduction !== '' && unpaid_leave_per_day_deduction !== null)
       ? parseFloat(unpaid_leave_per_day_deduction)
       : (salary_base ? (parseFloat(salary_base) / 30.0) : 0.00);
@@ -198,7 +205,7 @@ exports.addEmployee = async (req, res) => {
         employment_type, weekly_off, salary_grade, salary_base,
         age, gender, dob, city, state, address, aadhar_number, pan_number, emergency_contact,
         leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,
@@ -322,61 +329,9 @@ exports.addEmployee = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Database error', error: error.message });
   }
 };
-// Ensure Super Admin & Admin user accounts have a linked record in EMPLOYEE table
+// Link existing EMPLOYEE rows to USER accounts (without auto-creating dummy Admin rows)
 async function ensureAdminEmployeeRecords() {
   try {
-    const [usersWithoutEmployee] = await db.query(
-      `SELECT u.user_id, u.email, u.company_id, r.name as role_name
-       FROM USER u
-       JOIN ROLE r ON u.role_id = r.role_id
-       WHERE u.is_active = 1
-       AND NOT EXISTS (
-         SELECT 1 FROM EMPLOYEE e WHERE e.user_id = u.user_id OR (e.email = u.email AND e.email IS NOT NULL AND e.email != '')
-       )`
-    );
-
-    for (const u of usersWithoutEmployee) {
-      const rawName = u.email ? u.email.split('@')[0] : 'Admin';
-      const cleanName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-      const isSuper = u.role_name === 'Super Admin' || u.role_name === 'Admin';
-      const codePrefix = isSuper ? 'ADM' : 'EMP';
-      const empCode = `${codePrefix}-${String(u.user_id).padStart(3, '0')}`;
-      const designation = isSuper ? 'System Administrator' : (u.role_name || 'Staff');
-
-      let branchId = null;
-      try {
-        const [bRows] = await db.query('SELECT branch_id FROM BRANCH WHERE company_id = ? LIMIT 1', [u.company_id]);
-        if (bRows.length > 0) {
-          branchId = bRows[0].branch_id;
-        } else if (u.company_id) {
-          // EMPLOYEE.branch_id is NOT NULL; create a default branch for legacy/company-setup gaps.
-          const [branchInsert] = await db.query(
-            'INSERT INTO BRANCH (company_id, name, address) VALUES (?, ?, ?)',
-            [u.company_id, 'Head Office', 'Main Office']
-          );
-          branchId = branchInsert.insertId;
-        }
-      } catch (_) {}
-
-      if (!branchId) {
-        console.warn(`[AutoSync] Skipping employee auto-create for user ${u.user_id}: no branch available.`);
-        continue;
-      }
-
-      let deptId = null;
-      try {
-        const [dRows] = await db.query('SELECT department_id FROM DEPARTMENT WHERE company_id = ? LIMIT 1', [u.company_id]);
-        if (dRows.length > 0) deptId = dRows[0].department_id;
-      } catch (_) {}
-
-      await db.query(
-        `INSERT INTO EMPLOYEE
-         (company_id, user_id, branch_id, department_id, emp_code, full_name, designation, role, email, status, join_date, employment_type)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', CURDATE(), 'Permanent')`,
-        [u.company_id, u.user_id, branchId, deptId, empCode, cleanName, designation, u.role_name, u.email]
-      );
-    }
-
     // Link any employee whose email matches an active user but user_id was null
     try {
       await db.query(
@@ -1128,7 +1083,6 @@ exports.applyLeave = async (req, res) => {
 };
 
 // 6. SAARE LEAVE APPLICATIONS DEKHNA (Get All Leaves with Paid/Unpaid Breakdown)
-// 6. SAARE LEAVE APPLICATIONS DEKHNA (Get All Leaves with Paid/Unpaid Breakdown)
 exports.getLeaves = async (req, res) => {
   try {
     try {
@@ -1199,6 +1153,9 @@ exports.getLeaves = async (req, res) => {
     } else if (employee_id) {
       query += ` AND l.employee_id = ?`;
       params.push(employee_id);
+    } else if (user_id && manager_employee_id) {
+      query += ` AND (e.user_id = ? OR e.reporting_manager_id = ?)`;
+      params.push(user_id, manager_employee_id);
     } else if (user_id) {
       query += ` AND e.user_id = ?`;
       params.push(user_id);
@@ -2604,11 +2561,11 @@ exports.updateEmployeeStatus = async (req, res) => {
           // 4. Global broadcast notifications
           query += ` AND (
             (type IN ('LEAVE_REQUEST', 'ACCESS_REQUEST') AND (sender_user_id IS NULL OR sender_user_id != ?))
-            OR target_role = 'ADMIN_MANAGER'
+            OR (target_role = 'ADMIN_MANAGER' AND (sender_user_id IS NULL OR sender_user_id != ?))
             OR target_user_id = ?
             OR (target_user_id IS NULL AND target_role IS NULL AND type NOT IN ('LEAVE_REQUEST', 'LEAVE_STATUS', 'ACCESS_REQUEST'))
           )`;
-          params.push(uid, uid);
+          params.push(uid, uid, uid);
         } else {
           // Regular Employees (member1, etc.) get ONLY:
           // 1. Personal notifications targeted directly to their user_id (e.g. Leave Approved / Rejected)
@@ -2995,8 +2952,23 @@ exports.getAttendanceImports = async (req, res) => {
 // ============================================================================
 // ATTENDANCE SETTINGS & AUTO-RECALCULATION ENGINE
 // ============================================================================
+async function ensureAttendanceSettingsColumns() {
+  const cols = [
+    'ALTER TABLE attendance_settings ADD COLUMN enable_working_hours_rule TINYINT(1) NOT NULL DEFAULT 1',
+    'ALTER TABLE attendance_settings ADD COLUMN working_hours_grace_minutes INT NOT NULL DEFAULT 0',
+    "ALTER TABLE attendance_settings ADD COLUMN below_half_day_status VARCHAR(20) NOT NULL DEFAULT 'Absent'",
+    'ALTER TABLE attendance_settings ADD COLUMN enable_late_rule TINYINT(1) NOT NULL DEFAULT 1',
+    "ALTER TABLE attendance_settings ADD COLUMN weekly_off_status VARCHAR(20) NOT NULL DEFAULT 'Weekly Off'",
+    "ALTER TABLE attendance_settings ADD COLUMN leave_override_status VARCHAR(20) NOT NULL DEFAULT 'On Leave'",
+  ];
+  for (const sql of cols) {
+    try { await db.query(sql); } catch (_) {}
+  }
+}
+
 async function getOrCreateAttendanceSettings(companyId) {
   const cid = companyId || 1;
+  await ensureAttendanceSettingsColumns();
   const [rows] = await db.query('SELECT * FROM attendance_settings WHERE company_id = ? LIMIT 1', [cid]);
   if (rows.length > 0) return rows[0];
   await db.query('INSERT IGNORE INTO attendance_settings (company_id) VALUES (?)', [cid]);
@@ -3007,12 +2979,18 @@ async function getOrCreateAttendanceSettings(companyId) {
     shift_end: '18:00',
     grace_minutes: 30,
     no_punch_default_status: 'Absent',
+    enable_late_rule: 1,
     enable_late_warning_quota: 1,
     late_warning_limit: 3,
     late_penalty_action: 'Half-Day',
+    enable_working_hours_rule: 1,
     full_day_minutes: 480,
+    working_hours_grace_minutes: 0,
     half_day_minutes: 240,
+    below_half_day_status: 'Absent',
     missing_out_punch_status: 'Missing',
+    weekly_off_status: 'Weekly Off',
+    leave_override_status: 'On Leave',
     enable_early_going_rule: 1,
     early_going_grace_minutes: 15,
     early_going_action: 'Half-Day',
@@ -3023,97 +3001,6 @@ async function getOrCreateAttendanceSettings(companyId) {
     enable_leave_integration: 1,
     auto_sync_payroll_deduction: 1,
   };
-}
-
-function toMinsFromHHMM(timeStr) {
-  if (!timeStr) return null;
-  const parts = String(timeStr).trim().split(':');
-  const h = parseInt(parts[0], 10);
-  const m = parseInt(parts[1] || '0', 10);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-}
-
-function computeStatusFromRules({
-  inTime,
-  outTime,
-  workMinutes,
-  lateIn,
-  settings,
-  priorLateCountThisMonth = 0,
-  isApprovedLeave = false,
-  isSunday = false,
-}) {
-  const shiftStartMins = toMinsFromHHMM(settings.shift_start) ?? 540; // 09:00
-  const shiftEndMins = toMinsFromHHMM(settings.shift_end) ?? 1080;  // 18:00
-  const graceMins = parseInt(settings.grace_minutes ?? 30, 10);
-  const cutoffMins = shiftStartMins + graceMins;
-
-  const fullDayMins = parseInt(settings.full_day_minutes ?? 480, 10);
-  const halfDayMins = parseInt(settings.half_day_minutes ?? 240, 10);
-  const earlyGraceMins = parseInt(settings.early_going_grace_minutes ?? 15, 10);
-
-  const inMins = toMinsFromHHMM(inTime);
-  const outMins = toMinsFromHHMM(outTime);
-  const calcWorkMins = workMinutes > 0
-    ? workMinutes
-    : (inMins !== null && outMins !== null && outMins > inMins ? outMins - inMins : 0);
-
-  let status = 'Present';
-
-  // 1. Leave Integration: Approved Leave date overrides absence
-  if (isApprovedLeave && !inTime && !outTime) {
-    status = 'On Leave';
-  }
-  // 1B. Sunday (Weekly Off) check when no punches recorded
-  else if (isSunday && !inTime && !outTime && calcWorkMins === 0) {
-    status = 'Weekly Off';
-  }
-  // 2. Auto Absent / Auto Present when both punches missing
-  else if (!inTime && !outTime && calcWorkMins === 0) {
-    status = settings.no_punch_default_status || 'Absent';
-  }
-  // 3. Missing In-Punch or Out-Punch Rule
-  else if ((inTime && !outTime) || (!inTime && outTime)) {
-    status = settings.missing_out_punch_status || 'Missing';
-  }
-  // 4. Half-Day / Full-Day Working Hours Rule
-  else if (calcWorkMins > 0 && calcWorkMins < halfDayMins) {
-    status = 'Absent';
-  } else if (calcWorkMins >= halfDayMins && calcWorkMins < fullDayMins) {
-    status = 'Half-Day';
-  }
-  // 5. Early Going Rule
-  else if (
-    Number(settings.enable_early_going_rule ?? 1) === 1 &&
-    outMins !== null &&
-    outMins < (shiftEndMins - earlyGraceMins) &&
-    (settings.early_going_action || 'Half-Day') !== 'Ignore'
-  ) {
-    status = settings.early_going_action || 'Half-Day';
-  }
-  // 6. Late Mark Rule + Warning Quota
-  else if ((lateIn > 0) || (inMins !== null && inMins > cutoffMins)) {
-    const quotaEnabled = Number(settings.enable_late_warning_quota ?? 1) === 1;
-    const warningLimit = parseInt(settings.late_warning_limit ?? 3, 10);
-    if (quotaEnabled && priorLateCountThisMonth >= warningLimit) {
-      status = settings.late_penalty_action === 'Short Leave' ? 'Short Leave' : 'Half-Day';
-    } else {
-      status = 'Late';
-    }
-  }
-
-  // 7. Auto Overtime (OT) Rule
-  let overtimeHours = 0;
-  if (Number(settings.enable_auto_overtime ?? 1) === 1 && outMins !== null) {
-    const extra = outMins - shiftEndMins;
-    const buffer = parseInt(settings.overtime_buffer_minutes ?? 30, 10);
-    if (extra >= buffer) {
-      overtimeHours = Number((extra / 60).toFixed(2));
-    }
-  }
-
-  return { status, overtimeHours };
 }
 
 exports.getAttendanceSettings = async (req, res) => {
@@ -3129,16 +3016,23 @@ exports.getAttendanceSettings = async (req, res) => {
 exports.saveAttendanceSettings = async (req, res) => {
   try {
     const companyId = resolveCompanyId(req) || 1;
+    await ensureAttendanceSettingsColumns();
     const {
       shift_start = '09:00',
       shift_end = '18:00',
       grace_minutes = 30,
       no_punch_default_status = 'Absent',
+      weekly_off_status = 'Weekly Off',
+      leave_override_status = 'On Leave',
+      enable_late_rule = 1,
       enable_late_warning_quota = 1,
       late_warning_limit = 3,
       late_penalty_action = 'Half-Day',
+      enable_working_hours_rule = 1,
       full_day_minutes = 480,
+      working_hours_grace_minutes = 0,
       half_day_minutes = 240,
+      below_half_day_status = 'Absent',
       missing_out_punch_status = 'Missing',
       enable_early_going_rule = 1,
       early_going_grace_minutes = 15,
@@ -3155,22 +3049,30 @@ exports.saveAttendanceSettings = async (req, res) => {
     await db.query(
       `INSERT INTO attendance_settings
        (company_id, shift_start, shift_end, grace_minutes, no_punch_default_status,
-        enable_late_warning_quota, late_warning_limit, late_penalty_action,
-        full_day_minutes, half_day_minutes, missing_out_punch_status,
+        weekly_off_status, leave_override_status,
+        enable_late_rule, enable_late_warning_quota, late_warning_limit, late_penalty_action,
+        enable_working_hours_rule, full_day_minutes, working_hours_grace_minutes, half_day_minutes, below_half_day_status,
+        missing_out_punch_status,
         enable_early_going_rule, early_going_grace_minutes, early_going_action,
         enable_auto_overtime, overtime_buffer_minutes, overtime_rate_multiplier, overtime_fixed_hourly_rate,
         enable_leave_integration, auto_sync_payroll_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          shift_start = VALUES(shift_start),
          shift_end = VALUES(shift_end),
          grace_minutes = VALUES(grace_minutes),
          no_punch_default_status = VALUES(no_punch_default_status),
+         weekly_off_status = VALUES(weekly_off_status),
+         leave_override_status = VALUES(leave_override_status),
+         enable_late_rule = VALUES(enable_late_rule),
          enable_late_warning_quota = VALUES(enable_late_warning_quota),
          late_warning_limit = VALUES(late_warning_limit),
          late_penalty_action = VALUES(late_penalty_action),
+         enable_working_hours_rule = VALUES(enable_working_hours_rule),
          full_day_minutes = VALUES(full_day_minutes),
+         working_hours_grace_minutes = VALUES(working_hours_grace_minutes),
          half_day_minutes = VALUES(half_day_minutes),
+         below_half_day_status = VALUES(below_half_day_status),
          missing_out_punch_status = VALUES(missing_out_punch_status),
          enable_early_going_rule = VALUES(enable_early_going_rule),
          early_going_grace_minutes = VALUES(early_going_grace_minutes),
@@ -3185,23 +3087,29 @@ exports.saveAttendanceSettings = async (req, res) => {
         companyId,
         shift_start,
         shift_end,
-        parseInt(grace_minutes, 10) || 0,
+        toIntSetting(grace_minutes, 0),
         no_punch_default_status || 'Absent',
-        enable_late_warning_quota ? 1 : 0,
-        parseInt(late_warning_limit, 10) || 3,
+        weekly_off_status || 'Weekly Off',
+        leave_override_status || 'On Leave',
+        toIntSetting(enable_late_rule, 1) ? 1 : 0,
+        toIntSetting(enable_late_warning_quota, 1) ? 1 : 0,
+        toIntSetting(late_warning_limit, 3),
         late_penalty_action || 'Half-Day',
-        parseInt(full_day_minutes, 10) || 480,
-        parseInt(half_day_minutes, 10) || 240,
+        toIntSetting(enable_working_hours_rule, 1) ? 1 : 0,
+        toIntSetting(full_day_minutes, 480),
+        toIntSetting(working_hours_grace_minutes, 0),
+        toIntSetting(half_day_minutes, 240),
+        below_half_day_status || 'Absent',
         missing_out_punch_status || 'Missing',
-        enable_early_going_rule ? 1 : 0,
-        parseInt(early_going_grace_minutes, 10) || 0,
+        toIntSetting(enable_early_going_rule, 1) ? 1 : 0,
+        toIntSetting(early_going_grace_minutes, 0),
         early_going_action || 'Half-Day',
-        enable_auto_overtime ? 1 : 0,
-        parseInt(overtime_buffer_minutes, 10) || 0,
-        parseFloat(overtime_rate_multiplier) || 1.5,
-        parseFloat(overtime_fixed_hourly_rate) || 0,
-        enable_leave_integration ? 1 : 0,
-        auto_sync_payroll_deduction ? 1 : 0,
+        toIntSetting(enable_auto_overtime, 1) ? 1 : 0,
+        toIntSetting(overtime_buffer_minutes, 0),
+        toFloatSetting(overtime_rate_multiplier, 1.5),
+        toFloatSetting(overtime_fixed_hourly_rate, 0),
+        toIntSetting(enable_leave_integration, 1) ? 1 : 0,
+        toIntSetting(auto_sync_payroll_deduction, 1) ? 1 : 0,
       ]
     );
 
@@ -4434,7 +4342,7 @@ exports.getPendingApprovals = async (req, res) => {
 exports.updateAccessRequestStatus = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const { companyId, userId, employeeId } = await resolvePortalIdentity(req);
+    const { companyId, userId, employeeId, fullName: approverName } = await resolvePortalIdentity(req);
     const requestId = req.params.id;
     const rawStatus = (req.body?.status || '').toString().trim().toLowerCase();
     const status = rawStatus === 'approved' ? 'Approved' : (rawStatus === 'rejected' ? 'Rejected' : null);
@@ -4510,25 +4418,43 @@ exports.updateAccessRequestStatus = async (req, res) => {
       }
     }
 
-    if (accessReq.user_id) {
-      try {
-        await ensureNotificationTable();
-        const isApproved = status === 'Approved';
-        const dur = Number(accessReq.duration_days) || 0;
-        const durText = dur > 0 ? `${dur} days` : 'permanent';
+    try {
+      await ensureNotificationTable();
+      const isApproved = status === 'Approved';
+      const dur = Number(accessReq.duration_days) || 0;
+      const durText = dur > 0 ? `${dur} days` : 'permanent';
+      const modLabel = accessReq.module_label || accessReq.module_key;
+      const requesterLabel = accessReq.requester_name || 'Employee';
+      const actorLabel = approverName || 'Manager';
+
+      if (accessReq.user_id) {
         await db.query(
-          `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id)
-           VALUES (?, ?, ?, 'ACCESS_REQUEST_STATUS', ?, ?)`,
+          `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id, sender_user_id)
+           VALUES (?, ?, ?, 'ACCESS_REQUEST_STATUS', ?, ?, ?)`,
           [
             companyId,
             isApproved ? 'Module Access Approved' : 'Module Access Rejected',
-            `Your request for ${accessReq.module_label || accessReq.module_key} (${durText}) was ${status.toLowerCase()}.`,
+            `Your request for ${modLabel} (${durText}) was ${status.toLowerCase()} by ${actorLabel}.`,
             requestId,
             accessReq.user_id,
+            userId || null,
           ]
         );
-      } catch (_) {}
-    }
+      }
+
+      // Notify Admin/HR about who approved or rejected the module request
+      await db.query(
+        `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_role, sender_user_id)
+         VALUES (?, ?, ?, 'ACCESS_REQUEST_STATUS', ?, 'ADMIN_MANAGER', ?)`,
+        [
+          companyId,
+          isApproved ? `Module Access Approved by ${actorLabel}` : `Module Access Rejected by ${actorLabel}`,
+          `${requesterLabel}'s request for ${modLabel} (${durText}) was ${status.toLowerCase()} by ${actorLabel}.`,
+          requestId,
+          userId || null,
+        ]
+      );
+    } catch (_) {}
 
     return res.status(200).json({ success: true, message: `Request ${status.toLowerCase()}.` });
   } catch (err) {
@@ -4540,14 +4466,14 @@ exports.updateAccessRequestStatus = async (req, res) => {
 exports.getUnifiedRequests = async (req, res) => {
   try {
     await ensureModuleAccessRequestsTable();
-    const { companyId, userId, employeeId } = await resolvePortalIdentity(req);
+    const { companyId, userId, employeeId, fullName: approverName } = await resolvePortalIdentity(req);
     const perms = await effectivePermissions(req).catch(() => ({}));
     const normRole = String(req.user?.role || '').trim().toLowerCase();
     const isAdmin = normRole.includes('admin') || normRole.includes('executive');
     const hasGlobalLeavesApprove = isAdmin || perms.leaves_approve === true;
 
     const scope = String(req.query.scope || 'all').toLowerCase(); // all | team | mine
-    const kindFilter = String(req.query.kind || 'all').toLowerCase(); // all | leave | access
+    const kindFilter = String(req.query.kind || 'access').toLowerCase(); // access (non-leave requests)
     const statusFilter = String(req.query.status || 'all').toLowerCase(); // all | pending | approved | rejected
 
     const teamSummary = await fetchManagerTeamSummary(employeeId, companyId);

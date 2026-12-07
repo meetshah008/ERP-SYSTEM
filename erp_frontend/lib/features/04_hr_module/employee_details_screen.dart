@@ -724,6 +724,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                               Icons.email_outlined,
                               isDark,
                               required: true,
+                              readOnly: (emp['email'] ?? '').toString().trim().isNotEmpty,
                               hint: 'e.g. staff@company.com',
                             ),
                             const SizedBox(height: 12),
@@ -6228,6 +6229,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     IconData icon,
     bool isDark, {
     bool required = false,
+    bool readOnly = false,
     String? hint,
   }) {
     return Column(
@@ -6244,11 +6246,14 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
         const SizedBox(height: 4),
         TextFormField(
           controller: ctrl,
+          readOnly: readOnly,
           validator: required
               ? (v) => v!.trim().isEmpty ? '$label is required' : null
               : null,
           style: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF0F172A),
+            color: readOnly
+                ? (isDark ? Colors.white54 : const Color(0xFF64748B))
+                : (isDark ? Colors.white : const Color(0xFF0F172A)),
             fontSize: 12.5,
           ),
           decoration: InputDecoration(
@@ -6262,6 +6267,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               color: isDark ? Colors.white54 : Colors.black45,
               size: 16,
             ),
+            suffixIcon: readOnly
+                ? Icon(
+                    Icons.lock_outline_rounded,
+                    size: 16,
+                    color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+                  )
+                : null,
             filled: true,
             fillColor: isDark
                 ? Colors.white.withValues(alpha: 0.05)

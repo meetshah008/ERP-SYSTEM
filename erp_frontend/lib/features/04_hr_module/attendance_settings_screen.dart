@@ -23,15 +23,21 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
   final _shiftEndCtrl = TextEditingController(text: '18:00');
   final _graceMinsCtrl = TextEditingController(text: '30');
   String _noPunchDefaultStatus = 'Absent';
+  String _weeklyOffStatus = 'Weekly Off';
+  String _leaveOverrideStatus = 'On Leave';
 
   // 2. Late Mark Rule
+  bool _enableLateRule = true;
   bool _enableWarningQuota = true;
   final _warningLimitCtrl = TextEditingController(text: '3');
   String _latePenaltyAction = 'Half-Day';
 
   // 3. Half Day / Full Day & Missing Out-Punch
+  bool _enableWorkingHoursRule = true;
   final _fullDayHoursCtrl = TextEditingController(text: '8');
+  final _workingHoursGraceCtrl = TextEditingController(text: '0');
   final _halfDayHoursCtrl = TextEditingController(text: '4');
+  String _belowHalfDayStatus = 'Absent';
   String _missingOutStatus = 'Missing';
 
   // 4. Early Going Rule
@@ -62,6 +68,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     _graceMinsCtrl.dispose();
     _warningLimitCtrl.dispose();
     _fullDayHoursCtrl.dispose();
+    _workingHoursGraceCtrl.dispose();
     _halfDayHoursCtrl.dispose();
     _earlyGraceCtrl.dispose();
     _otBufferCtrl.dispose();
@@ -88,13 +95,19 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
           _shiftEndCtrl.text = (s['shift_end'] ?? '18:00').toString();
           _graceMinsCtrl.text = (s['grace_minutes'] ?? 30).toString();
           _noPunchDefaultStatus = (s['no_punch_default_status'] ?? 'Absent').toString();
+          _weeklyOffStatus = (s['weekly_off_status'] ?? 'Weekly Off').toString();
+          _leaveOverrideStatus = (s['leave_override_status'] ?? 'On Leave').toString();
 
+          _enableLateRule = (s['enable_late_rule'] ?? 1) == 1;
           _enableWarningQuota = (s['enable_late_warning_quota'] ?? 1) == 1;
           _warningLimitCtrl.text = (s['late_warning_limit'] ?? 3).toString();
           _latePenaltyAction = (s['late_penalty_action'] ?? 'Half-Day').toString();
 
+          _enableWorkingHoursRule = (s['enable_working_hours_rule'] ?? 1) == 1;
           _fullDayHoursCtrl.text = _formatHours(s['full_day_minutes'], '8');
+          _workingHoursGraceCtrl.text = (s['working_hours_grace_minutes'] ?? 0).toString();
           _halfDayHoursCtrl.text = _formatHours(s['half_day_minutes'], '4');
+          _belowHalfDayStatus = (s['below_half_day_status'] ?? 'Absent').toString();
           _missingOutStatus = (s['missing_out_punch_status'] ?? 'Missing').toString();
 
           _enableEarlyGoing = (s['enable_early_going_rule'] ?? 1) == 1;
@@ -126,11 +139,17 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
           'shift_end': _shiftEndCtrl.text.trim(),
           'grace_minutes': int.tryParse(_graceMinsCtrl.text.trim()) ?? 30,
           'no_punch_default_status': _noPunchDefaultStatus,
+          'weekly_off_status': _weeklyOffStatus,
+          'leave_override_status': _leaveOverrideStatus,
+          'enable_late_rule': _enableLateRule ? 1 : 0,
           'enable_late_warning_quota': _enableWarningQuota ? 1 : 0,
           'late_warning_limit': int.tryParse(_warningLimitCtrl.text.trim()) ?? 3,
           'late_penalty_action': _latePenaltyAction,
+          'enable_working_hours_rule': _enableWorkingHoursRule ? 1 : 0,
           'full_day_minutes': (fullHours * 60).round(),
+          'working_hours_grace_minutes': int.tryParse(_workingHoursGraceCtrl.text.trim()) ?? 0,
           'half_day_minutes': (halfHours * 60).round(),
+          'below_half_day_status': _belowHalfDayStatus,
           'missing_out_punch_status': _missingOutStatus,
           'enable_early_going_rule': _enableEarlyGoing ? 1 : 0,
           'early_going_grace_minutes': int.tryParse(_earlyGraceCtrl.text.trim()) ?? 15,
@@ -254,6 +273,28 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                                   isMobile: isMobile,
                                   onChanged: (v) => setState(() => _noPunchDefaultStatus = v ?? 'Absent'),
                                 ),
+                                _dropdown(
+                                  label: 'Weekly Off Status',
+                                  value: _weeklyOffStatus,
+                                  items: const ['Weekly Off', 'Present'],
+                                  cardBg: cardBg,
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  borderColor: isMobile ? mobileLine : borderColor,
+                                  isMobile: isMobile,
+                                  onChanged: (v) => setState(() => _weeklyOffStatus = v ?? 'Weekly Off'),
+                                ),
+                                _dropdown(
+                                  label: 'Approved Leave Status',
+                                  value: _leaveOverrideStatus,
+                                  items: const ['On Leave', 'Present'],
+                                  cardBg: cardBg,
+                                  textTitle: isMobile ? mobileInk : textTitle,
+                                  textSub: isMobile ? mobileMuted : textSub,
+                                  borderColor: isMobile ? mobileLine : borderColor,
+                                  isMobile: isMobile,
+                                  onChanged: (v) => setState(() => _leaveOverrideStatus = v ?? 'On Leave'),
+                                ),
                               ],
                             ),
                           ),
@@ -272,32 +313,44 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                               children: [
                                 _ruleToggle(
                                   isMobile: isMobile,
-                                  title: isMobile ? 'Late warning quota' : 'Enable Late Warning Quota -> Half-Day / Short Leave',
-                                  subtitle: 'After exhausting allowed warnings (e.g. 3 lates), further lates will count as Half-Day or Short Leave.',
-                                  value: _enableWarningQuota,
+                                  title: isMobile ? 'Late mark check' : 'Enable Late Mark Check',
+                                  subtitle: 'Mark check-ins after Shift Start + Grace Minutes as Late.',
+                                  value: _enableLateRule,
                                   textTitle: isMobile ? mobileInk : textTitle,
                                   textSub: isMobile ? mobileMuted : textSub,
-                                  onChanged: (v) => setState(() => _enableWarningQuota = v),
+                                  onChanged: (v) => setState(() => _enableLateRule = v),
                                 ),
-                                if (_enableWarningQuota) ...[
-                                  const SizedBox(height: 10),
-                                  _responsiveFields(
+                                if (_enableLateRule) ...[
+                                  const SizedBox(height: 8),
+                                  _ruleToggle(
                                     isMobile: isMobile,
-                                    children: [
-                                      _field('Allowed Warnings / Month (e.g. 3 or 4)', _warningLimitCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
-                                      _dropdown(
-                                        label: 'Action After Quota Ends',
-                                        value: _latePenaltyAction,
-                                        items: const ['Half-Day', 'Short Leave'],
-                                        cardBg: cardBg,
-                                        textTitle: isMobile ? mobileInk : textTitle,
-                                        textSub: isMobile ? mobileMuted : textSub,
-                                        borderColor: isMobile ? mobileLine : borderColor,
-                                        isMobile: isMobile,
-                                        onChanged: (v) => setState(() => _latePenaltyAction = v ?? 'Half-Day'),
-                                      ),
-                                    ],
+                                    title: isMobile ? 'Late warning quota' : 'Enable Late Warning Quota -> Penalty',
+                                    subtitle: 'After exhausting allowed warnings (e.g. 3 lates), apply the chosen penalty action.',
+                                    value: _enableWarningQuota,
+                                    textTitle: isMobile ? mobileInk : textTitle,
+                                    textSub: isMobile ? mobileMuted : textSub,
+                                    onChanged: (v) => setState(() => _enableWarningQuota = v),
                                   ),
+                                  if (_enableWarningQuota) ...[
+                                    const SizedBox(height: 10),
+                                    _responsiveFields(
+                                      isMobile: isMobile,
+                                      children: [
+                                        _field('Allowed Warnings / Month (e.g. 3 or 4)', _warningLimitCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                        _dropdown(
+                                          label: 'Action After Quota Ends',
+                                          value: _latePenaltyAction,
+                                          items: const ['Half-Day', 'Short Leave', 'Absent', 'Late'],
+                                          cardBg: cardBg,
+                                          textTitle: isMobile ? mobileInk : textTitle,
+                                          textSub: isMobile ? mobileMuted : textSub,
+                                          borderColor: isMobile ? mobileLine : borderColor,
+                                          isMobile: isMobile,
+                                          onChanged: (v) => setState(() => _latePenaltyAction = v ?? 'Half-Day'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
                               ],
                             ),
@@ -310,24 +363,52 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                             cardBg: cardBg,
                             borderColor: isMobile ? mobileLine : borderColor,
                             title: '3. Half-Day / Full-Day & Missing Punch Rules',
-                            subtitle: 'Configure minimum working hours for Full-Day/Half-Day and missing out-punch behavior.',
+                            subtitle: 'Configure minimum working hours for Full-Day/Half-Day, grace buffer, and missing out-punch behavior.',
                             textTitle: isMobile ? mobileInk : textTitle,
                             textSub: isMobile ? mobileMuted : textSub,
-                            child: _responsiveFields(
-                              isMobile: isMobile,
+                            child: Column(
                               children: [
-                                _field('Full Day Min Hours (e.g. 8)', _fullDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
-                                _field('Half Day Min Hours (e.g. 4)', _halfDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
-                                _dropdown(
-                                  label: 'Missing Out-Punch Rule',
-                                  value: _missingOutStatus,
-                                  items: const ['Missing', 'Half-Day', 'Absent', 'Present'],
-                                  cardBg: cardBg,
+                                _ruleToggle(
+                                  isMobile: isMobile,
+                                  title: isMobile ? 'Working hours rule' : 'Enable Full-Day / Half-Day Working Hours Rule',
+                                  subtitle: 'Check total worked hours between punch-in and punch-out against Full-Day and Half-Day thresholds.',
+                                  value: _enableWorkingHoursRule,
                                   textTitle: isMobile ? mobileInk : textTitle,
                                   textSub: isMobile ? mobileMuted : textSub,
-                                  borderColor: isMobile ? mobileLine : borderColor,
+                                  onChanged: (v) => setState(() => _enableWorkingHoursRule = v),
+                                ),
+                                const SizedBox(height: 10),
+                                _responsiveFields(
                                   isMobile: isMobile,
-                                  onChanged: (v) => setState(() => _missingOutStatus = v ?? 'Missing'),
+                                  children: [
+                                    if (_enableWorkingHoursRule) ...[
+                                      _field('Full Day Min Hours (e.g. 8 or 9)', _fullDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                      _field('Full Day Grace Minutes (e.g. 15)', _workingHoursGraceCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                      _field('Half Day Min Hours (e.g. 4)', _halfDayHoursCtrl, isMobile ? mobileInk : textTitle, isMobile ? mobileLine : borderColor, isNumber: true, isMobile: isMobile),
+                                      _dropdown(
+                                        label: 'Below Half-Day Action',
+                                        value: _belowHalfDayStatus,
+                                        items: const ['Absent', 'Half-Day'],
+                                        cardBg: cardBg,
+                                        textTitle: isMobile ? mobileInk : textTitle,
+                                        textSub: isMobile ? mobileMuted : textSub,
+                                        borderColor: isMobile ? mobileLine : borderColor,
+                                        isMobile: isMobile,
+                                        onChanged: (v) => setState(() => _belowHalfDayStatus = v ?? 'Absent'),
+                                      ),
+                                    ],
+                                    _dropdown(
+                                      label: 'Missing Out-Punch Rule',
+                                      value: _missingOutStatus,
+                                      items: const ['Missing', 'Half-Day', 'Absent', 'Present'],
+                                      cardBg: cardBg,
+                                      textTitle: isMobile ? mobileInk : textTitle,
+                                      textSub: isMobile ? mobileMuted : textSub,
+                                      borderColor: isMobile ? mobileLine : borderColor,
+                                      isMobile: isMobile,
+                                      onChanged: (v) => setState(() => _missingOutStatus = v ?? 'Missing'),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -607,7 +688,8 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     final safeValue = items.contains(value) ? value : items.first;
     final radius = isMobile ? 14.0 : EnterpriseRadius.md;
     return DropdownButtonFormField<String>(
-      value: safeValue,
+      initialValue: safeValue,
+      isExpanded: true,
       dropdownColor: cardBg,
       style: TextStyle(color: textTitle, fontSize: 14),
       decoration: InputDecoration(
@@ -623,7 +705,12 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
           borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
         ),
       ),
-      items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+      items: items
+          .map((e) => DropdownMenuItem(
+                value: e,
+                child: Text(e, overflow: TextOverflow.ellipsis),
+              ))
+          .toList(),
       onChanged: onChanged,
     );
   }
@@ -667,11 +754,36 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
         ],
       );
     }
-    return Row(
+    const maxPerRow = 3;
+    if (children.length <= 4) {
+      return Row(
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: children[i]),
+          ],
+        ],
+      );
+    }
+    final rows = <List<Widget>>[];
+    for (int i = 0; i < children.length; i += maxPerRow) {
+      rows.add(children.sublist(i, (i + maxPerRow).clamp(0, children.length)));
+    }
+    return Column(
       children: [
-        for (int i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 12),
-          Expanded(child: children[i]),
+        for (int r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: 12),
+          Row(
+            children: [
+              for (int c = 0; c < maxPerRow; c++) ...[
+                if (c > 0) const SizedBox(width: 12),
+                if (c < rows[r].length)
+                  Expanded(child: rows[r][c])
+                else
+                  const Expanded(child: SizedBox.shrink()),
+              ],
+            ],
+          ),
         ],
       ],
     );

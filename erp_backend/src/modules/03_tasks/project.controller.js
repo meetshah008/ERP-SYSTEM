@@ -312,7 +312,7 @@ exports.getProjectDetails = async (req, res) => {
 
     // C. Tasks aur unke Subtasks: All project tasks are visible to all project members (including self-assigned tasks)
     const [tasks] = await db.query(`
-      SELECT t.*, e.full_name as assigned_worker, e.emp_code
+      SELECT t.*, DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date, e.full_name as assigned_worker, e.emp_code
       FROM task t
       LEFT JOIN employee e ON t.assigned_to = e.employee_id
       WHERE t.project_id = ?

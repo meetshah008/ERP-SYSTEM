@@ -152,7 +152,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
     if (t != null && t['due_date'] != null) {
       try {
-        _dueDate = DateTime.parse(t['due_date'].toString().split('T')[0]);
+        final rawDue = t['due_date'].toString().trim();
+        final parsed = rawDue.contains('T')
+            ? DateTime.parse(rawDue).toLocal()
+            : DateTime.parse(rawDue);
+        _dueDate = DateTime(parsed.year, parsed.month, parsed.day);
       } catch (_) {}
     }
 
@@ -782,7 +786,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                               trailing: _selectedProjectId == null
                                   ? const Icon(Icons.check_rounded, color: Color(0xFF10B981), size: 18)
                                   : null,
-                              onTap: () => Navigator.pop(ctx, null),
+                              onTap: () => Navigator.pop(ctx, 0),
                             ),
                           if (filtered.isEmpty)
                             Padding(
@@ -829,14 +833,15 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) => searchCtrl.dispose());
-    if (picked != -1 && mounted) {
-      if (picked == null && widget.preselectedProjectId == null && _selectedProjectId != null) {
+    if (picked == null || picked == -1 || !mounted) return;
+    if (picked == 0) {
+      if (widget.preselectedProjectId == null && _selectedProjectId != null) {
         setState(() => _selectedProjectId = null);
         _loadProjectContext(null);
-      } else if (picked != null && picked != _selectedProjectId) {
-        setState(() => _selectedProjectId = picked);
-        _loadProjectContext(picked);
       }
+    } else if (picked != _selectedProjectId) {
+      setState(() => _selectedProjectId = picked);
+      _loadProjectContext(picked);
     }
   }
 

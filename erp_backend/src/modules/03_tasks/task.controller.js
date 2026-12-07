@@ -264,6 +264,7 @@ exports.getTasks = async (req, res) => {
 
     let query = `
       SELECT t.*,
+             DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date,
              e.employee_id, e.full_name as assigned_worker, e.emp_code,
              p.project_name, p.project_code
       FROM task t
@@ -368,6 +369,7 @@ exports.getTaskDetails = async (req, res) => {
     const { id } = req.params;
     const [tasks] = await db.query(
       `SELECT t.*,
+              DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date,
               e.employee_id, e.full_name as assigned_worker, e.emp_code, e.designation as worker_designation,
               ab.full_name as assigned_by_name,
               p.project_name, p.project_code, p.status as project_status

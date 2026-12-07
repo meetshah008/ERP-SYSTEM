@@ -7,6 +7,7 @@ import '../../core/utils/email_validator.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../01_setup/company_setup_screen.dart';
 import '../03_dashboard/admin_dashboard_screen.dart';
+import 'admin_profile_setup_screen.dart';
 
 
 class LoginScreen extends StatefulWidget {
@@ -80,14 +81,25 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
 
+      final needsProfile = user['needs_employee_profile'] == true;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => AdminDashboardScreen(
-            companyName: user['companyName'] ?? 'Manufacturing Co',
-            adminEmail: user['email'] ?? 'admin@erp.com',
-            role: user['role'] ?? 'Super Admin',
-          ),
+          builder: (_) => needsProfile
+              ? AdminProfileSetupScreen(
+                  companyName: user['companyName'] ?? 'Manufacturing Co',
+                  adminEmail: user['email'] ?? 'admin@erp.com',
+                  role: user['role'] ?? 'Super Admin',
+                  initialName: (user['fullName'] ?? '').toString(),
+                  userId: int.tryParse('${user['id'] ?? ''}'),
+                  companyId: int.tryParse('${user['companyId'] ?? ''}'),
+                  permissions: permissions,
+                )
+              : AdminDashboardScreen(
+                  companyName: user['companyName'] ?? 'Manufacturing Co',
+                  adminEmail: user['email'] ?? 'admin@erp.com',
+                  role: user['role'] ?? 'Super Admin',
+                ),
         ),
       );
     } else {

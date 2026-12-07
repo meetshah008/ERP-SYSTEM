@@ -902,12 +902,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                       } catch (_) {}
                                       if (mounted) {
                                         Navigator.pop(ctx);
-                                        if (type == 'LEAVE_REQUEST') {
-                                          await _pushGuarded(
-                                            const LeaveManagementScreen(),
-                                            permissionKey: 'leaves_approve',
-                                            moduleTitle: 'Staff Leave Approvals',
-                                          );
+                                        if (type == 'LEAVE_REQUEST' || type == 'LEAVE_STATUS') {
+                                          _openWorkspaceModule('HR & Employees', subMenu: 'Staff Leaves');
+                                        } else if (type == 'ACCESS_REQUEST') {
+                                          setState(() {
+                                            _workspaceCustomScreen = null;
+                                            _selectedMenu = 'Requests';
+                                            _selectedSubMenu = '';
+                                          });
+                                        } else if (type == 'ACCESS_REQUEST_STATUS') {
+                                          final isAdminUser = widget.role.trim().toLowerCase().contains('admin');
+                                          setState(() {
+                                            _workspaceCustomScreen = null;
+                                            _selectedMenu = isAdminUser ? 'Requests' : 'My Portal';
+                                            _selectedSubMenu = '';
+                                          });
                                         } else if (type == 'TASK_REVIEW_REQUEST' || type == 'TASK_REVIEW_ASSIGNED') {
                                           _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review');
                                         } else if (type == 'TASK_ASSIGNED') {
@@ -2283,6 +2292,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       return _workspaceCustomScreen!;
     }
     if (_selectedMenu == 'Accounts & Finance' ||
+        _selectedMenu == 'Requests' ||
         _selectedMenu == 'Task Review' ||
         (_selectedMenu == 'Projects & Tasks' && _selectedSubMenu == 'Task Review') ||
         (_selectedMenu == 'HR & Employees' && _selectedSubMenu != null)) {

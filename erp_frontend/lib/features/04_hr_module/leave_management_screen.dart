@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
@@ -118,7 +118,9 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
   bool _canApplyLeave = false;
   bool _canApproveLeave = false;
   int? _currentUserId;
+  int? _currentEmployeeId;
   String _currentUserRole = '';
+  String _leaveScope = 'all'; // all | my_team
 
   // Default to current month view; user can switch to all time or custom range.
   String _leavePeriod = 'current_month'; // all | current_month | last_30_days | custom
@@ -139,6 +141,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     if (mounted) {
       setState(() {
         _currentUserId = session['userId'];
+        _currentEmployeeId = int.tryParse(session['employeeId']?.toString() ?? '');
         _currentUserRole = session['role'] ?? '';
         _canApplyLeave = canApply;
         _canApproveLeave = canApprove;
@@ -151,6 +154,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     try {
       final session = await SessionManager.getUserSession();
       final currentUserId = session['userId'];
+      final currentEmpId = int.tryParse(session['employeeId']?.toString() ?? '');
       final role = session['role'] ?? '';
       final canApprove = await SessionManager.hasPermission('leaves_approve');
       final isApproverOrAdmin = role == 'Super Admin' || canApprove;
@@ -160,6 +164,12 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
         period: _leavePeriod,
         customRange: _leaveCustomRange,
       );
+      if (_leaveScope == 'my_team' && currentEmpId != null) {
+        queryParams.add('scope=my_team');
+        queryParams.add('manager_employee_id=$currentEmpId');
+      } else if (!isApproverOrAdmin && currentEmpId != null) {
+        queryParams.add('manager_employee_id=$currentEmpId');
+      }
       final url = queryParams.isEmpty
           ? '${ApiClient.apiHost}/api/hr/leaves'
           : '${ApiClient.apiHost}/api/hr/leaves?${queryParams.join('&')}';
@@ -186,15 +196,35 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     }
   }
 
-  // Helper: Display leaves list (Approver gets all, Employee gets only own leaves)
+  bool _canApproveThisLeave(dynamic leave) {
+    if (_canApproveLeave || _currentUserRole == 'Super Admin') return true;
+    if (_currentEmployeeId == null) return false;
+    final mgrId = int.tryParse(leave['reporting_manager_id']?.toString() ?? '');
+    return mgrId == _currentEmployeeId;
+  }
+
+  bool get _hasDirectReports {
+    if (_currentEmployeeId == null) return false;
+    return _employees.any((e) => int.tryParse(e['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId) ||
+        _leaves.any((l) => int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId);
+  }
+
+  // Helper: Display leaves list (Approver gets all, Manager gets own + team, Employee gets only own leaves)
   List<dynamic> get _displayLeaves {
     final isApproverOrAdmin = _currentUserRole == 'Super Admin' || _canApproveLeave;
-    final visible = isApproverOrAdmin
+    var visible = isApproverOrAdmin
         ? _leaves
         : _leaves.where((l) {
-            if (_currentUserId == null) return true;
-            return l['user_id'] == _currentUserId;
+            final isOwn = _currentUserId != null && l['user_id'] == _currentUserId;
+            final isTeam = _currentEmployeeId != null &&
+                int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId;
+            return isOwn || isTeam;
           }).toList();
+    if (_leaveScope == 'my_team' && _currentEmployeeId != null) {
+      visible = visible
+          .where((l) => int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId)
+          .toList();
+    }
     return filterLeavesByPeriod(
       visible,
       _leavePeriod,
@@ -913,7 +943,44 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                   ),
                 ),
 
+                if (_hasDirectReports || _canApproveLeave || _currentUserRole == 'Super Admin')
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: cardBorder)),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _scopeTabButton(
+                            label: 'All Leaves',
+                            selected: _leaveScope == 'all',
+                            isDark: isDark,
+                            onTap: () {
+                              setState(() => _leaveScope = 'all');
+                              _fetchLeaves();
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          child: _scopeTabButton(
+                            label: 'My Team',
+                            selected: _leaveScope == 'my_team',
+                            isDark: isDark,
+                            onTap: () {
+                              setState(() => _leaveScope = 'my_team');
+                              _fetchLeaves();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const SizedBox(height: 10),
                 _buildLeaveFilterBar(isDark, textTitle, textSub, cardBg, cardBorder),
+                if (_leaveScope == 'my_team')
+                  _buildMyTeamSummaryCards(isDark, cardBg, cardBorder, textTitle, textSub),
 
                 // 2. CONTENT BODY
                 Expanded(
@@ -978,6 +1045,157 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
       _leaveCustomRange = null;
     });
     _fetchLeaves();
+  }
+
+  Widget _scopeTabButton({
+    required String label,
+    required bool selected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    const activeColor = Color(0xFF059669);
+    final inactiveColor = isDark ? Colors.white60 : const Color(0xFF64748B);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? activeColor : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? activeColor : inactiveColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMyTeamSummaryCards(
+    bool isDark,
+    Color cardBg,
+    Color cardBorder,
+    Color textTitle,
+    Color textSub,
+  ) {
+    final teamCount = _currentEmployeeId == null
+        ? 0
+        : _employees
+            .where((e) => int.tryParse(e['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId)
+            .length;
+    final todayStr = _dateOnly(DateTime.now());
+    final teamLeaves = _currentEmployeeId == null
+        ? <dynamic>[]
+        : _leaves
+            .where((l) => int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId)
+            .toList();
+    final onLeaveTodayEmpIds = <int>{};
+    int pendingCount = 0;
+    for (final l in teamLeaves) {
+      final st = (l['status'] ?? '').toString().toUpperCase();
+      if (st == 'PENDING') pendingCount++;
+      if (st == 'APPROVED') {
+        final s = (l['start_date'] ?? '').toString().split('T')[0];
+        final e = (l['end_date'] ?? '').toString().split('T')[0];
+        if (s.isNotEmpty && e.isNotEmpty && todayStr.compareTo(s) >= 0 && todayStr.compareTo(e) <= 0) {
+          final empId = int.tryParse(l['employee_id']?.toString() ?? '');
+          if (empId != null) onLeaveTodayEmpIds.add(empId);
+        }
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          _teamStatCard(
+            'Employees Under Me',
+            '$teamCount',
+            Icons.groups_outlined,
+            const Color(0xFF3B6EF5),
+            cardBg,
+            cardBorder,
+            textTitle,
+            textSub,
+          ),
+          _teamStatCard(
+            'Team On Leave Today',
+            '${onLeaveTodayEmpIds.length}',
+            Icons.event_busy_outlined,
+            onLeaveTodayEmpIds.isNotEmpty ? const Color(0xFFF0A021) : const Color(0xFF059669),
+            cardBg,
+            cardBorder,
+            textTitle,
+            textSub,
+          ),
+          _teamStatCard(
+            'Pending Team Leaves',
+            '$pendingCount',
+            Icons.pending_actions_outlined,
+            pendingCount > 0 ? const Color(0xFFE5483B) : const Color(0xFF059669),
+            cardBg,
+            cardBorder,
+            textTitle,
+            textSub,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _teamStatCard(
+    String label,
+    String value,
+    IconData icon,
+    Color accent,
+    Color cardBg,
+    Color cardBorder,
+    Color textTitle,
+    Color textSub,
+  ) {
+    return Container(
+      width: 220,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: accent, size: 19),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: textTitle)),
+                Text(label, style: TextStyle(fontSize: 11.5, color: textSub)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildLeaveFilterBar(
@@ -1145,6 +1363,8 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
             final reason = (leave['reason'] ?? '').toString().trim();
             final startDate = leave['start_date']?.toString().split('T')[0] ?? '';
             final endDate = leave['end_date']?.toString().split('T')[0] ?? '';
+            final teamOnLeave = int.tryParse(leave['team_on_leave_count']?.toString() ?? '0') ?? 0;
+            final canApproveThis = _canApproveThisLeave(leave);
 
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
@@ -1183,6 +1403,13 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: textSub, fontSize: 11.5),
+                                ),
+                              if (teamOnLeave > 0)
+                                Text(
+                                  '$teamOnLeave team member(s) also on leave',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Color(0xFFD97706), fontSize: 11, fontWeight: FontWeight.w600),
                                 ),
                             ],
                           ),
@@ -1270,7 +1497,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        if (_canApproveLeave && isPending) ...[
+                        if (canApproveThis && isPending) ...[
                           IconButton(
                             tooltip: 'Approve',
                             visualDensity: VisualDensity.compact,
@@ -1284,7 +1511,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                             onPressed: () => _updateStatus(leave['leave_id'], 'REJECTED'),
                           ),
                         ],
-                        if (_canApproveLeave && !isPending)
+                        if (canApproveThis && !isPending)
                           PopupMenuButton<String>(
                             tooltip: 'Change Decision',
                             icon: Icon(Icons.more_vert_rounded, color: textSub, size: 18),
@@ -1530,7 +1757,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                 ],
 
                 // Action Buttons for PENDING leaves (Mobile Responsive Row)
-                if (_canApproveLeave && isPending) ...[
+                if (_canApproveThisLeave(leave) && isPending) ...[
                   const SizedBox(height: 10),
                   Row(
                     children: [
