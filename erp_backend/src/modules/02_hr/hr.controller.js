@@ -158,8 +158,17 @@ exports.addEmployee = async (req, res) => {
       "ALTER TABLE EMPLOYEE ADD COLUMN reporting_manager_id INT NULL"
     ];
     for (const colSql of safeColumns) {
+      try { await db.query(colSql.replace('ALTER TABLE EMPLOYEE', 'ALTER TABLE employee')); } catch (_) {}
       try { await db.query(colSql); } catch (_) {}
     }
+    try {
+      const [baseCheck] = await db.query(
+        "SELECT TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee' LIMIT 1"
+      );
+      if (baseCheck.length > 0 && baseCheck[0].TABLE_TYPE === 'BASE TABLE') {
+        await db.query('CREATE OR REPLACE VIEW EMPLOYEE AS SELECT * FROM employee');
+      }
+    } catch (_) {}
 
     // Resolve company_id & branch_id first so duplicate checks stay company-scoped
     let effCompanyId = resolveCompanyId(req) || company_id;
@@ -372,7 +381,13 @@ exports.getEmployees = async (req, res) => {
     }
 
     try {
+      await db.query('ALTER TABLE employee ADD COLUMN manager_module VARCHAR(50) NULL');
+    } catch (_) {}
+    try {
       await db.query('ALTER TABLE EMPLOYEE ADD COLUMN manager_module VARCHAR(50) NULL');
+    } catch (_) {}
+    try {
+      await db.query('ALTER TABLE employee ADD COLUMN reporting_manager_id INT NULL');
     } catch (_) {}
     try {
       await db.query('ALTER TABLE EMPLOYEE ADD COLUMN reporting_manager_id INT NULL');

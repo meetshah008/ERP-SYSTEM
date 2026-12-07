@@ -114,10 +114,36 @@ async function testConnection() {
     ];
 
     for (const col of columns) {
-      try {
-        await connection.query(`ALTER TABLE EMPLOYEE ADD COLUMN ${col.name} ${col.sql}`);
-      } catch (_) {}
+      for (const tbl of ['employee', 'EMPLOYEE']) {
+        try {
+          await connection.query(`ALTER TABLE ${tbl} ADD COLUMN ${col.name} ${col.sql}`);
+        } catch (_) {}
+      }
     }
+
+    // Ensure EMPLOYEE emp_code and biometric_emp_code are unique per company, not globally
+    for (const tbl of ['employee', 'EMPLOYEE']) {
+      for (const idxSql of [
+        `ALTER TABLE ${tbl} DROP INDEX emp_code`,
+        `ALTER TABLE ${tbl} ADD UNIQUE KEY uq_emp_company_code (company_id, emp_code)`,
+        `ALTER TABLE ${tbl} DROP INDEX biometric_emp_code`,
+        `ALTER TABLE ${tbl} ADD UNIQUE KEY uq_emp_company_bio (company_id, biometric_emp_code)`,
+      ]) {
+        try {
+          await connection.query(idxSql);
+        } catch (_) {}
+      }
+    }
+
+    // Refresh uppercase view EMPLOYEE if lowercase base table employee exists (Linux MySQL)
+    try {
+      const [baseCheck] = await connection.query(
+        "SELECT TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee' LIMIT 1"
+      );
+      if (baseCheck.length > 0 && baseCheck[0].TABLE_TYPE === 'BASE TABLE') {
+        await connection.query('CREATE OR REPLACE VIEW EMPLOYEE AS SELECT * FROM employee');
+      }
+    } catch (_) {}
 
     try {
       await connection.query("ALTER TABLE task ADD COLUMN is_private TINYINT(1) DEFAULT 0");
