@@ -165,7 +165,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       }
     },
   );
-  final Set<String> _expandedNavGroups = {'HR & Employees', 'Accounts & Finance'};
+  final Set<String> _expandedNavGroups = {};
 
   // Blur-out transition between bottom-nav tabs (mobile only).
   late final AnimationController _tabBlurController;
