@@ -947,6 +947,11 @@ exports.uploadBiometricSheet = async (req, res) => {
       if (!String(error).startsWith('Row ')) terminalLogs.push(`[WARN] ${error}`);
     });
 
+    if (successCount > 0) {
+      const recalcCount = await recalculateAttendanceForCompany(companyId, attSettings);
+      terminalLogs.push(`[RECALC] Verified ${recalcCount} attendance record(s) against company rules.`);
+    }
+
     // Update audit using columns that exist in the committed schema.
     await db.query(
       'UPDATE ATTENDANCE_IMPORT SET success_count = ?, error_log = ? WHERE import_id = ?',
@@ -3065,6 +3070,87 @@ async function getOrCreateAttendanceSettings(companyId) {
   };
 }
 
+async function recalculateAttendanceForCompany(companyId, settings) {
+  let recalculatedCount = 0;
+  let approvedLeaves = [];
+  if (Number(settings.enable_leave_integration) === 1) {
+    try {
+      const [lRows] = await db.query(
+        `SELECT employee_id, DATE_FORMAT(start_date, '%Y-%m-%d') AS start_d, DATE_FORMAT(end_date, '%Y-%m-%d') AS end_d
+         FROM LEAVE_REQUEST WHERE status = 'APPROVED'`
+      );
+      approvedLeaves = lRows;
+    } catch (_) {}
+  }
+
+  const [records] = await db.query(
+    `SELECT a.attendance_id, a.employee_id,
+            DATE_FORMAT(a.work_date, '%Y-%m-%d') AS work_d,
+            DATE_FORMAT(a.work_date, '%Y-%m') AS ym,
+            TIME_FORMAT(a.check_in, '%H:%i') AS in_time,
+            TIME_FORMAT(a.check_out, '%H:%i') AS out_time
+     FROM ATTENDANCE a
+     JOIN EMPLOYEE e ON a.employee_id = e.employee_id
+     WHERE e.company_id = ?
+     ORDER BY a.employee_id ASC, a.work_date ASC`,
+    [companyId]
+  );
+
+  const monthlyLateMap = {};
+  for (const rec of records) {
+    const key = `${rec.employee_id}_${rec.ym}`;
+    const priorLates = monthlyLateMap[key] || 0;
+    const isApprovedLeave = approvedLeaves.some(
+      (l) => l.employee_id === rec.employee_id && rec.work_d >= l.start_d && rec.work_d <= l.end_d
+    );
+    const { status, overtimeHours } = computeStatusFromRules({
+      inTime: rec.in_time,
+      outTime: rec.out_time,
+      workMinutes: 0,
+      lateIn: 0,
+      settings,
+      priorLateCountThisMonth: priorLates,
+      isApprovedLeave,
+      isSunday: new Date(`${rec.work_d}T00:00:00`).getDay() === 0,
+    });
+    if (status === 'Late') monthlyLateMap[key] = priorLates + 1;
+
+    await db.query(
+      'UPDATE ATTENDANCE SET status = ?, overtime_hours = ? WHERE attendance_id = ?',
+      [status, overtimeHours, rec.attendance_id]
+    );
+    recalculatedCount++;
+  }
+
+  if (Number(settings.auto_sync_payroll_deduction) === 1) {
+    const now = new Date();
+    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const [empSummary] = await db.query(
+      `SELECT e.employee_id, COALESCE(e.salary_base, 0) AS salary_base,
+              SUM(CASE WHEN a.status = 'Absent' THEN 1 ELSE 0 END) AS absent_days,
+              SUM(CASE WHEN a.status = 'Half-Day' THEN 1 ELSE 0 END) AS half_days
+       FROM EMPLOYEE e
+       LEFT JOIN ATTENDANCE a ON a.employee_id = e.employee_id AND DATE_FORMAT(a.work_date, '%Y-%m') = ?
+       WHERE e.company_id = ?
+       GROUP BY e.employee_id, e.salary_base`,
+      [curYm, companyId]
+    );
+    for (const es of empSummary) {
+      const dailyRate = (parseFloat(es.salary_base) || 0) / 30.0;
+      const unpaidEquivalent = (Number(es.absent_days) || 0) + (Number(es.half_days) || 0) * 0.5;
+      const deduction = Number((unpaidEquivalent * dailyRate).toFixed(2));
+      try {
+        await db.query(
+          'UPDATE EMPLOYEE SET unpaid_leaves_taken = ?, total_leave_deduction = ? WHERE employee_id = ?',
+          [Math.round(unpaidEquivalent), deduction, es.employee_id]
+        );
+      } catch (_) {}
+    }
+  }
+
+  return recalculatedCount;
+}
+
 exports.getAttendanceSettings = async (req, res) => {
   try {
     const companyId = resolveCompanyId(req) || 1;
@@ -3180,82 +3266,7 @@ exports.saveAttendanceSettings = async (req, res) => {
 
     // Auto-recalculate existing Biometric Attendance logs
     if (recalculate) {
-      let approvedLeaves = [];
-      if (Number(settings.enable_leave_integration) === 1) {
-        try {
-          const [lRows] = await db.query(
-            `SELECT employee_id, DATE_FORMAT(start_date, '%Y-%m-%d') AS start_d, DATE_FORMAT(end_date, '%Y-%m-%d') AS end_d
-             FROM LEAVE_REQUEST WHERE status = 'APPROVED'`
-          );
-          approvedLeaves = lRows;
-        } catch (_) {}
-      }
-
-      const [records] = await db.query(
-        `SELECT a.attendance_id, a.employee_id,
-                DATE_FORMAT(a.work_date, '%Y-%m-%d') AS work_d,
-                DATE_FORMAT(a.work_date, '%Y-%m') AS ym,
-                TIME_FORMAT(a.check_in, '%H:%i') AS in_time,
-                TIME_FORMAT(a.check_out, '%H:%i') AS out_time
-         FROM ATTENDANCE a
-         JOIN EMPLOYEE e ON a.employee_id = e.employee_id
-         WHERE e.company_id = ?
-         ORDER BY a.employee_id ASC, a.work_date ASC`,
-        [companyId]
-      );
-
-      const monthlyLateMap = {};
-      for (const rec of records) {
-        const key = `${rec.employee_id}_${rec.ym}`;
-        const priorLates = monthlyLateMap[key] || 0;
-        const isApprovedLeave = approvedLeaves.some(
-          (l) => l.employee_id === rec.employee_id && rec.work_d >= l.start_d && rec.work_d <= l.end_d
-        );
-        const { status, overtimeHours } = computeStatusFromRules({
-          inTime: rec.in_time,
-          outTime: rec.out_time,
-          workMinutes: 0,
-          lateIn: 0,
-          settings,
-          priorLateCountThisMonth: priorLates,
-          isApprovedLeave,
-          isSunday: new Date(`${rec.work_d}T00:00:00`).getDay() === 0,
-        });
-        if (status === 'Late') monthlyLateMap[key] = priorLates + 1;
-
-        await db.query(
-          'UPDATE ATTENDANCE SET status = ?, overtime_hours = ? WHERE attendance_id = ?',
-          [status, overtimeHours, rec.attendance_id]
-        );
-        recalculatedCount++;
-      }
-
-      // Sync Attendance Absence / Half-Day Deductions to Payroll fields if enabled
-      if (Number(settings.auto_sync_payroll_deduction) === 1) {
-        const now = new Date();
-        const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const [empSummary] = await db.query(
-          `SELECT e.employee_id, COALESCE(e.salary_base, 0) AS salary_base,
-                  SUM(CASE WHEN a.status = 'Absent' THEN 1 ELSE 0 END) AS absent_days,
-                  SUM(CASE WHEN a.status = 'Half-Day' THEN 1 ELSE 0 END) AS half_days
-           FROM EMPLOYEE e
-           LEFT JOIN ATTENDANCE a ON a.employee_id = e.employee_id AND DATE_FORMAT(a.work_date, '%Y-%m') = ?
-           WHERE e.company_id = ?
-           GROUP BY e.employee_id, e.salary_base`,
-          [curYm, companyId]
-        );
-        for (const es of empSummary) {
-          const dailyRate = (parseFloat(es.salary_base) || 0) / 30.0;
-          const unpaidEquivalent = (Number(es.absent_days) || 0) + (Number(es.half_days) || 0) * 0.5;
-          const deduction = Number((unpaidEquivalent * dailyRate).toFixed(2));
-          try {
-            await db.query(
-              'UPDATE EMPLOYEE SET unpaid_leaves_taken = ?, total_leave_deduction = ? WHERE employee_id = ?',
-              [Math.round(unpaidEquivalent), deduction, es.employee_id]
-            );
-          } catch (_) {}
-        }
-      }
+      recalculatedCount = await recalculateAttendanceForCompany(companyId, settings);
     }
 
     return res.status(200).json({
