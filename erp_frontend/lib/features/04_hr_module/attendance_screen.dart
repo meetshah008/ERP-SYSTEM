@@ -624,9 +624,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             });
                             try {
                               final uri = Uri.parse('${ApiClient.apiHost}/api/hr/upload-attendance');
-                              final request = http.MultipartRequest('POST', uri);
-                              request.fields['company_id'] = '1';
-                              request.fields['user_id'] = '1';
+                              final request = http.MultipartRequest('POST', uri)
+                                ..headers.addAll(await ApiClient.getMultipartHeaders());
 
                               request.files.add(
                                 http.MultipartFile.fromBytes(
