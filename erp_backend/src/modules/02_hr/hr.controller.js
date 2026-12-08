@@ -722,6 +722,11 @@ exports.uploadBiometricSheet = async (req, res) => {
       `[PARSE] ${sheetData.length} data row(s) detected.`,
     ];
 
+    const attSettings = await getOrCreateAttendanceSettings(companyId);
+    terminalLogs.push(
+      `[RULES] Company ${companyId} | Shift ${attSettings.shift_start}-${attSettings.shift_end} | Grace ${attSettings.grace_minutes}m | Full-Day ${attSettings.full_day_minutes}m (Buffer ${attSettings.working_hours_grace_minutes || 0}m) | Half-Day ${attSettings.half_day_minutes}m`
+    );
+
     // B. Save Audit Record in ATTENDANCE_IMPORT table (company-scoped)
     const [importResult] = await db.query(
       `INSERT INTO ATTENDANCE_IMPORT (company_id, uploaded_by, file_name, total_records)
@@ -864,7 +869,6 @@ exports.uploadBiometricSheet = async (req, res) => {
 
       const employee = empRows[0];
       const employeeId = employee.employee_id;
-      const attSettings = await getOrCreateAttendanceSettings(companyId);
 
       // Always evaluate Attendance Settings rules when punches exist (do not bypass rules with raw Excel status)
       const sheetStatus = normaliseSheetStatus(getNormalizedValue(rawRow, ['status']));
@@ -3014,8 +3018,20 @@ async function getOrCreateAttendanceSettings(companyId) {
   if (rows.length > 0) return rows[0];
   await db.query(
     `INSERT IGNORE INTO attendance_settings
-      (company_id, shift_start, shift_end, grace_minutes, full_day_minutes, working_hours_grace_minutes, half_day_minutes)
-     VALUES (?, '09:00', '18:00', 30, 480, 0, 240)`,
+      (company_id, shift_start, shift_end, grace_minutes, no_punch_default_status,
+       enable_late_rule, enable_late_warning_quota, late_warning_limit, late_penalty_action,
+       enable_working_hours_rule, full_day_minutes, working_hours_grace_minutes, half_day_minutes,
+       below_half_day_status, missing_out_punch_status, weekly_off_status, leave_override_status,
+       enable_early_going_rule, early_going_grace_minutes, early_going_action,
+       enable_auto_overtime, overtime_buffer_minutes, overtime_rate_multiplier, overtime_fixed_hourly_rate,
+       enable_leave_integration, auto_sync_payroll_deduction)
+     VALUES (?, '09:00', '18:00', 30, 'Absent',
+             1, 1, 3, 'Half-Day',
+             1, 480, 0, 240,
+             'Absent', 'Missing', 'Weekly Off', 'On Leave',
+             1, 15, 'Half-Day',
+             1, 30, 1.50, 0.00,
+             1, 1)`,
     [cid]
   );
   const [fresh] = await db.query('SELECT * FROM attendance_settings WHERE company_id = ? LIMIT 1', [cid]);
