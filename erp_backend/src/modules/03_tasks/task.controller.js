@@ -236,7 +236,8 @@ exports.createTask = async (req, res) => {
 exports.getTasks = async (req, res) => {
   try {
     const { employee_id, user_id, role, project_id } = req.query;
-    const normalizedRole = String(role || req.user?.role || req.user?.role_name || '')
+    const requester = await resolveRequesterInfo(req);
+    const normalizedRole = String(role || requester.role || '')
       .trim()
       .toLowerCase();
     // Accept Admin / ADMIN / Super Admin consistently with permissions.js.
@@ -245,23 +246,10 @@ exports.getTasks = async (req, res) => {
     // Agar role ya employee_id ya user_id explicitly bheja hai tabhi filtering karenge
     const isFilteringRequested = Boolean(role || employee_id || user_id);
 
-    let empId = employee_id ? parseInt(employee_id, 10) : (req.user?.employeeId || null);
-
-    // Agar employee_id nahi mila par user_id mila hai, toh employee dhundo
-    if (isFilteringRequested && !isSuperAdmin && !empId && (user_id || req.user?.id || req.user?.userId)) {
-      const uId = user_id || req.user?.id || req.user?.userId;
-      try {
-        const [empRows] = await db.query(
-          'SELECT employee_id FROM employee WHERE user_id = ? LIMIT 1',
-          [uId]
-        );
-        if (empRows.length > 0) {
-          empId = empRows[0].employee_id;
-        }
-      } catch (err) {
-        console.warn('Error finding employee by user_id in getTasks:', err.message);
-      }
-    }
+    // Always resolve requester's employeeId so private personal tasks (is_private = 1)
+    // remain visible to their owner even when a Module Manager fetches without query params.
+    const parsedQueryEmpId = employee_id ? parseInt(employee_id, 10) : NaN;
+    const empId = !isNaN(parsedQueryEmpId) ? parsedQueryEmpId : requester.employeeId;
 
     let query = `
       SELECT t.*,
