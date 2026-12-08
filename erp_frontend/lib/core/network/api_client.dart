@@ -6,6 +6,8 @@ import 'session_manager.dart';
 class ApiClient {
   static const String _prodEnvUrl = String.fromEnvironment('API_URL', defaultValue: '');
   static String _currentHost = _resolveInitialHost();
+  static VoidCallback? onUnauthorized;
+  static bool _handlingUnauthorized = false;
 
   static String _resolveInitialHost() {
     if (_prodEnvUrl.isNotEmpty) {
@@ -55,28 +57,44 @@ class ApiClient {
     return headers;
   }
 
+  static Future<http.Response> _handleResponse(http.Response res) async {
+    if (res.statusCode == 401 && !_handlingUnauthorized) {
+      _handlingUnauthorized = true;
+      try {
+        final loggedIn = await SessionManager.isLoggedIn();
+        if (loggedIn) {
+          await SessionManager.clearSession();
+          onUnauthorized?.call();
+        }
+      } finally {
+        _handlingUnauthorized = false;
+      }
+    }
+    return res;
+  }
+
   /// Automatically authenticated and multi-tenant scoped GET request
   static Future<http.Response> get(Uri uri, {Map<String, String>? headers}) async {
     final h = await getHeaders(headers);
-    return http.get(uri, headers: h);
+    return _handleResponse(await http.get(uri, headers: h));
   }
 
   /// Automatically authenticated and multi-tenant scoped POST request
   static Future<http.Response> post(Uri uri, {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
     final h = await getHeaders(headers);
-    return http.post(uri, headers: h, body: body, encoding: encoding);
+    return _handleResponse(await http.post(uri, headers: h, body: body, encoding: encoding));
   }
 
   /// Automatically authenticated and multi-tenant scoped PUT request
   static Future<http.Response> put(Uri uri, {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
     final h = await getHeaders(headers);
-    return http.put(uri, headers: h, body: body, encoding: encoding);
+    return _handleResponse(await http.put(uri, headers: h, body: body, encoding: encoding));
   }
 
   /// Automatically authenticated and multi-tenant scoped DELETE request
   static Future<http.Response> delete(Uri uri, {Map<String, String>? headers, Object? body, Encoding? encoding}) async {
     final h = await getHeaders(headers);
-    return http.delete(uri, headers: h, body: body, encoding: encoding);
+    return _handleResponse(await http.delete(uri, headers: h, body: body, encoding: encoding));
   }
 
   static List<String> get _candidateHosts {
