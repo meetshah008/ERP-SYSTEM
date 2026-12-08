@@ -413,7 +413,7 @@ exports.getEmployees = async (req, res) => {
                     ELSE NULL
                   END
                 ) AS manager_module,
-                COALESCE(r.name, e.role, 'Employee') AS role_name,
+                COALESCE(NULLIF(TRIM(e.role), ''), r.name, 'Employee') AS role_name,
                 d.name as department_name, b.name as branch_name
          FROM EMPLOYEE e
          LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
@@ -509,7 +509,10 @@ async function applyEmployeePermissions(employeeId, roleName, departmentId, mana
 
       const [empRows] = await db.query('SELECT user_id, department_id FROM EMPLOYEE WHERE employee_id = ?', [id]);
       if (empRows.length > 0 && empRows[0].user_id) {
-        const [roleRows] = await db.query('SELECT role_id FROM ROLE WHERE name = ? LIMIT 1', [role_name]);
+        let [roleRows] = await db.query('SELECT role_id FROM ROLE WHERE name = ? LIMIT 1', [role_name]);
+        if (roleRows.length === 0) {
+          [roleRows] = await db.query("SELECT role_id FROM ROLE WHERE name = 'Employee' LIMIT 1");
+        }
         if (roleRows.length > 0) {
           await db.query('UPDATE USER SET role_id = ? WHERE user_id = ?', [roleRows[0].role_id, empRows[0].user_id]);
         }
@@ -1864,7 +1867,7 @@ exports.updateEmployeeStatus = async (req, res) => {
           u.email as user_email,
           u.is_active as user_active,
           r.role_id,
-          r.name as role_name
+          COALESCE(NULLIF(TRIM(e.role), ''), r.name, 'Employee') as role_name
         FROM EMPLOYEE e
         LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
         LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
@@ -2212,7 +2215,10 @@ exports.updateEmployeeStatus = async (req, res) => {
 
         const [empRows] = await db.query('SELECT user_id, department_id FROM EMPLOYEE WHERE employee_id = ?', [id]);
         if (empRows.length > 0 && empRows[0].user_id) {
-          const [roleRows] = await db.query('SELECT role_id FROM ROLE WHERE name = ? LIMIT 1', [role]);
+          let [roleRows] = await db.query('SELECT role_id FROM ROLE WHERE name = ? LIMIT 1', [role]);
+          if (roleRows.length === 0) {
+            [roleRows] = await db.query("SELECT role_id FROM ROLE WHERE name = 'Employee' LIMIT 1");
+          }
           if (roleRows.length > 0) {
             await db.query('UPDATE USER SET role_id = ? WHERE user_id = ?', [roleRows[0].role_id, empRows[0].user_id]);
           }
