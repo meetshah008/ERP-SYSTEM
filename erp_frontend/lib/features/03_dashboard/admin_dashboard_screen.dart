@@ -898,7 +898,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                           Uri.parse('$_apiHost/api/hr/notifications/${n['notification_id']}/read'),
                                         );
                                         _fetchNotifications();
-      _fetchLiveStats();
+                                        _fetchLiveStats();
                                       } catch (_) {}
                                       if (mounted) {
                                         Navigator.pop(ctx);
@@ -1850,14 +1850,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Attendance Setting',
                               onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Attendance Setting'),
                             ),
-                          if (_hasPermission('salary_templates_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                          if (_hasPermission('salary_templates_manage'))
                             _buildSubNavItem(
                               Icons.layers_outlined,
                               'Salary Templates',
                               isSelected: _selectedMenu == 'HR & Employees' && _selectedSubMenu == 'Salary Templates',
                               onTap: () => _openWorkspaceModule('HR & Employees', subMenu: 'Salary Templates'),
                             ),
-                          if (_hasPermission('salary_components_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                          if (_hasPermission('salary_components_manage'))
                             _buildSubNavItem(
                               Icons.tune_outlined,
                               'Salary Components',
@@ -3126,9 +3126,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
             ),
-          if (_hasPermission('salary_templates_manage') ||
-              _hasPermission('salary_calc_edit') ||
-              _hasPermission('finance_view_reports'))
+          if (_hasPermission('salary_templates_manage'))
             const PopupMenuItem(
               value: 'salary_templates',
               child: Row(
@@ -3139,9 +3137,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
             ),
-          if (_hasPermission('salary_components_manage') ||
-              _hasPermission('salary_calc_edit') ||
-              _hasPermission('finance_view_reports'))
+          if (_hasPermission('salary_components_manage'))
             const PopupMenuItem(
               value: 'salary_components',
               child: Row(
