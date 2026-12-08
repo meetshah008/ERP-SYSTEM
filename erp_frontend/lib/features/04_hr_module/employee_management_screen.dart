@@ -8,6 +8,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/botanical_background.dart';
 import 'employee_details_screen.dart';
 import 'employee_onboarding_screen.dart';
+import 'widgets/custom_role_permissions_dialog.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/network/api_client.dart';
 
@@ -246,8 +247,16 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
 
     String currentRole = (emp['role_name'] ?? emp['role'] ?? 'Employee')
-        .toString();
-    String selectedRole = currentRole;
+        .toString()
+        .trim();
+    const standardRoles = {'Module Manager', 'Employee', 'Super Admin'};
+    String selectedRole = standardRoles.contains(currentRole)
+        ? currentRole
+        : (currentRole.isEmpty ? 'Employee' : 'Custom Role');
+    final customRoleCtrl = TextEditingController(
+      text: selectedRole == 'Custom Role' ? currentRole : '',
+    );
+    Map<String, bool> customPermissions = defaultCustomRolePermissions();
     String selectedModule = _resolveInitialManagerModule(emp);
     bool isSaving = false;
 
@@ -297,10 +306,11 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
               ],
             ),
             content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Select the role and operational authority for this user:',
@@ -418,7 +428,113 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                     onTap: () =>
                         setDialogState(() => selectedRole = 'Super Admin'),
                   ),
+                  const SizedBox(height: 10),
+                  _buildRoleRadioTile(
+                    title: 'Custom Role',
+                    subtitle: 'Define a custom role name and choose exact permissions for this employee.',
+                    value: 'Custom Role',
+                    groupValue: selectedRole,
+                    icon: Icons.tune_rounded,
+                    color: const Color(0xFF0F766E),
+                    isDark: isDark,
+                    onTap: () async {
+                      setDialogState(() => selectedRole = 'Custom Role');
+                      final updated = await showCustomRolePermissionsDialog(
+                        context,
+                        isDark: isDark,
+                        initialPermissions: customPermissions,
+                        roleName: customRoleCtrl.text,
+                      );
+                      if (updated != null) {
+                        setDialogState(() => customPermissions = updated);
+                      }
+                    },
+                  ),
+                  if (selectedRole == 'Custom Role') ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: customRoleCtrl,
+                      style: TextStyle(color: titleColor, fontSize: 13),
+                      decoration: InputDecoration(
+                        labelText: 'Custom Role Name * (e.g. Accountant)',
+                        prefixIcon: const Icon(Icons.badge_outlined, size: 18),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () async {
+                        final updated = await showCustomRolePermissionsDialog(
+                          context,
+                          isDark: isDark,
+                          initialPermissions: customPermissions,
+                          roleName: customRoleCtrl.text,
+                        );
+                        if (updated != null) {
+                          setDialogState(() => customPermissions = updated);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F766E)
+                              .withValues(alpha: isDark ? 0.2 : 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: const Color(0xFF0F766E)
+                                .withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.admin_panel_settings_outlined,
+                              size: 16,
+                              color: Color(0xFF0F766E),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${customPermissions.values.where((v) => v).length} permission(s) enabled',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0F766E),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0F766E),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'Configure',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
+                ),
               ),
             ),
             actions: [
@@ -437,6 +553,19 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                 onPressed: isSaving
                     ? null
                     : () async {
+                        final effectiveRole = selectedRole == 'Custom Role'
+                            ? customRoleCtrl.text.trim()
+                            : selectedRole;
+                        if (selectedRole == 'Custom Role' && effectiveRole.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Please enter a Custom Role Name!'),
+                              backgroundColor: Colors.redAccent,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
                         setDialogState(() => isSaving = true);
                         try {
                           final res = await ApiClient.put(
@@ -445,10 +574,12 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                             ),
                             headers: {'Content-Type': 'application/json'},
                             body: jsonEncode({
-                              'role_name': selectedRole,
+                              'role_name': effectiveRole,
                               'manager_module': selectedRole == 'Module Manager'
                                   ? selectedModule
                                   : null,
+                              if (selectedRole == 'Custom Role')
+                                'custom_permissions': customPermissions,
                             }),
                           );
                           if (!context.mounted) return;
@@ -458,7 +589,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  '${emp['full_name']} role updated to $selectedRole successfully!',
+                                  '${emp['full_name']} role updated to $effectiveRole successfully!',
                                 ),
                                 backgroundColor: const Color(0xFF059669),
                                 behavior: SnackBarBehavior.floating,

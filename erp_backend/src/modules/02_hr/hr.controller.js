@@ -463,10 +463,33 @@ exports.getEmployees = async (req, res) => {
 // 3. GET STATS
 
   // 2.1 UPDATE EMPLOYEE ROLE (Promote to Module Manager / Admin / Employee)
+async function applyEmployeePermissions(employeeId, roleName, departmentId, managerModule, customPermissions) {
+  let deptName = '';
+  if (departmentId) {
+    try {
+      const [dRows] = await db.query('SELECT name FROM DEPARTMENT WHERE department_id = ?', [departmentId]);
+      if (dRows.length > 0) deptName = dRows[0].name;
+    } catch (_) {}
+  }
+  const basePerms = getDefaultPermissions(roleName || 'Employee', deptName, managerModule);
+  const customPerms = customPermissions && typeof customPermissions === 'object'
+    ? customPermissions
+    : null;
+  const finalPerms = customPerms ? { ...basePerms, ...customPerms } : basePerms;
+  for (const [permKey, isGranted] of Object.entries(finalPerms)) {
+    await db.query(
+      `INSERT INTO EMPLOYEE_PERMISSION (employee_id, permission_key, is_granted)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE is_granted = VALUES(is_granted)`,
+      [employeeId, permKey, isGranted ? 1 : 0]
+    );
+  }
+}
+
   exports.updateEmployeeRole = async (req, res) => {
     try {
       const { id } = req.params;
-      const { role_name, manager_module } = req.body;
+      const { role_name, manager_module, custom_permissions } = req.body;
 
       if (!role_name) {
         return res.status(400).json({ success: false, message: 'Role name is required.' });
@@ -492,22 +515,10 @@ exports.getEmployees = async (req, res) => {
         }
       }
 
-      // Automatically reset permissions to new role default
+      // Automatically reset permissions to new role default (merged with custom_permissions if provided)
       try {
-        let deptName = '';
-        if (empRows.length > 0 && empRows[0].department_id) {
-          const [dRows] = await db.query('SELECT name FROM DEPARTMENT WHERE department_id = ?', [empRows[0].department_id]);
-          if (dRows.length > 0) deptName = dRows[0].name;
-        }
-        const updatedPerms = getDefaultPermissions(role_name, deptName, manager_module);
-        for (const [permKey, isGranted] of Object.entries(updatedPerms)) {
-          await db.query(
-            `INSERT INTO EMPLOYEE_PERMISSION (employee_id, permission_key, is_granted)
-             VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE is_granted = VALUES(is_granted)`,
-            [id, permKey, isGranted ? 1 : 0]
-          );
-        }
+        const deptId = empRows.length > 0 ? empRows[0].department_id : null;
+        await applyEmployeePermissions(id, role_name, deptId, manager_module, custom_permissions);
       } catch (_) {}
 
       return res.status(200).json({
@@ -2113,7 +2124,8 @@ exports.updateEmployeeStatus = async (req, res) => {
         unpaid_leave_per_day_deduction,
         role,
         manager_module,
-        reporting_manager_id
+        reporting_manager_id,
+        custom_permissions
       } = req.body;
 
       const hasReportingManagerField = Object.prototype.hasOwnProperty.call(req.body || {}, 'reporting_manager_id');
@@ -2207,21 +2219,8 @@ exports.updateEmployeeStatus = async (req, res) => {
         }
 
         try {
-          let deptName = '';
           const effDeptId = department_id || (empRows.length > 0 ? empRows[0].department_id : null);
-          if (effDeptId) {
-            const [dRows] = await db.query('SELECT name FROM DEPARTMENT WHERE department_id = ?', [effDeptId]);
-            if (dRows.length > 0) deptName = dRows[0].name;
-          }
-          const updatedPerms = getDefaultPermissions(role, deptName, manager_module);
-          for (const [permKey, isGranted] of Object.entries(updatedPerms)) {
-            await db.query(
-              `INSERT INTO EMPLOYEE_PERMISSION (employee_id, permission_key, is_granted)
-               VALUES (?, ?, ?)
-               ON DUPLICATE KEY UPDATE is_granted = VALUES(is_granted)`,
-              [id, permKey, isGranted ? 1 : 0]
-            );
-          }
+          await applyEmployeePermissions(id, role, effDeptId, manager_module, custom_permissions);
         } catch (_) {}
       }
 
@@ -2995,6 +2994,7 @@ async function ensureAttendanceSettingsColumns() {
     'ALTER TABLE attendance_settings ADD COLUMN enable_late_rule TINYINT(1) NOT NULL DEFAULT 1',
     "ALTER TABLE attendance_settings ADD COLUMN weekly_off_status VARCHAR(20) NOT NULL DEFAULT 'Weekly Off'",
     "ALTER TABLE attendance_settings ADD COLUMN leave_override_status VARCHAR(20) NOT NULL DEFAULT 'On Leave'",
+    'ALTER TABLE attendance_settings MODIFY COLUMN full_day_minutes INT NOT NULL DEFAULT 480',
   ];
   for (const sql of cols) {
     try { await db.query(sql); } catch (_) {}
@@ -3006,7 +3006,12 @@ async function getOrCreateAttendanceSettings(companyId) {
   await ensureAttendanceSettingsColumns();
   const [rows] = await db.query('SELECT * FROM attendance_settings WHERE company_id = ? LIMIT 1', [cid]);
   if (rows.length > 0) return rows[0];
-  await db.query('INSERT IGNORE INTO attendance_settings (company_id) VALUES (?)', [cid]);
+  await db.query(
+    `INSERT IGNORE INTO attendance_settings
+      (company_id, shift_start, shift_end, grace_minutes, full_day_minutes, working_hours_grace_minutes, half_day_minutes)
+     VALUES (?, '09:00', '18:00', 30, 480, 0, 240)`,
+    [cid]
+  );
   const [fresh] = await db.query('SELECT * FROM attendance_settings WHERE company_id = ? LIMIT 1', [cid]);
   return fresh[0] || {
     company_id: cid,

@@ -6,6 +6,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/utils/phone_country_codes.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/api_client.dart';
+import 'widgets/custom_role_permissions_dialog.dart';
 
 class EmployeeEditScreen extends StatefulWidget {
   final dynamic employeeId;
@@ -40,6 +41,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     'Employee',
     'Module Manager',
     'Super Admin',
+    'Custom Role',
   ];
   static const List<String> _employmentTypeOptions = [
     'Permanent',
@@ -81,6 +83,8 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   int? _selectedDepartmentId;
   int? _selectedReportingManagerId;
   String _selectedRole = 'Employee';
+  final TextEditingController _customRoleController = TextEditingController();
+  Map<String, bool> _customRolePermissions = defaultCustomRolePermissions();
   String _selectedManagerModule = 'hr';
   String _selectedEmploymentType = 'Permanent';
   String _selectedWeeklyOff = 'Sunday';
@@ -134,7 +138,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     final exact = _oneOf(_roleOptions, raw, '');
     if (exact.isNotEmpty) return exact;
 
-    switch (raw?.toString().trim().toLowerCase() ?? '') {
+    final lower = raw?.toString().trim().toLowerCase() ?? '';
+    switch (lower) {
+      case '':
+        return 'Employee';
       case 'admin':
       case 'administrator':
       case 'superadmin':
@@ -143,7 +150,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       case 'supervisor':
         return 'Module Manager';
       default:
-        return 'Employee';
+        return 'Custom Role';
     }
   }
 
@@ -213,7 +220,17 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     _officialEmailController.text =
         emp['email']?.toString() ?? emp['user_email']?.toString() ?? '';
     _designationController.text = emp['designation']?.toString() ?? 'Staff';
-    _selectedRole = _normaliseRole(emp['role_name'] ?? emp['role']);
+    final rawRole = (emp['role_name'] ?? emp['role'])?.toString().trim() ?? '';
+    _selectedRole = _normaliseRole(rawRole);
+    if (_selectedRole == 'Custom Role' && rawRole.isNotEmpty) {
+      _customRoleController.text = rawRole;
+    }
+    final rawPerms = emp['permissions'] ?? widget.initialData?['permissions'];
+    if (rawPerms is Map) {
+      _customRolePermissions = rawPerms.map(
+        (k, v) => MapEntry(k.toString(), v == true || v == 1 || v == '1'),
+      );
+    }
     _selectedEmploymentType = _oneOf(
       _employmentTypeOptions,
       emp['employment_type'],
@@ -336,6 +353,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     _biometricCodeController.dispose();
     _officialEmailController.dispose();
     _designationController.dispose();
+    _customRoleController.dispose();
     _salaryBaseController.dispose();
     _casualLeaveController.dispose();
     _sickLeaveController.dispose();
@@ -350,6 +368,16 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please correct validation errors before saving.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    if (_selectedRole == 'Custom Role' && _customRoleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a Custom Role Name in Company Details!'),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -389,7 +417,11 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'department_id': _selectedDepartmentId,
         'reporting_manager_id': _selectedReportingManagerId,
         'designation': _designationController.text.trim(),
-        'role': _selectedRole,
+        'role': _selectedRole == 'Custom Role'
+            ? _customRoleController.text.trim()
+            : _selectedRole,
+        if (_selectedRole == 'Custom Role')
+          'custom_permissions': _customRolePermissions,
         'manager_module': _selectedRole == 'Module Manager' ? _selectedManagerModule : null,
         'employment_type': _selectedEmploymentType,
         'weekly_off': _selectedWeeklyOff,
@@ -1487,12 +1519,26 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           value: 'Super Admin',
                           child: Text('Admin'),
                         ),
+                        DropdownMenuItem(
+                          value: 'Custom Role',
+                          child: Text('Custom Role'),
+                        ),
                       ],
-                      onChanged: (val) {
+                      onChanged: (val) async {
                         if (val != null) {
                           setState(() => _selectedRole = val);
                           if (val == 'Module Manager') {
                             _showModuleSelectionDialog();
+                          } else if (val == 'Custom Role') {
+                            final updated = await showCustomRolePermissionsDialog(
+                              context,
+                              isDark: isDark,
+                              initialPermissions: _customRolePermissions,
+                              roleName: _customRoleController.text,
+                            );
+                            if (updated != null && mounted) {
+                              setState(() => _customRolePermissions = updated);
+                            }
                           }
                         }
                       },
@@ -1574,12 +1620,26 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           value: 'Super Admin',
                           child: Text('Super Admin'),
                         ),
+                        DropdownMenuItem(
+                          value: 'Custom Role',
+                          child: Text('Custom Role (Define Name & Permissions)'),
+                        ),
                       ],
-                      onChanged: (val) {
+                      onChanged: (val) async {
                         if (val != null) {
                           setState(() => _selectedRole = val);
                           if (val == 'Module Manager') {
                             _showModuleSelectionDialog();
+                          } else if (val == 'Custom Role') {
+                            final updated = await showCustomRolePermissionsDialog(
+                              context,
+                              isDark: isDark,
+                              initialPermissions: _customRolePermissions,
+                              roleName: _customRoleController.text,
+                            );
+                            if (updated != null && mounted) {
+                              setState(() => _customRolePermissions = updated);
+                            }
                           }
                         }
                       },
@@ -1588,6 +1648,65 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (_selectedRole == 'Custom Role') ...[
+              const SizedBox(height: 12),
+              _buildTextField(
+                label: 'Custom Role Name * (e.g. Accountant)',
+                controller: _customRoleController,
+                icon: Icons.badge_outlined,
+                isDark: isDark,
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () async {
+                  final updated = await showCustomRolePermissionsDialog(
+                    context,
+                    isDark: isDark,
+                    initialPermissions: _customRolePermissions,
+                    roleName: _customRoleController.text,
+                  );
+                  if (updated != null && mounted) {
+                    setState(() => _customRolePermissions = updated);
+                  }
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F766E).withValues(alpha: isDark ? 0.2 : 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.admin_panel_settings_outlined, size: 16, color: Color(0xFF0F766E)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_customRolePermissions.values.where((v) => v).length} permission(s) enabled',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F766E),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F766E),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'Configure',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
             if (_selectedRole == 'Module Manager') ...[
