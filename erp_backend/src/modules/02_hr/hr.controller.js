@@ -1764,9 +1764,19 @@ exports.updateEmployeeStatus = async (req, res) => {
     }
   };
   // ================= 9. DEPARTMENT MANAGEMENT (GET, ADD, UPDATE, DELETE) =================
+  async function ensureDepartmentActiveColumn() {
+    try {
+      await db.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
+    } catch (_) {
+      try {
+        await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
+      } catch (_) {}
+    }
+  }
+
   exports.getDepartments = async (req, res) => {
     try {
-      try { await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+      await ensureDepartmentActiveColumn();
       const companyId = resolveCompanyId(req);
       const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
       let whereClause = '';
@@ -1914,7 +1924,7 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.deleteDepartment = async (req, res) => {
     try {
       const { id } = req.params;
-      try { await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+      await ensureDepartmentActiveColumn();
       const [rows] = await db.query('SELECT is_active FROM DEPARTMENT WHERE department_id = ?', [id]);
       if (!rows || rows.length === 0) {
         return res.status(404).json({ success: false, message: 'Department not found.' });
