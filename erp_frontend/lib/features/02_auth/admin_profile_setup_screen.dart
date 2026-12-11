@@ -252,7 +252,12 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
                                         ))
                                     .toList(),
                                 onChanged: (val) {
-                                  if (val != null) setState(() => _selectedPhoneCountryCode = val);
+                                  if (val != null) {
+                                    setState(() {
+                                      _selectedPhoneCountryCode = val;
+                                      clampPhoneControllerToCountry(_phoneCtrl, val);
+                                    });
+                                  }
                                 },
                               ),
                             ),
@@ -392,7 +397,9 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
       inputFormatters: isPhone
           ? [
               FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(15),
+              LengthLimitingTextInputFormatter(
+                phoneDigitRangeForCountry(_selectedPhoneCountryCode).max,
+              ),
             ]
           : (isNumber
               ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
@@ -400,8 +407,10 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
       validator: (v) {
         final text = (v ?? '').trim();
         if (required && text.isEmpty) return 'Required';
-        if (isPhone && text.isNotEmpty && (text.length < 7 || text.length > 15)) {
-          return 'Enter 7-15 digits';
+        if (isPhone &&
+            text.isNotEmpty &&
+            !isValidPhoneForCountry(text, _selectedPhoneCountryCode)) {
+          return phoneLengthErrorMessage(_selectedPhoneCountryCode);
         }
         return null;
       },

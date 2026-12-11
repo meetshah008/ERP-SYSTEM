@@ -76,40 +76,14 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   final _stateController = TextEditingController();
   final _addressController = TextEditingController();
 
-  static const Map<String, ({int min, int max})> _countryPhoneLengths = {
-    '+91': (min: 10, max: 10),  // India
-    '+1': (min: 10, max: 10),   // USA / Canada
-    '+44': (min: 10, max: 10),  // UK
-    '+971': (min: 9, max: 9),   // UAE
-    '+966': (min: 9, max: 9),   // Saudi Arabia
-    '+61': (min: 9, max: 9),    // Australia
-    '+65': (min: 8, max: 8),    // Singapore
-    '+49': (min: 10, max: 11),  // Germany
-    '+81': (min: 10, max: 10),  // Japan
-    '+86': (min: 11, max: 11),  // China
-    '+92': (min: 10, max: 10),  // Pakistan
-    '+880': (min: 10, max: 10), // Bangladesh
-    '+977': (min: 10, max: 10), // Nepal
-    '+974': (min: 8, max: 8),   // Qatar
-    '+94': (min: 9, max: 9),    // Sri Lanka
-  };
-
   ({int min, int max}) get _activePhoneRange =>
-      _countryPhoneLengths[_selectedPhoneCountryCode] ?? (min: 7, max: 15);
+      phoneDigitRangeForCountry(_selectedPhoneCountryCode);
 
-  bool _isValidPhoneForSelectedCountry(String raw) {
-    final digits = raw.trim();
-    final range = _activePhoneRange;
-    return RegExp('^\\d{${range.min},${range.max}}\$').hasMatch(digits);
-  }
+  bool _isValidPhoneForSelectedCountry(String raw) =>
+      isValidPhoneForCountry(raw, _selectedPhoneCountryCode);
 
-  String _phoneLengthErrorMessage() {
-    final range = _activePhoneRange;
-    if (range.min == range.max) {
-      return 'Enter a valid ${range.max}-digit phone number for $_selectedPhoneCountryCode';
-    }
-    return 'Enter a valid ${range.min}–${range.max} digit phone number for $_selectedPhoneCountryCode';
-  }
+  String _phoneLengthErrorMessage() =>
+      phoneLengthErrorMessage(_selectedPhoneCountryCode);
 
   // ================= 3. LEAVES POLICY & SALARY DEDUCTIONS =================
   final _casualLeaveController = TextEditingController(text: '12');

@@ -2680,7 +2680,12 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                         ))
                     .toList(),
                 onChanged: (val) {
-                  if (val != null) setState(() => _selectedPhoneCountryCode = val);
+                  if (val != null) {
+                    setState(() {
+                      _selectedPhoneCountryCode = val;
+                      clampPhoneControllerToCountry(_phoneController, val);
+                    });
+                  }
                 },
               ),
             ),
@@ -2691,8 +2696,18 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 keyboardType: TextInputType.phone,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(15),
+                  LengthLimitingTextInputFormatter(
+                    phoneDigitRangeForCountry(_selectedPhoneCountryCode).max,
+                  ),
                 ],
+                validator: (v) {
+                  final val = (v ?? '').trim();
+                  if (val.isNotEmpty &&
+                      !isValidPhoneForCountry(val, _selectedPhoneCountryCode)) {
+                    return phoneLengthErrorMessage(_selectedPhoneCountryCode);
+                  }
+                  return null;
+                },
                 style: TextStyle(
                   color: isDark ? Colors.white : Colors.black87,
                   fontSize: 13,
