@@ -5,7 +5,7 @@ Map<String, bool> defaultCustomRolePermissions() => {
       'hr_view_directory': true,
       'leaves_apply': true,
       'tasks_view': true,
-      'tasks_create_self': true,
+      'tasks_create_self': false,
       'tasks_log_timesheet': true,
       'tasks_review': true,
       'tasks_approve': true,
@@ -50,10 +50,25 @@ Future<Map<String, bool>?> showCustomRolePermissionsDialog(
         'desc': 'Open projects, view assigned tasks & log work hours',
       },
       {
+        'key': 'projects_view_all',
+        'label': 'View All Projects',
+        'desc': 'View all company projects regardless of assignment',
+      },
+      {
+        'key': 'tasks_view_all_general',
+        'label': 'View All General Tasks',
+        'desc': 'View all company general tasks regardless of assignment',
+      },
+      {
         'key': 'projects_create',
-        'keys': ['projects_create', 'projects_edit', 'projects_delete'],
+        'keys': ['projects_create', 'projects_edit'],
         'label': 'Manage Projects',
-        'desc': 'Create, edit and delete projects',
+        'desc': 'Create and edit projects',
+      },
+      {
+        'key': 'projects_delete',
+        'label': 'Deactivate Projects',
+        'desc': 'Deactivate and reactivate projects',
       },
       {
         'key': 'tasks_create_assign',

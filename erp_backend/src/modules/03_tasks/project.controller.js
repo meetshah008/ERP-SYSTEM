@@ -51,6 +51,20 @@ function normalizeProjectStatus(raw, fallback = 'Active') {
   }
 }
 
+async function grantProjectLeaderTaskPermission(employeeId) {
+  if (!employeeId) return;
+  try {
+    await db.query(
+      `INSERT INTO EMPLOYEE_PERMISSION (employee_id, permission_key, is_granted)
+       VALUES (?, 'tasks_create_assign', 1)
+       ON DUPLICATE KEY UPDATE is_granted = 1`,
+      [employeeId]
+    );
+  } catch (err) {
+    console.warn('Could not grant tasks_create_assign to project leader:', err.message);
+  }
+}
+
 // 1. NAYA PROJECT CREATE KARNA (Leader & Team ke sath)
 exports.createProject = async (req, res) => {
   try {
@@ -127,19 +141,30 @@ exports.createProject = async (req, res) => {
       }
     }
 
-    // C. Agar project leader bhi select kiya hai aur members mein nahi hai toh use bhi add kiya
+    // C. Agar project manager / leader select kiya hai toh project_member mein add kiya & Create & Assign Tasks permission di
     if (project_leader_id) {
       await db.query(
-        `INSERT IGNORE INTO project_member (project_id, employee_id, role_in_project) VALUES (?, ?, 'Team Leader')`,
+        `INSERT INTO project_member (project_id, employee_id, role_in_project) VALUES (?, ?, 'Team Leader')
+         ON DUPLICATE KEY UPDATE role_in_project = 'Team Leader'`,
         [projectId, project_leader_id]
       );
+      await grantProjectLeaderTaskPermission(project_leader_id);
+    }
+    if (head_user_id) {
+      await db.query(
+        `INSERT INTO project_member (project_id, employee_id, role_in_project) VALUES (?, ?, 'Project Manager')
+         ON DUPLICATE KEY UPDATE role_in_project = 'Project Manager'`,
+        [projectId, head_user_id]
+      );
+      await grantProjectLeaderTaskPermission(head_user_id);
     }
 
-    // D. Notification bhejna (Project Leader & Members ko)
+    // D. Notification bhejna (Project Manager, Leader & Members ko)
     try {
       const notifiedUserIds = new Set();
       const allEmpIds = [...(member_ids || [])];
       if (project_leader_id) allEmpIds.push(project_leader_id);
+      if (head_user_id) allEmpIds.push(head_user_id);
 
       if (allEmpIds.length > 0) {
         const [empUsers] = await db.query(
@@ -149,11 +174,15 @@ exports.createProject = async (req, res) => {
         for (const eu of empUsers) {
           if (eu.user_id && !notifiedUserIds.has(eu.user_id)) {
             notifiedUserIds.add(eu.user_id);
-            const isLeader = eu.employee_id === project_leader_id;
+            const isManager = head_user_id && eu.employee_id === Number(head_user_id);
+            const isLeader = project_leader_id && eu.employee_id === Number(project_leader_id);
+            const roleLabel = isManager ? 'Project Manager' : (isLeader ? 'Project Leader' : 'Team Member');
             await sendNotification({
               companyId: companyId,
-              title: isLeader ? 'New Project Assigned as Leader 🚀' : 'Added to Project 🚀',
-              message: `You have been assigned to project "${project_name}" (${project_code}) as ${isLeader ? 'Project Leader' : 'Team Member'}.`,
+              title: isManager
+                ? 'New Project Assigned as Manager 🚀'
+                : (isLeader ? 'New Project Assigned as Leader 🚀' : 'Added to Project 🚀'),
+              message: `You have been assigned to project "${project_name}" (${project_code}) as ${roleLabel}.`,
               type: 'PROJECT_ASSIGNED',
               referenceId: projectId,
               targetUserId: eu.user_id
@@ -229,9 +258,15 @@ exports.getProjects = async (req, res) => {
     const whereConditions = [];
     const params = [];
 
+    const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
+    try { await db.query('ALTER TABLE project ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+
     if (companyId) {
       whereConditions.push('(p.company_id = ? OR dept.company_id = ?)');
       params.push(companyId, companyId);
+      if (!includeInactive) {
+        whereConditions.push('COALESCE(p.is_active, 1) = 1');
+      }
     } else {
       whereConditions.push('1 = 0');
     }
@@ -291,9 +326,10 @@ exports.getProjectDetails = async (req, res) => {
 
     // A. Project Info
     const [prj] = await db.query(`
-      SELECT p.*, leader.full_name as leader_name, dept.name as department_name
+      SELECT p.*, leader.full_name as leader_name, head.full_name as head_name, dept.name as department_name
       FROM project p
       LEFT JOIN employee leader ON p.project_leader_id = leader.employee_id
+      LEFT JOIN employee head ON p.head_user_id = head.employee_id
       LEFT JOIN department dept ON p.department_id = dept.department_id
       WHERE p.project_id = ?
     `, [id]);
@@ -647,7 +683,7 @@ exports.updateProject = async (req, res) => {
         }
       }
 
-      // Leader ko bhi team member mein Team Leader role ke sath ensure kiya
+      // Leader aur Manager ko bhi team member mein respective roles ke sath ensure kiya
       if (project_leader_id) {
         await db.query(
           `INSERT INTO project_member (project_id, employee_id, role_in_project) VALUES (?, ?, 'Team Leader')
@@ -655,6 +691,20 @@ exports.updateProject = async (req, res) => {
           [id, project_leader_id]
         );
       }
+      if (head_user_id) {
+        await db.query(
+          `INSERT INTO project_member (project_id, employee_id, role_in_project) VALUES (?, ?, 'Project Manager')
+           ON DUPLICATE KEY UPDATE role_in_project = 'Project Manager'`,
+          [id, head_user_id]
+        );
+      }
+    }
+
+    if (project_leader_id) {
+      await grantProjectLeaderTaskPermission(project_leader_id);
+    }
+    if (head_user_id) {
+      await grantProjectLeaderTaskPermission(head_user_id);
     }
 
     return res.status(200).json({ success: true, message: 'Project updated successfully!' });
@@ -668,26 +718,30 @@ exports.updateProject = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
-// 9. PROJECT DELETE KARNA (Cascading safe delete)
+// 9. PROJECT DEACTIVATE / REACTIVATE (replaces permanent delete)
 exports.deleteProject = async (req, res) => {
   try {
     const { id } = req.params;
+    try { await db.query('ALTER TABLE project ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+    try { await db.query('ALTER TABLE task ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
 
-    // Step-by-step child tables clean karna
-    await db.query(`DELETE FROM task_subtask WHERE task_id IN (SELECT task_id FROM task WHERE project_id = ?)`, [id]);
-    await db.query(`DELETE FROM project_timesheet WHERE project_id = ?`, [id]);
-    await db.query(`DELETE FROM project_material WHERE project_id = ?`, [id]);
-    await db.query(`DELETE FROM project_member WHERE project_id = ?`, [id]);
-    await db.query(`DELETE FROM task WHERE project_id = ?`, [id]);
-
-    // Main project delete kiya
-    const [result] = await db.query(`DELETE FROM project WHERE project_id = ?`, [id]);
-
-    if (result.affectedRows === 0) {
+    const [rows] = await db.query('SELECT is_active FROM project WHERE project_id = ?', [id]);
+    if (rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Project not found!' });
     }
+    const currentlyActive = rows[0].is_active === undefined || rows[0].is_active === null || Number(rows[0].is_active) === 1;
+    const nextActive = (req.body && req.body.is_active !== undefined)
+      ? (req.body.is_active ? 1 : 0)
+      : (currentlyActive ? 0 : 1);
 
-    return res.status(200).json({ success: true, message: 'Project and associated tasks deleted successfully!' });
+    await db.query('UPDATE project SET is_active = ? WHERE project_id = ?', [nextActive, id]);
+    await db.query('UPDATE task SET is_active = ? WHERE project_id = ?', [nextActive, id]);
+
+    return res.status(200).json({
+      success: true,
+      is_active: nextActive,
+      message: nextActive === 1 ? 'Project reactivated successfully!' : 'Project deactivated successfully!',
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

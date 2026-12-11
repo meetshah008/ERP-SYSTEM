@@ -36,22 +36,32 @@ function hasReviewers(reviewerIds) {
  * Assignees may move a task between TODO / IN_PROGRESS / REVIEW.
  * DONE is only allowed when nobody is configured to review the task.
  */
-function canAssigneeSetStatus(targetStatus, reviewerIds) {
+function canAssigneeSetStatus(targetStatus, reviewerIds = [], { isPrivate = false } = {}) {
   const status = normalizeStatus(targetStatus, null);
   if (!status) return false;
-  if (status === 'DONE') return !hasReviewers(reviewerIds);
+  if (status === 'DONE') return Boolean(isPrivate);
   return true;
 }
 
-/** Only a selected reviewer, the task assigner (assigned_by), or an admin may approve a task waiting in REVIEW. */
-function canApproveTask({ isSuperAdmin = false, employeeId = null, reviewerIds = [], assignedBy = null, currentStatus = null } = {}) {
+/** Only a selected reviewer, task assigner, project leader/manager (for project tasks), or admin may approve a REVIEW task. */
+function canApproveTask({
+  isSuperAdmin = false,
+  employeeId = null,
+  reviewerIds = [],
+  assignedBy = null,
+  projectLeaderId = null,
+  projectManagerId = null,
+  currentStatus = null,
+} = {}) {
   if (normalizeStatus(currentStatus) !== 'REVIEW') return false;
+  if (isSuperAdmin) return true;
   const ids = normalizeEmployeeIds([
     ...(Array.isArray(reviewerIds) ? reviewerIds : []),
     assignedBy,
+    projectLeaderId,
+    projectManagerId,
   ]);
   if (ids.length === 0) return false;
-  if (isSuperAdmin) return true;
   const id = parseInt(employeeId, 10);
   return !Number.isNaN(id) && ids.includes(id);
 }
@@ -65,10 +75,10 @@ function initialTaskStatus(status, reviewerIds = []) {
   return requested;
 }
 
-function nextAssigneeStatus(currentStatus, reviewerIds = []) {
+function nextAssigneeStatus(currentStatus, reviewerIds = [], { isPrivate = false } = {}) {
   const status = normalizeStatus(currentStatus, 'TODO');
   if (status === 'TODO') return 'IN_PROGRESS';
-  if (status === 'IN_PROGRESS') return hasReviewers(reviewerIds) ? 'REVIEW' : 'DONE';
+  if (status === 'IN_PROGRESS') return isPrivate ? 'DONE' : 'REVIEW';
   if (status === 'REVIEW') return 'REVIEW';
   return 'TODO';
 }

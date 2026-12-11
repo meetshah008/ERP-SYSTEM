@@ -197,7 +197,6 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
       if (query.isNotEmpty) {
         final name = (e['full_name'] ?? '').toString().toLowerCase();
         final code = (e['emp_code'] ?? '').toString().toLowerCase();
-        final bio = (e['biometric_emp_code'] ?? '').toString().toLowerCase();
         final desig = (e['designation'] ?? '').toString().toLowerCase();
         final dept = (e['department_name'] ?? '').toString().toLowerCase();
         final role = (e['role_name'] ?? e['role'] ?? '')
@@ -208,7 +207,6 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
 
         return name.contains(query) ||
             code.contains(query) ||
-            bio.contains(query) ||
             desig.contains(query) ||
             dept.contains(query) ||
             role.contains(query) ||
@@ -1125,8 +1123,8 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Button 1: Re-Activate
-            if (emp['status'] != 'active')
+            // Button 1: Re-Activate (non-draft only; drafts must be completed in Edit Employee)
+            if (emp['status'] != 'active' && emp['status'] != 'draft')
               ListTile(
                 dense: true,
                 tileColor: const Color(0xFF10B981).withValues(alpha: 0.1),
@@ -1262,15 +1260,15 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     } catch (_) {}
   }
 
-  // 6. DELETE EMPLOYEE
+  // 6. DEACTIVATE / REACTIVATE EMPLOYEE (replaces permanent delete)
   void _confirmDelete(int empId, String name) {
     if (!_canManageStaff) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Employee Record?'),
+        title: const Text('Deactivate Employee?'),
         content: Text(
-          'Are you sure you want to delete $name? This cannot be undone.',
+          'Deactivate $name? Their records will be preserved and you can reactivate them anytime.',
         ),
         actions: [
           TextButton(
@@ -1279,7 +1277,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
+              backgroundColor: const Color(0xFFD97706),
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
@@ -1289,7 +1287,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
               );
               _fetchEmployees();
             },
-            child: const Text('Delete'),
+            child: const Text('Deactivate'),
           ),
         ],
       ),
@@ -1305,9 +1303,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     final textSub = isDark
         ? Colors.white.withValues(alpha: 0.6)
         : const Color(0xFF475569);
-    final cardBorder = isDark
-        ? Colors.white.withValues(alpha: 0.12)
-        : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     if (_selfProfileOnly) {
       if (!_isLoading && _ownEmployeeId != null) {
@@ -1643,6 +1639,13 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                               ),
                               const SizedBox(width: 8),
                               _buildFilterChip(
+                                'draft',
+                                'Draft',
+                                isDark,
+                                color: const Color(0xFF3B82F6),
+                              ),
+                              const SizedBox(width: 8),
+                              _buildFilterChip(
                                 'suspended',
                                 'Access Banned',
                                 isDark,
@@ -1775,7 +1778,11 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                   String statusLabel = 'ACTIVE';
                   IconData statusIcon = Icons.check_circle_outline;
 
-                  if (status == 'suspended') {
+                  if (status == 'draft') {
+                    statusColor = const Color(0xFF3B82F6);
+                    statusLabel = 'DRAFT';
+                    statusIcon = Icons.edit_note_rounded;
+                  } else if (status == 'suspended') {
                     statusColor = const Color(0xFFF59E0B);
                     statusLabel = 'ACCESS BANNED';
                     statusIcon = Icons.lock_person_outlined;
@@ -2387,7 +2394,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                                               ),
                                               const SizedBox(height: 5),
                                               Text(
-                                                'Role: $roleName • Designation: ${emp['designation'] ?? 'Staff'} • ${emp['department_name'] ?? 'Manufacturing Operations'} • Machine ID: ${emp['biometric_emp_code'] ?? 'N/A'}',
+                                                'Role: $roleName • Designation: ${emp['designation'] ?? 'Staff'} • ${emp['department_name'] ?? 'Manufacturing Operations'}',
                                                 style: TextStyle(
                                                   color: textSub,
                                                   fontSize: 12,
@@ -2480,7 +2487,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     );
 
     return Scaffold(
-      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? null : Colors.white,
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -2500,16 +2507,24 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   ) {
     final headerBg = isDark
         ? Colors.white.withValues(alpha: 0.04)
-        : const Color(0xFFF1F5F9);
+        : const Color(0xFFCBD5E1);
     final dividerColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFFCBD5E1);
+    final outerBorder = isDark ? cardBorder : const Color(0xFF94A3B8);
 
     return Container(
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
+        border: Border.all(color: outerBorder, width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -2596,16 +2611,21 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
             final status = (emp['status'] ?? 'active').toString().toLowerCase();
             final isTerminated = status == 'terminated';
             final isSuspended = status == 'suspended';
+            final isDraft = status == 'draft';
             final accentColor = isTerminated
                 ? Colors.redAccent
                 : (isSuspended
                       ? const Color(0xFFD97706)
-                      : const Color(0xFF059669));
+                      : (isDraft
+                            ? const Color(0xFF3B82F6)
+                            : const Color(0xFF059669)));
             final rowBg = isTerminated
                 ? Colors.red.withValues(alpha: isDark ? 0.12 : 0.045)
                 : (isSuspended
                       ? Colors.orange.withValues(alpha: isDark ? 0.12 : 0.055)
-                      : Colors.transparent);
+                      : (isDraft
+                            ? Colors.blue.withValues(alpha: isDark ? 0.12 : 0.045)
+                            : Colors.transparent));
 
             return Material(
               color: rowBg,
@@ -2641,7 +2661,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                   decoration: BoxDecoration(
                     border: Border(
                       left: BorderSide(
-                        color: (isTerminated || isSuspended)
+                        color: (isTerminated || isSuspended || isDraft)
                             ? accentColor
                             : Colors.transparent,
                         width: 3,
@@ -2691,7 +2711,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                                           ),
                                         ),
                                       ),
-                                      if (isTerminated || isSuspended) ...[
+                                      if (isTerminated || isSuspended || isDraft) ...[
                                         const SizedBox(width: 8),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
@@ -2709,7 +2729,9 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                                           child: Text(
                                             isTerminated
                                                 ? 'TERMINATED'
-                                                : 'SUSPENDED',
+                                                : (isSuspended
+                                                      ? 'SUSPENDED'
+                                                      : 'DRAFT'),
                                             style: TextStyle(
                                               color: accentColor,
                                               fontSize: 9.5,
@@ -3023,6 +3045,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     final hasSelection = _selectedFilter != 'ALL';
     final Color activeColor = switch (_selectedFilter) {
       'active' => const Color(0xFF10B981),
+      'draft' => const Color(0xFF3B82F6),
       'suspended' => const Color(0xFFF59E0B),
       'terminated' => Colors.redAccent,
       _ => const Color(0xFF059669),
@@ -3031,6 +3054,7 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     const options = <MapEntry<String, String>>[
       MapEntry('ALL', 'All Status'),
       MapEntry('active', 'Active'),
+      MapEntry('draft', 'Draft'),
       MapEntry('suspended', 'Banned'),
       MapEntry('terminated', 'Terminated'),
     ];

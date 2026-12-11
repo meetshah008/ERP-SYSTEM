@@ -30,6 +30,8 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   bool _isSaving = false;
   List<dynamic> _departments = [];
   List<dynamic> _managers = [];
+  List<dynamic> _salaryTemplates = [];
+  int? _selectedTemplateId;
 
   // Active Tab Index: 0 = Employee Details, 1 = Company Details, 2 = Leaves & Deductions, 3 = Salary Preview
   int _activeTabIndex = 0;
@@ -56,6 +58,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   ];
   static const List<String> _statusOptions = [
     'active',
+    'draft',
     'suspended',
     'terminated',
   ];
@@ -89,11 +92,11 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   String _selectedEmploymentType = 'Permanent';
   String _selectedWeeklyOff = 'Sunday';
   String _selectedStatus = 'active';
+  bool _isDraftEmployee = false;
   String _selectedSalaryGrade = 'Grade B';
   DateTime? _joinDate;
 
   final _empCodeController = TextEditingController();
-  final _biometricCodeController = TextEditingController();
   final _officialEmailController = TextEditingController();
   final _designationController = TextEditingController();
   final _salaryBaseController = TextEditingController();
@@ -112,7 +115,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   }
 
   Future<void> _initData() async {
-    await Future.wait([_fetchDepartments(), _fetchManagers()]);
+    await Future.wait([_fetchDepartments(), _fetchManagers(), _fetchSalaryTemplates()]);
     if (widget.initialData != null && widget.initialData!['employee'] != null) {
       _populateFromMap(widget.initialData!['employee']);
       setState(() => _isLoading = false);
@@ -215,8 +218,6 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
     // Company & Contract
     _empCodeController.text = emp['emp_code']?.toString() ?? '';
-    _biometricCodeController.text =
-        emp['biometric_emp_code']?.toString() ?? '';
     _officialEmailController.text =
         emp['email']?.toString() ?? emp['user_email']?.toString() ?? '';
     _designationController.text = emp['designation']?.toString() ?? 'Staff';
@@ -242,6 +243,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       'Sunday',
     );
     _selectedStatus = _oneOf(_statusOptions, emp['status'], 'active');
+    _isDraftEmployee = (emp['status'] ?? '').toString().toLowerCase() == 'draft';
     _selectedSalaryGrade = _oneOf(
       _salaryGradeOptions,
       emp['salary_grade'],
@@ -249,6 +251,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     );
     _selectedDepartmentId = _departmentIdOf(emp);
     _selectedReportingManagerId = int.tryParse(emp['reporting_manager_id']?.toString() ?? '');
+    _selectedTemplateId = int.tryParse('${emp['template_id'] ?? ''}');
 
     if (emp['join_date'] != null) {
       _joinDate = DateTime.tryParse(emp['join_date'].toString());
@@ -280,6 +283,22 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     if (base > 0) {
       _unpaidDeductionController.text = (base / 30.0).toStringAsFixed(2);
     }
+  }
+
+  Future<void> _fetchSalaryTemplates() async {
+    try {
+      final res = await ApiClient.get(
+        Uri.parse('${ApiClient.apiHost}/api/payroll/templates'),
+      );
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body);
+        if (json['success'] == true && mounted) {
+          setState(() {
+            _salaryTemplates = (json['data'] as List?) ?? [];
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _fetchManagers() async {
@@ -350,7 +369,6 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     _stateController.dispose();
     _addressController.dispose();
     _empCodeController.dispose();
-    _biometricCodeController.dispose();
     _officialEmailController.dispose();
     _designationController.dispose();
     _customRoleController.dispose();
@@ -426,9 +444,8 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'employment_type': _selectedEmploymentType,
         'weekly_off': _selectedWeeklyOff,
         'status': _selectedStatus,
-        'biometric_emp_code': _biometricCodeController.text.trim().isEmpty
-            ? null
-            : _biometricCodeController.text.trim(),
+        if (_isDraftEmployee && _empCodeController.text.trim().isNotEmpty)
+          'emp_code': _empCodeController.text.trim().toUpperCase(),
         'email': _officialEmailController.text.trim().isEmpty
             ? null
             : _officialEmailController.text.trim(),
@@ -464,6 +481,20 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       if (!mounted) return;
 
       if (res.statusCode == 200 || resData['success'] == true) {
+        if (_selectedTemplateId != null) {
+          try {
+            await ApiClient.post(
+              Uri.parse('${ApiClient.apiHost}/api/payroll/templates/apply'),
+              body: jsonEncode({
+                'employee_id': widget.employeeId,
+                'template_id': _selectedTemplateId,
+                'gross_monthly': double.tryParse(_salaryBaseController.text.trim()) ?? 35000.0,
+                'effective_from': (_joinDate ?? DateTime.now()).toIso8601String().split('T')[0],
+              }),
+            );
+          } catch (_) {}
+        }
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -1813,6 +1844,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           child: Text('Active'),
                         ),
                         DropdownMenuItem(
+                          value: 'draft',
+                          child: Text('Draft'),
+                        ),
+                        DropdownMenuItem(
                           value: 'suspended',
                           child: Text('Banned'),
                         ),
@@ -1888,6 +1923,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           child: Text('Active (Normal Operational)'),
                         ),
                         DropdownMenuItem(
+                          value: 'draft',
+                          child: Text('Draft (Incomplete Onboarding)'),
+                        ),
+                        DropdownMenuItem(
                           value: 'suspended',
                           child: Text('Access Banned (Suspended)'),
                         ),
@@ -1911,21 +1950,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      label: 'Emp Code',
+                      label: _isDraftEmployee
+                          ? 'Emp Code *'
+                          : 'Emp Code',
                       controller: _empCodeController,
                       icon: Icons.qr_code_rounded,
                       isDark: isDark,
-                      enabled: false,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _buildTextField(
-                      label: 'Machine ID',
-                      controller: _biometricCodeController,
-                      icon: Icons.fingerprint,
-                      isDark: isDark,
-                      hint: '1001',
+                      enabled: _isDraftEmployee,
                     ),
                   ),
                 ],
@@ -1958,21 +1989,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      label: 'Employee Code (Fixed ID)',
+                      label: _isDraftEmployee
+                          ? 'Employee Code *'
+                          : 'Employee Code (Fixed ID)',
                       controller: _empCodeController,
                       icon: Icons.qr_code_rounded,
                       isDark: isDark,
-                      enabled: false,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _buildTextField(
-                      label: 'Biometric Machine ID',
-                      controller: _biometricCodeController,
-                      icon: Icons.fingerprint,
-                      isDark: isDark,
-                      hint: 'e.g. 1001',
+                      enabled: _isDraftEmployee,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -2199,8 +2222,111 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         (base > 0 ? base / 30.0 : 0.0);
     final ctc = base * 12;
 
+    final selectedTpl = _salaryTemplates.cast<dynamic>().firstWhere(
+          (t) => int.tryParse('${t['template_id']}') == _selectedTemplateId,
+          orElse: () => null,
+        );
+    double numVal(dynamic v) => double.tryParse('${v ?? 0}') ?? 0.0;
+    final basicPct = numVal(selectedTpl?['basic_percent'] ?? 50);
+    final hraPct = numVal(selectedTpl?['hra_percent'] ?? 40);
+    final daPct = numVal(selectedTpl?['da_percent'] ?? 0);
+    final convFixed = numVal(selectedTpl?['conveyance_fixed'] ?? 1600);
+    final pfOn = (selectedTpl?['pf_applicable'] ?? 1) == 1;
+    final esiOn = (selectedTpl?['esi_applicable'] ?? 1) == 1;
+    final ptOn = (selectedTpl?['pt_applicable'] ?? 1) == 1;
+
+    List<dynamic> customList = [];
+    try {
+      final rawC = selectedTpl?['custom_allowances_json'];
+      if (rawC is List) {
+        customList = rawC;
+      } else if (rawC is String && rawC.trim().isNotEmpty) {
+        final decoded = jsonDecode(rawC);
+        if (decoded is List) customList = decoded;
+      }
+    } catch (_) {}
+    final customSum = customList.fold<double>(0.0, (s, c) => s + numVal(c['amount']));
+
+    final basicAmt = (base * basicPct) / 100.0;
+    final hraAmt = (basicAmt * hraPct) / 100.0;
+    final daAmt = (basicAmt * daPct) / 100.0;
+    final convAmt = convFixed.clamp(0.0, (base - basicAmt - hraAmt - daAmt).clamp(0.0, base));
+    final specialAmt = (base - basicAmt - hraAmt - daAmt - convAmt - customSum).clamp(0.0, base);
+    final pfCut = pfOn ? (basicAmt.clamp(0.0, 15000.0) * 0.12) : 0.0;
+    final esiCut = (esiOn && base <= 21000.0) ? (base * 0.0075) : 0.0;
+    final ptCut = ptOn ? (base > 10000 ? 200.0 : (base > 7500 ? 175.0 : 0.0)) : 0.0;
+    final netPay = (base - pfCut - esiCut - ptCut).clamp(0.0, base);
+
     return Column(
       children: [
+        if (_salaryTemplates.isNotEmpty) ...[
+          _buildSectionCard(
+            title: 'Assign Salary Template',
+            icon: Icons.layers_outlined,
+            cardBg: cardBg,
+            borderColor: borderColor,
+            textTitle: textTitle,
+            isMobile: isMobile,
+            children: [
+              DropdownButtonFormField<int?>(
+                key: ValueKey('edit_tpl_$_selectedTemplateId'),
+                initialValue: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
+                    ? _selectedTemplateId
+                    : null,
+                decoration: InputDecoration(
+                  labelText: 'Select Salary Template',
+                  filled: true,
+                  fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                items: _salaryTemplates
+                    .map<DropdownMenuItem<int?>>(
+                      (t) => DropdownMenuItem<int?>(
+                        value: int.tryParse('${t['template_id']}'),
+                        child: Text('${t['template_name']}'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) => setState(() => _selectedTemplateId = val),
+              ),
+              if (selectedTpl != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: EdgeInsets.all(isMobile ? 12 : 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF0FDFA),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: isDark ? Colors.white12 : const Color(0xFF99F6E4)),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildPreviewRow('Basic ($basicPct%)', '₹${basicAmt.toStringAsFixed(2)}', textTitle, textSub),
+                      const Divider(height: 14),
+                      _buildPreviewRow('HRA ($hraPct% of Basic)', '₹${hraAmt.toStringAsFixed(2)}', textTitle, textSub),
+                      if (daAmt > 0) ...[
+                        const Divider(height: 14),
+                        _buildPreviewRow('DA ($daPct% of Basic)', '₹${daAmt.toStringAsFixed(2)}', textTitle, textSub),
+                      ],
+                      const Divider(height: 14),
+                      _buildPreviewRow('Conveyance Allowance', '₹${convAmt.toStringAsFixed(2)}', textTitle, textSub),
+                      if (customSum > 0) ...[
+                        const Divider(height: 14),
+                        _buildPreviewRow('Custom Allowances', '₹${customSum.toStringAsFixed(2)}', textTitle, textSub),
+                      ],
+                      const Divider(height: 14),
+                      _buildPreviewRow('Special Allowance', '₹${specialAmt.toStringAsFixed(2)}', textTitle, textSub),
+                      const Divider(height: 14),
+                      _buildPreviewRow('PF / ESI / PT Deductions', '- ₹${(pfCut + esiCut + ptCut).toStringAsFixed(2)}', Colors.redAccent, textSub),
+                      const Divider(height: 14),
+                      _buildPreviewRow('Estimated Net In-Hand', '₹${netPay.toStringAsFixed(2)}', const Color(0xFF059669), textSub, isBold: true),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         _buildSectionCard(
           title: 'Updated Compensation Summary',
           icon: Icons.receipt_long_outlined,

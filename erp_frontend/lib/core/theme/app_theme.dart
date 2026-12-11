@@ -21,7 +21,7 @@ class AppTheme {
   static const Color ink = Color(0xFF0B1220);
   static const Color inkSoft = Color(0xFF111C2E);
   static const Color inkCard = Color(0xFF16233A);
-  static const Color lightBg = Color(0xFFF1F5F9);
+  static const Color lightBg = Color(0xFFFFFFFF);
   static const Color lightCard = Color(0xFFFFFFFF);
 
   static const Color darkTitle = Color(0xFFF1F5F9);
@@ -48,8 +48,8 @@ class AppTheme {
       tertiary: violet,
       surface: cardColor,
       onSurface: titleColor,
-      outline: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-      outlineVariant: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+      outline: isDark ? const Color(0xFF334155) : const Color(0xFF94A3B8),
+      outlineVariant: isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
       error: isDark ? const Color(0xFFFB7185) : const Color(0xFFDC2626),
     );
 
@@ -187,15 +187,16 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: isDark ? cardColor.withValues(alpha: 0.85) : cardColor,
-        elevation: 0,
+        elevation: isDark ? 2 : 4,
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.08)
-                : const Color(0xFFCBD5E1),
-            width: 1,
+                : const Color(0xFF94A3B8),
+            width: 1.1,
           ),
         ),
       ),
@@ -234,17 +235,17 @@ class AppTheme {
       ),
       dividerTheme: DividerThemeData(
         color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFCBD5E1),
+            ? Colors.white.withValues(alpha: 0.12)
+            : const Color(0xFF94A3B8),
         thickness: 1,
         space: 1,
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(
-          isDark ? const Color(0xFF16233A) : const Color(0xFFF1F5F9),
+          isDark ? const Color(0xFF16233A) : const Color(0xFFCBD5E1),
         ),
         dataRowColor: WidgetStatePropertyAll(cardColor),
-        dividerThickness: 1,
+        dividerThickness: 1.1,
         headingTextStyle: TextStyle(
           color: bodyColor,
           fontSize: 11.5,

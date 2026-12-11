@@ -619,7 +619,7 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
   Widget build(BuildContext context) {
     final rows = _buildRows();
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -678,14 +678,21 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    border: Border.all(color: const Color(0xFF94A3B8), width: 1.1),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         decoration: const BoxDecoration(
-                          color: Color(0xFFF1F5F9),
+                          color: Color(0xFFCBD5E1),
                           borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                           border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                         ),
@@ -705,7 +712,7 @@ class _SalaryRulesScreenState extends State<SalaryRulesScreen> {
                         return Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: const BoxDecoration(
-                            border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                            border: Border(top: BorderSide(color: Color(0xFFCBD5E1))),
                           ),
                           child: Row(
                             children: [

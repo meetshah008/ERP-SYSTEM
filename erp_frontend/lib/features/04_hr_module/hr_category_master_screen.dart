@@ -621,7 +621,7 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: const BoxDecoration(
-                        color: Color(0xFFF1F5F9),
+                        color: Color(0xFFCBD5E1),
                         borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                         border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                       ),
@@ -642,7 +642,7 @@ class _HrCategoryMasterScreenState extends State<HrCategoryMasterScreen> {
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         decoration: const BoxDecoration(
-                          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                          border: Border(top: BorderSide(color: Color(0xFFCBD5E1))),
                         ),
                         child: Row(
                           children: [

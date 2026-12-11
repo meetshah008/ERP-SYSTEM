@@ -198,7 +198,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
             d.name AS department_name,
             s.structure_id, s.template_id, t.template_name, s.salary_type,
             s.base_pay, s.gross_monthly, s.pf_applicable, s.esi_applicable, s.pt_applicable, s.tds_monthly,
-            t.basic_percent, t.hra_percent, t.conveyance_fixed, t.custom_allowances_json,
+            t.basic_percent, t.hra_percent, t.da_percent, t.conveyance_fixed, t.custom_allowances_json,
             t.pf_employer_applicable, t.esi_employer_applicable
      FROM EMPLOYEE e
      LEFT JOIN DEPARTMENT d ON d.department_id = e.department_id
@@ -310,7 +310,8 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
     // Structure items breakup
     let basic = round2((monthlyGross * num(emp.basic_percent || 50)) / 100);
     let hra = round2((basic * num(emp.hra_percent || 40)) / 100);
-    let conv = round2(Math.min(num(emp.conveyance_fixed || 1600), Math.max(0, monthlyGross - basic - hra)));
+    let da = round2((basic * num(emp.da_percent ?? 0)) / 100);
+    let conv = round2(Math.min(num(emp.conveyance_fixed || 1600), Math.max(0, monthlyGross - basic - hra - da)));
     let customList = [];
     try { customList = JSON.parse(emp.custom_allowances_json || '[]'); } catch (_) {}
     let customAmt = 0;
@@ -327,7 +328,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
 
     const otherEarnings = [];
     const otherDeductions = [];
-    const coreCodes = new Set(['BASIC', 'HRA', 'CONV', 'SPECIAL', 'PF_EE', 'ESI_EE', 'PT', 'TDS']);
+    const coreCodes = new Set(['BASIC', 'HRA', 'DA', 'CONV', 'SPECIAL', 'PF_EE', 'ESI_EE', 'PT', 'TDS']);
 
     for (const si of structItems) {
       const code = String(si.code || '').toUpperCase();
@@ -340,7 +341,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
     }
     const otherEarnSum = round2(otherEarnings.reduce((s, x) => s + x.amount, 0));
     const otherDedSum = round2(otherDeductions.reduce((s, x) => s + x.amount, 0));
-    const special = round2(Math.max(0, monthlyGross - basic - hra - conv - customAmt - otherEarnSum));
+    const special = round2(Math.max(0, monthlyGross - basic - hra - da - conv - customAmt - otherEarnSum));
 
     // Overtime synced from Attendance Setting & Rules (fallback to payroll_settings)
     const otFixed = aSet && num(aSet.overtime_fixed_hourly_rate) > 0
@@ -405,6 +406,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
              earnings: {
                basic,
                hra,
+               da,
                conveyance: conv,
                custom_allowances: customList,
                special_allowance: special,

@@ -18,9 +18,13 @@ class MobilePalette {
   static const Color rose = Color(0xFFE11D48);
   static const Color blue = Color(0xFF2563EB);
 
-  static const Color pageBg = Color(0xFFFFFFFF);
-  static const Color inputFill = Color(0xFFFAFAFA);
-  static const Color surface = Color(0xFFF4F4F5);
+  // static const Color pageBg = Color(0xFFFFFFFF);
+  // static const Color inputFill = Color(0xFFFAFAFA);
+  // static const Color surface = Color(0xFFF4F4F5);
+
+  static const Color pageBg = Color(0xFFE8EDF3);
+  static const Color inputFill = Color(0xFFF8FAFC);
+  static const Color surface = Color(0xFFE2E8F0);
   static const Color primaryBtn = Color(0xFF18181B);
   static const Color primaryBtnText = Color(0xFFFFFFFF);
 
@@ -38,12 +42,18 @@ class MobilePalette {
 
   static Color cardSolid(bool isDark) =>
       isDark ? const Color(0xFF111C2E) : const Color(0xFFFFFFFF);
+  //
+  // static Color border(bool isDark) =>
+  //     isDark ? const Color(0xFF22304A) : const Color(0xFFE4E4E7);
+  //
+  // static Color hairline(bool isDark) =>
+  //     isDark ? const Color(0xFF1E293B) : const Color(0xFFE4E4E7);
 
   static Color border(bool isDark) =>
-      isDark ? const Color(0xFF22304A) : const Color(0xFFE4E4E7);
+      isDark ? const Color(0xFF22304A) : const Color(0xFFCBD5E1);
 
   static Color hairline(bool isDark) =>
-      isDark ? const Color(0xFF1E293B) : const Color(0xFFE4E4E7);
+      isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
 
   static LinearGradient heroGradient(bool isDark) => LinearGradient(
         begin: Alignment.topLeft,
@@ -62,13 +72,22 @@ class MobilePalette {
         ],
       );
 
+  // static List<BoxShadow> softShadow(bool isDark, {Color? glow}) => [
+  //       BoxShadow(
+  //         color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.055),
+  //         blurRadius: isDark ? 20 : 18,
+  //         offset: const Offset(0, 6),
+  //       ),
+  //     ];
+
   static List<BoxShadow> softShadow(bool isDark, {Color? glow}) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.055),
-          blurRadius: isDark ? 20 : 18,
-          offset: const Offset(0, 6),
-        ),
-      ];
+    BoxShadow(
+      color: (isDark ? Colors.black : const Color(0xFF0F172A))
+          .withValues(alpha: isDark ? 0.28 : 0.06),
+      blurRadius: isDark ? 20 : 14,
+      offset: const Offset(0, 4),
+    ),
+  ];
 }
 
 /// A clean, softly shadowed surface used across mobile dashboards.

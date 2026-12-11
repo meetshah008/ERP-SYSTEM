@@ -47,12 +47,10 @@ class SearchableEmployeeDropdown extends StatelessWidget {
               if (query.isEmpty) return true;
               final name = (emp['full_name'] ?? '').toString().toLowerCase();
               final code = (emp['emp_code'] ?? '').toString().toLowerCase();
-              final bio = (emp['biometric_emp_code'] ?? '').toString().toLowerCase();
               final dept = (emp['department_name'] ?? '').toString().toLowerCase();
               final desig = (emp['designation'] ?? '').toString().toLowerCase();
               return name.contains(query) ||
                   code.contains(query) ||
-                  bio.contains(query) ||
                   dept.contains(query) ||
                   desig.contains(query);
             }).toList();

@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +9,7 @@ import '../../core/network/session_manager.dart';
 import 'task_form_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../core/utils/web_open_helper.dart';
+import '../../core/utils/task_status_flow.dart';
 
 class TaskDetailsScreen extends StatefulWidget {
   final dynamic taskId;
@@ -92,6 +93,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
   bool get _hasReviewers => _reviewers.isNotEmpty;
 
+  bool get _canDirectDone => _isSuperAdmin || (_task != null && canAssigneeMarkDone(_task));
+
   bool get _isReviewer {
     if (_currentEmployeeId == null) return false;
     for (final r in _reviewers) {
@@ -105,9 +108,17 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       _currentEmployeeId != null &&
       _task?['assigned_by']?.toString() == _currentEmployeeId.toString();
 
+  bool get _isProjectLeadOrManager {
+    if (_currentEmployeeId == null || _task?['project_id'] == null) return false;
+    final idStr = _currentEmployeeId.toString();
+    return _task?['project_leader_id']?.toString() == idStr ||
+        _task?['head_user_id']?.toString() == idStr;
+  }
+
   bool get _isInReview => (_task?['status'] ?? _selectedStatus).toString().toUpperCase() == 'REVIEW';
 
-  bool get _canApproveTask => _isInReview && (_isReviewer || _isAssignedBy || _isSuperAdmin);
+  bool get _canApproveTask =>
+      _isInReview && (_isReviewer || _isAssignedBy || _isProjectLeadOrManager || _isSuperAdmin);
 
   @override
   void initState() {
@@ -255,8 +266,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       return;
     }
 
-    if (newStatus.toUpperCase() == 'DONE' && _hasReviewers) {
-      _showSnackbar('This task can only be completed after a reviewer approves it.', isSuccess: false);
+    if (newStatus.toUpperCase() == 'DONE' && !_canDirectDone) {
+      _showSnackbar('Review approval required: send this task for review so the assigner, reviewer, or admin can approve it.', isSuccess: false);
       return;
     }
 
@@ -421,7 +432,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final inputBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
 
     final titleCtrl = TextEditingController(text: (_task?['title'] ?? '').toString());
@@ -666,7 +677,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final currentAssigneeId = int.tryParse('${_task?['assigned_to'] ?? ''}');
 
     showModalBottomSheet(
@@ -793,7 +804,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final sheetBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final selectedIds = <int>{};
     for (final r in _reviewers) {
       final id = r is Map ? int.tryParse('${r['employee_id']}') : int.tryParse('$r');
@@ -1208,7 +1219,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-          final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
           return Dialog(
             backgroundColor: cardBg,
             shape: RoundedRectangleBorder(
@@ -1277,13 +1288,26 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Delete Task', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: Text('Are you sure you want to delete "${_task?['title'] ?? 'this task'}"? All checklist subtasks will also be deleted.'),
+          content: Text(
+            (_task?['is_active'] == null || _task?['is_active'] == 1 || _task?['is_active'] == true)
+                ? 'Deactivate "${_task?['title'] ?? 'this task'}"? Records and subtasks will be preserved and can be reactivated anytime.'
+                : 'Reactivate "${_task?['title'] ?? 'this task'}"?',
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: (_task?['is_active'] == null || _task?['is_active'] == 1 || _task?['is_active'] == true)
+                    ? const Color(0xFFD97706)
+                    : const Color(0xFF059669),
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete'),
+              child: Text(
+                (_task?['is_active'] == null || _task?['is_active'] == 1 || _task?['is_active'] == true)
+                    ? 'Deactivate'
+                    : 'Reactivate',
+              ),
             ),
           ],
         );
@@ -1348,7 +1372,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
     final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final inputBg = isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC);
 
     final rawSubtasks = _task?['subtasks'];
@@ -1735,7 +1759,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                     const PopupMenuItem(value: 'TODO', child: Text('TO DO')),
                     const PopupMenuItem(value: 'IN_PROGRESS', child: Text('IN PROGRESS')),
                     const PopupMenuItem(value: 'REVIEW', child: Text('FOR REVIEW')),
-                    if (!_hasReviewers)
+                    if (_canDirectDone)
                       const PopupMenuItem(value: 'DONE', child: Text('DONE')),
                   ],
                   child: Container(
@@ -1823,14 +1847,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   ),
                   tooltip: isDone
                       ? 'Mark as Not Done'
-                      : (_hasReviewers ? 'Send for Review' : 'Mark as Done'),
+                      : (_canDirectDone ? 'Mark as Done' : 'Send for Review'),
                   onPressed: () {
                     if (isDone) {
                       _updateStatus('TODO');
-                    } else if (_hasReviewers) {
-                      _updateStatus('REVIEW');
-                    } else {
+                    } else if (_canDirectDone) {
                       _updateStatus('DONE');
+                    } else {
+                      _updateStatus('REVIEW');
                     }
                   },
                 ),
@@ -2580,7 +2604,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                       tooltip: 'View / Download',
                       onPressed: () => _downloadAttachment(Map<String, dynamic>.from(att)),
                     ),
-                    if (_canManageTask)
+                    if (_canManageTask &&
+                        (_task?['status'] ?? '').toString().toUpperCase() != 'DONE')
                       IconButton(
                         icon: Icon(Icons.delete_outline_rounded, size: 18, color: textSub),
                         padding: EdgeInsets.zero,
@@ -3042,7 +3067,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                       tooltip: 'View / Download',
                       onPressed: () => _downloadAttachment(Map<String, dynamic>.from(att)),
                     ),
-                    if (_canManageTask)
+                    if (_canManageTask &&
+                        (_task?['status'] ?? '').toString().toUpperCase() != 'DONE')
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
                         tooltip: 'Remove File',

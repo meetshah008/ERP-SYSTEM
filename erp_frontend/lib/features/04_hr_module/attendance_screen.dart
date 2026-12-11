@@ -142,8 +142,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         _filteredRecords = _attendanceRecords.where((r) {
           final name = (r['full_name'] ?? '').toString().toLowerCase();
           final code = (r['emp_code'] ?? '').toString().toLowerCase();
-          final bio = (r['biometric_emp_code'] ?? '').toString().toLowerCase();
-          return name.contains(q) || code.contains(q) || bio.contains(q);
+          return name.contains(q) || code.contains(q);
         }).toList();
       }
     });
@@ -227,7 +226,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           'employee_id': empId,
           'full_name': r['full_name'],
           'emp_code': r['emp_code'],
-          'biometric_emp_code': r['biometric_emp_code'],
           'department_name': r['department_name'],
           'total_punches': 0,
           'present_count': 0,
@@ -506,7 +504,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
           return Dialog(
             backgroundColor: dialogBg,
@@ -691,6 +689,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   void _openEditAttendanceDialog(dynamic row) {
     final attendanceId = row['attendance_id'];
     String selectedStatus = row['status'] ?? 'Present';
+    bool statusManuallyChanged = false;
     final inCtrl = TextEditingController(text: row['check_in_time'] ?? '');
     final outCtrl = TextEditingController(text: row['check_out_time'] ?? '');
     bool isSaving = false;
@@ -703,7 +702,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
           return Dialog(
             backgroundColor: dialogBg,
@@ -760,7 +759,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           return DropdownMenuItem(value: s, child: Text(s));
                         }).toList(),
                         onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedStatus = val);
+                          if (val != null) {
+                            setDialogState(() {
+                              selectedStatus = val;
+                              statusManuallyChanged = true;
+                            });
+                          }
                         },
                       ),
                     ),
@@ -836,6 +840,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             'status': selectedStatus,
                             'check_in': inCtrl.text.trim(),
                             'check_out': outCtrl.text.trim(),
+                            'auto_recalculate': !statusManuallyChanged,
                           }),
                         );
                         final json = jsonDecode(res.body);
@@ -934,7 +939,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Code: ${emp['emp_code'] ?? '-'}  |  Machine ID: ${emp['biometric_emp_code'] ?? '-'}  |  Dept: ${emp['department_name'] ?? '-'}',
+                            'Code: ${emp['emp_code'] ?? '-'}  |  Dept: ${emp['department_name'] ?? '-'}',
                             style: TextStyle(color: textSub, fontSize: 11.5),
                           ),
                         ],
@@ -1365,7 +1370,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF475569);
     final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     // Phones get a card list instead of the wide 10-column DataTable.
     final isMobileView = MediaQuery.of(context).size.width < 650;
 
@@ -1735,7 +1740,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             DataColumn(label: Text('#')),
                             DataColumn(label: Text('EMPLOYEE')),
                             DataColumn(label: Text('EMP CODE')),
-                            DataColumn(label: Text('BIOMETRIC ID')),
                             DataColumn(label: Text('MONTH DAYS')),
                             DataColumn(label: Text('MISSING DATA')),
                             DataColumn(label: Text('PRESENT')),
@@ -1803,15 +1807,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   ),
                                 ),
 
-                                // 4. Biometric ID
-                                DataCell(
-                                  Text(
-                                    emp['biometric_emp_code'] != null ? '${emp['biometric_emp_code']}' : '-',
-                                    style: TextStyle(color: textSub, fontSize: 12),
-                                  ),
-                                ),
-
-                                // 5. Total Punches / Days in Selected Period
+                                // 4. Total Punches / Days in Selected Period
                                 DataCell(
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -1956,7 +1952,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final showMobileFab = MediaQuery.sizeOf(context).width < 650 && _canImportExcel;
 
     return Scaffold(
-      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? null : Colors.white,
       floatingActionButton: showMobileFab
           ? Padding(
               padding: const EdgeInsets.only(bottom: 76),
@@ -2063,7 +2059,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${emp['emp_code'] ?? 'N/A'} • Machine ID: ${emp['biometric_emp_code'] ?? '-'}',
+                                '${emp['emp_code'] ?? 'N/A'}',
                                 style: TextStyle(color: textSub, fontSize: 11),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

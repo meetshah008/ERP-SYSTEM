@@ -31,6 +31,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
   late TextEditingController _clientCtrl;
   late TextEditingController _descCtrl;
 
+  int? _selectedManagerId;
   int? _selectedLeaderId;
   int? _selectedDeptId;
   String _selectedStatus = 'Active';
@@ -72,6 +73,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
     _nameCtrl = TextEditingController(text: isEdit ? (p!['project_name'] ?? '') : '');
     _clientCtrl = TextEditingController(text: isEdit ? (p!['client_name'] ?? '') : '');
     _descCtrl = TextEditingController(text: isEdit ? (p!['description'] ?? '') : '');
+    _selectedManagerId = isEdit ? p!['head_user_id'] : null;
     _selectedLeaderId = isEdit ? p!['project_leader_id'] : null;
     _selectedDeptId = isEdit ? p!['department_id'] : null;
     _selectedStatus = isEdit ? _normalizeProjectStatus(p!['status']) : 'Active';
@@ -175,6 +177,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
         'client_name': _clientCtrl.text.trim().isEmpty ? null : _clientCtrl.text.trim(),
         'description': _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
         'department_id': _selectedDeptId,
+        'head_user_id': _selectedManagerId,
         'project_leader_id': _selectedLeaderId,
         'priority': _selectedPriority,
         'status': _selectedStatus,
@@ -253,7 +256,7 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
     final isMobile = screenWidth < 700;
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
 
@@ -396,13 +399,13 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                               second: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _buildLabel('Project Leader / Manager', isDark),
+                                  _buildLabel('Project Manager', isDark),
                                   _ProjectSearchableSingleDropdown(
-                                    hint: 'Unassigned (No Leader)',
-                                    icon: Icons.shield_outlined,
-                                    selectedId: _selectedLeaderId,
+                                    hint: 'Unassigned (No Manager)',
+                                    icon: Icons.manage_accounts_outlined,
+                                    selectedId: _selectedManagerId,
                                     employees: _employees,
-                                    onChanged: (val) => setState(() => _selectedLeaderId = val),
+                                    onChanged: (val) => setState(() => _selectedManagerId = val),
                                     isDark: isDark,
                                     cardBg: cardBg,
                                     borderColor: cardBorder,
@@ -411,6 +414,27 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                                   ),
                                 ],
                               ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Project Leader dropdown
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildLabel('Project Leader', isDark),
+                                _ProjectSearchableSingleDropdown(
+                                  hint: 'Unassigned (No Leader)',
+                                  icon: Icons.shield_outlined,
+                                  selectedId: _selectedLeaderId,
+                                  employees: _employees,
+                                  onChanged: (val) => setState(() => _selectedLeaderId = val),
+                                  isDark: isDark,
+                                  cardBg: cardBg,
+                                  borderColor: cardBorder,
+                                  textTitle: textTitle,
+                                  textSub: textSub,
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 16),
 

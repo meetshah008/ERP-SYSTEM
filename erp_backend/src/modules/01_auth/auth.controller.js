@@ -2,18 +2,7 @@ const db = require('../../config/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { getDefaultPermissions } = require('../../utils/permissions');
-
-function getEmailValidationError(rawEmail) {
-  const email = String(rawEmail || '').trim();
-  const gmailRegex = /^[a-zA-Z0-9._%+\-]+@gmail\.com$/i;
-  if (!email.includes('@') || email.includes('..')) {
-    return 'Please enter a valid Gmail address (e.g. name@gmail.com).';
-  }
-  if (!gmailRegex.test(email)) {
-    return 'you mean @gmail.com?';
-  }
-  return null;
-}
+const { getEmailValidationError } = require('../../utils/email_validator');
 
 // 1. REGISTER COMPANY (First-Time Setup Wizard)
 exports.registerCompany = async (req, res) => {
@@ -278,7 +267,6 @@ exports.completeAdminProfile = async (req, res) => {
       salary_grade,
       weekly_off,
       employment_type,
-      biometric_emp_code,
       leave_balance_casual,
       leave_balance_sick,
       leave_balance_paid,
@@ -329,16 +317,15 @@ exports.completeAdminProfile = async (req, res) => {
     const cleanName = String(full_name).trim();
     const cleanCode = String(emp_code).trim().toUpperCase();
 
-    // Friendly check for duplicate emp_code / biometric_emp_code within this company only
-    const bioTrimmed = biometric_emp_code ? String(biometric_emp_code).trim() : null;
+    // Friendly check for duplicate emp_code within this company only
     const [dupRows] = await db.query(
-      'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND (emp_code = ? OR (? IS NOT NULL AND biometric_emp_code = ?)) AND (user_id IS NULL OR user_id != ?) LIMIT 1',
-      [companyId, cleanCode, bioTrimmed, bioTrimmed, userId]
+      'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND emp_code = ? AND (user_id IS NULL OR user_id != ?) LIMIT 1',
+      [companyId, cleanCode, userId]
     );
     if (dupRows.length > 0) {
       return res.status(400).json({
         success: false,
-        message: 'Employee Code or Biometric Machine ID is already in use. Please enter a unique value.',
+        message: 'Employee Code is already in use. Please enter a unique value.',
       });
     }
     const cleanDesig = (designation && String(designation).trim()) ? String(designation).trim() : 'System Administrator';
@@ -354,7 +341,7 @@ exports.completeAdminProfile = async (req, res) => {
       employeeId = existingEmp[0].employee_id;
       await db.query(
         `UPDATE EMPLOYEE SET
-          user_id = ?, department_id = ?, emp_code = ?, biometric_emp_code = ?,
+          user_id = ?, department_id = ?, emp_code = ?,
           full_name = ?, designation = ?, phone = ?, join_date = ?,
           employment_type = ?, weekly_off = ?, salary_grade = ?, salary_base = ?,
           leave_balance_casual = ?, leave_balance_sick = ?, leave_balance_paid = ?,
@@ -364,7 +351,6 @@ exports.completeAdminProfile = async (req, res) => {
           userId,
           resolvedDeptId,
           cleanCode,
-          biometric_emp_code ? String(biometric_emp_code).trim() : null,
           cleanName,
           cleanDesig,
           phone ? String(phone).trim() : null,
@@ -383,17 +369,16 @@ exports.completeAdminProfile = async (req, res) => {
     } else {
       const [ins] = await db.query(
         `INSERT INTO EMPLOYEE
-         (company_id, user_id, branch_id, department_id, emp_code, biometric_emp_code, full_name, designation, role, phone, email, join_date, status,
+         (company_id, user_id, branch_id, department_id, emp_code, full_name, designation, role, phone, email, join_date, status,
           employment_type, weekly_off, salary_grade, salary_base,
           leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_per_day_deduction)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           companyId,
           userId,
           branchId,
           resolvedDeptId,
           cleanCode,
-          biometric_emp_code ? String(biometric_emp_code).trim() : null,
           cleanName,
           cleanDesig,
           roleName,

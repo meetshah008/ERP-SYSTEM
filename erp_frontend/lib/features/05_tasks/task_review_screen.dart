@@ -78,12 +78,19 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
         final status = (t['status'] ?? '').toString().trim().toUpperCase();
         if (status != 'REVIEW') return false;
         if (_isAdmin) return true;
+        if (_employeeId == null) return false;
         final isAssignedBy =
-            _employeeId != null &&
             int.tryParse('${t['assigned_by'] ?? ''}') == _employeeId;
         if (isAssignedBy) return true;
+        if (t['project_id'] != null) {
+          final isLeader =
+              int.tryParse('${t['project_leader_id'] ?? ''}') == _employeeId;
+          final isManager =
+              int.tryParse('${t['head_user_id'] ?? ''}') == _employeeId;
+          if (isLeader || isManager) return true;
+        }
         final reviewers = (t['reviewers'] as List?) ?? [];
-        if (reviewers.isEmpty || _employeeId == null) return true;
+        if (reviewers.isEmpty) return false;
         return reviewers.any(
           (r) => int.tryParse('${r['employee_id'] ?? ''}') == _employeeId,
         );

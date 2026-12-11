@@ -23,6 +23,8 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       leaves_apply: true,
       leaves_approve: true,
       tasks_view: true,
+      projects_view_all: true,
+      tasks_view_all_general: true,
       projects_create: true,
       projects_edit: true,
       projects_delete: true,
@@ -85,7 +87,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     return {
       // General Common Base for Managers
       leaves_apply: true,
-      tasks_create_self: true,
+      tasks_create_self: isHR,
       tasks_log_timesheet: true,
 
       // HR Module:
@@ -102,6 +104,8 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
 
       // Projects & Tasks Module:
       tasks_view: true,
+      projects_view_all: isProjects,
+      tasks_view_all_general: isProjects,
       projects_create: isProjects,
       projects_edit: isProjects,
       projects_delete: false,       // Super Admin only
@@ -162,11 +166,13 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     leaves_apply: true,                   // Apply For Leaves
     leaves_approve: false,
     tasks_view: true,                     // View Projects & Kanban Tasks
+    projects_view_all: false,
+    tasks_view_all_general: false,
     projects_create: false,
     projects_edit: false,
     projects_delete: false,
     tasks_create_assign: false,          // Cannot assign tasks to others
-    tasks_create_self: true,             // Can create self personal tasks
+    tasks_create_self: false,             // Can create self personal tasks
     tasks_edit: false,
     tasks_delete: false,
     tasks_log_timesheet: true,            // Log Work Timesheets

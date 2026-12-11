@@ -20,6 +20,8 @@ class ProjectsTasksBoard extends StatefulWidget {
     required this.canEditTask,
     required this.canDeleteTask,
     required this.onCreateProject,
+    required this.onOpenProject,
+    required this.onEditProject,
     required this.onDeleteProject,
     required this.onCreateTask,
     required this.onDeleteTask,
@@ -40,6 +42,8 @@ class ProjectsTasksBoard extends StatefulWidget {
   final bool canEditTask;
   final bool canDeleteTask;
   final VoidCallback onCreateProject;
+  final ValueChanged<Map<String, dynamic>> onOpenProject;
+  final ValueChanged<Map<String, dynamic>> onEditProject;
   final ValueChanged<Map<String, dynamic>> onDeleteProject;
   final ValueChanged<int?> onCreateTask;
   final ValueChanged<Map<String, dynamic>> onDeleteTask;
@@ -60,7 +64,11 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
     'Planning',
     'On hold',
     'Completed',
+    'Deactivated',
   ];
+
+  bool _isProjectActive(dynamic p) =>
+      p['is_active'] == null || p['is_active'] == 1 || p['is_active'] == true;
 
   static const _taskStatuses = [
     ('ALL', 'All'),
@@ -69,6 +77,9 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
     ('REVIEW', 'Review'),
     ('DONE', 'Done'),
   ];
+
+  bool _isTaskActive(dynamic t) =>
+      t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true;
 
   String _projectStatusFilter = 'All';
   int? _selectedProjectId;
@@ -211,6 +222,9 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
     final isMobile = screenW < 620;
 
     final filteredProjects = widget.projects.where((p) {
+      final isActive = _isProjectActive(p);
+      if (_projectStatusFilter == 'Deactivated') return !isActive;
+      if (!isActive) return false;
       if (_projectStatusFilter == 'All') return true;
       return _normProjectStatus(p['status']) == _projectStatusFilter;
     }).toList();
@@ -257,11 +271,15 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: _projectStatuses.map((status) {
-              final count = status == 'All'
-                  ? widget.projects.length
-                  : widget.projects
-                      .where((p) => _normProjectStatus(p['status']) == status)
-                      .length;
+              final count = status == 'Deactivated'
+                  ? widget.projects.where((p) => !_isProjectActive(p)).length
+                  : status == 'All'
+                      ? widget.projects.where(_isProjectActive).length
+                      : widget.projects
+                          .where((p) =>
+                              _isProjectActive(p) &&
+                              _normProjectStatus(p['status']) == status)
+                          .length;
               final active = _projectStatusFilter == status;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -312,7 +330,7 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
             }).toList(),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
 
         // Project Cards (Horizontal on mobile, responsive Grid on desktop)
         if (isMobile)
@@ -366,155 +384,6 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
               );
             },
           ),
-
-        const SizedBox(height: 18),
-
-        // Tasks Header + Status Chips
-        Row(
-          children: [
-            Text(
-              'Tasks',
-              style: TextStyle(
-                color: textSub,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const Spacer(),
-            if (widget.canCreateTask)
-              TextButton.icon(
-                onPressed: () => widget.onCreateTask(_selectedProjectId),
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text('Add task'),
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF059669),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: _taskStatuses.map((entry) {
-              final active = _taskStatusFilter == entry.$1;
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () => setState(() => _taskStatusFilter = entry.$1),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? (isDark
-                              ? const Color(0xFF059669).withValues(alpha: 0.22)
-                              : const Color(0xFFDFF3EA))
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      entry.$2,
-                      style: TextStyle(
-                        color: active
-                            ? (isDark
-                                ? const Color(0xFF34D399)
-                                : const Color(0xFF15803D))
-                            : textSub,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Grouped Task Rows
-        if (groupedTasks.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 38, horizontal: 16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: border),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  'No tasks here',
-                  style: TextStyle(
-                    color: textTitle,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Tap "+ Add task" above to create a task.',
-                  style: TextStyle(color: textSub, fontSize: 12.5),
-                ),
-              ],
-            ),
-          )
-        else
-          for (final grp in groupedTasks) ...[
-            if (_selectedProjectId == null) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 8),
-                child: Row(
-                  children: [
-                    _tagPill(
-                      '${grp.project['project_code'] ?? 'PRJ'}',
-                      isDark,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${grp.project['project_name'] ?? 'Project'}',
-                        style: TextStyle(
-                          color: textTitle,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Text(
-                      '${grp.tasks.where((t) => _normTaskStatus(t['status']) == 'DONE').length}/${grp.tasks.length} done',
-                      style: TextStyle(
-                        color: textSub,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            for (final task in grp.tasks)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _buildTaskRow(
-                  task,
-                  cardBg,
-                  border,
-                  textTitle,
-                  textSub,
-                  isDark,
-                  screenW,
-                ),
-              ),
-          ],
       ],
     );
   }
@@ -550,11 +419,7 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: () {
-        setState(() {
-          _selectedProjectId = isSelected ? null : pid;
-        });
-      },
+      onTap: () => widget.onOpenProject(prj),
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
@@ -582,19 +447,41 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
                 _tagPill(code, isDark),
                 const Spacer(),
                 _projectStatusDropdown(prj, statusLabel),
+                if (widget.canEditProject) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: 'Edit project',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => widget.onEditProject(prj),
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Icon(
+                          Icons.edit_outlined,
+                          size: 17,
+                          color: isDark ? Colors.white70 : const Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 if (widget.canDeleteProject) ...[
                   const SizedBox(width: 6),
                   Tooltip(
-                    message: 'Delete project',
+                    message: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true) ? 'Deactivate project' : 'Reactivate project',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: () => widget.onDeleteProject(prj),
                       child: Padding(
                         padding: const EdgeInsets.all(3),
                         child: Icon(
-                          Icons.delete_outline_rounded,
+                          (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? Icons.pause_circle_outline_rounded
+                              : Icons.check_circle_outline_rounded,
                           size: 17,
-                          color: Colors.redAccent.withValues(alpha: 0.85),
+                          color: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669),
                         ),
                       ),
                     ),
@@ -701,7 +588,7 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
       tooltip: 'Change project status',
       onSelected: (val) => _updateProjectStatus(prj, val),
       itemBuilder: (_) => _projectStatuses
-          .skip(1)
+          .where((s) => s != 'All' && s != 'Deactivated')
           .map((s) => PopupMenuItem(value: s, child: Text(s)))
           .toList(),
       child: Container(
@@ -768,18 +655,25 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
 
     final showName = screenW >= 620;
     final showPriority = screenW >= 540;
+    final isTaskActive = _isTaskActive(task);
+    final rowBg = !isTaskActive
+        ? (isDark ? const Color(0xFF2D1E0F) : const Color(0xFFFFF7ED))
+        : cardBg;
+    final rowBorder = !isTaskActive
+        ? const Color(0xFFD97706).withValues(alpha: 0.45)
+        : border;
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => widget.onOpenTaskDrawer(task),
       child: Opacity(
-        opacity: isDone ? 0.78 : 1.0,
+        opacity: !isTaskActive ? 0.85 : (isDone ? 0.78 : 1.0),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
-            color: cardBg,
+            color: rowBg,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border, width: 1.0),
+            border: Border.all(color: rowBorder, width: 1.0),
             boxShadow: isDark
                 ? null
                 : const [
@@ -872,6 +766,24 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
                   ),
                 ),
               ],
+              if (!isTaskActive) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD97706).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Inactive',
+                    style: TextStyle(
+                      color: Color(0xFFD97706),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
               if (showPriority) ...[
                 const SizedBox(width: 10),
                 Container(
@@ -918,16 +830,20 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
               if (widget.canDeleteTask) ...[
                 const SizedBox(width: 6),
                 Tooltip(
-                  message: 'Delete task',
+                  message: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true) ? 'Deactivate task' : 'Reactivate task',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => widget.onDeleteTask(task),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
                       child: Icon(
-                        Icons.delete_outline_rounded,
+                        (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                            ? Icons.pause_circle_outline_rounded
+                            : Icons.check_circle_outline_rounded,
                         size: 17,
-                        color: Colors.redAccent.withValues(alpha: 0.85),
+                        color: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFF059669),
                       ),
                     ),
                   ),
@@ -1157,7 +1073,7 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: const BoxDecoration(
                           border: Border(
-                            bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                            bottom: BorderSide(color: Color(0xFFCBD5E1)),
                           ),
                         ),
                         child: Row(

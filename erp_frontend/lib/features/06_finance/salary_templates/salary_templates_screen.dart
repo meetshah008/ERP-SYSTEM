@@ -18,6 +18,23 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
   Map<String, dynamic> _statutoryRules = {};
   final Set<int> _selectedEmpIds = {};
   String _search = '';
+  String _templateSearch = '';
+  String _statusFilter = 'ALL'; // 'ALL', 'ACTIVE', 'INACTIVE'
+  bool _isGridView = false;
+
+  List<dynamic> get _filteredTemplates {
+    final q = _templateSearch.trim().toLowerCase();
+    return _templates.where((t) {
+      final active = (t['is_active'] ?? 1) == 1;
+      if (_statusFilter == 'ACTIVE' && !active) return false;
+      if (_statusFilter == 'INACTIVE' && active) return false;
+      if (q.isEmpty) return true;
+      final name = '${t['template_name'] ?? ''}'.toLowerCase();
+      final desc = '${t['description'] ?? ''}'.toLowerCase();
+      final type = '${t['salary_type'] ?? ''}'.toLowerCase();
+      return name.contains(q) || desc.contains(q) || type.contains(q);
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -39,7 +56,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     });
     try {
       final res = await Future.wait([
-        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/templates')),
+        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/templates?include_inactive=1')),
         ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/structures')),
         ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company')),
         ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/rules')),
@@ -90,10 +107,38 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     return val;
   }
 
+  double _calcPtFromSlabs(double gross) {
+    final raw = _statutoryRules['pt_slabs_json'];
+    List<dynamic> slabs = [];
+    try {
+      if (raw is List) {
+        slabs = raw;
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) slabs = decoded;
+      }
+    } catch (_) {}
+    if (slabs.isNotEmpty) {
+      for (final s in slabs) {
+        if (s is Map) {
+          final minVal = _num(s['min']);
+          final maxVal = _num(s['max']);
+          final taxVal = _num(s['tax']);
+          if (gross >= minVal && gross <= maxVal) {
+            return taxVal;
+          }
+        }
+      }
+      return 0.0;
+    }
+    return gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0);
+  }
+
   Map<String, double> _calculateBreakup({
     required double gross,
     required double basicPct,
     required double hraPct,
+    double daPct = 0,
     required double convFixed,
     required List<Map<String, dynamic>> customAllowances,
     required bool pf,
@@ -103,10 +148,11 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
   }) {
     final basic = (gross * basicPct) / 100.0;
     final hra = (basic * hraPct) / 100.0;
-    final conv = convFixed.clamp(0.0, (gross - basic - hra).clamp(0.0, gross));
+    final da = (basic * daPct) / 100.0;
+    final conv = convFixed.clamp(0.0, (gross - basic - hra - da).clamp(0.0, gross));
     final customSum = customAllowances.fold<double>(0, (s, c) => s + _num(c['amount']));
 
-    const coreCodes = {'BASIC', 'HRA', 'CONV', 'SPECIAL', 'PF_EE', 'ESI_EE', 'PT'};
+    const coreCodes = {'BASIC', 'HRA', 'DA', 'CONV', 'SPECIAL', 'PF_EE', 'ESI_EE', 'PT'};
     double extraEarn = 0;
     double extraDed = 0;
     dynamic linkedPf;
@@ -136,7 +182,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       }
     }
 
-    final special = (gross - basic - hra - conv - customSum - extraEarn).clamp(0.0, gross);
+    final special = (gross - basic - hra - da - conv - customSum - extraEarn).clamp(0.0, gross);
     final pfCeil = _num(_statutoryRules['pf_wage_ceiling'] ?? 15000);
     final pfRate = _num(_statutoryRules['pf_employee_rate'] ?? 12);
     final esiCeil = _num(_statutoryRules['esi_wage_ceiling'] ?? 21000);
@@ -155,13 +201,14 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     final ptCut = linkedPt != null
         ? (_componentAmount(linkedPt, basic) > 0
             ? _componentAmount(linkedPt, basic)
-            : (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)))
-        : (pt ? (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)) : 0.0);
+            : _calcPtFromSlabs(gross))
+        : (pt ? _calcPtFromSlabs(gross) : 0.0);
     final net = (gross - pfCut - esiCut - ptCut - extraDed).clamp(0.0, gross);
     return {
       'gross': gross,
       'basic': basic,
       'hra': hra,
+      'da': da,
       'conv': conv,
       'custom': customSum + extraEarn,
       'special': special,
@@ -173,29 +220,101 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     };
   }
 
+  Widget _previewRow(String label, String value, {bool bold = false, Color? valueColor}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+              color: bold ? const Color(0xFF0F172A) : const Color(0xFF475569),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+              color: valueColor ?? const Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _previewBox(Map<String, double> b) {
+    final da = b['da'] ?? 0;
+    final conv = b['conv'] ?? 0;
+    final custom = b['custom'] ?? 0;
+    final pf = b['pf'] ?? 0;
+    final esi = b['esi'] ?? 0;
+    final pt = b['pt'] ?? 0;
     final extraDed = b['extraDed'] ?? 0;
+
+    String fmt(double v) => '₹${v.toStringAsFixed(0)}';
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDFA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF99F6E4)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFDCE5DD)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Salary Breakup Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F766E))),
-          const SizedBox(height: 6),
-          Text('Gross: ₹${b['gross']!.toStringAsFixed(0)}  ->  Basic: ₹${b['basic']!.toStringAsFixed(0)}  |  HRA: ₹${b['hra']!.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12)),
-          Text('Conveyance: ₹${b['conv']!.toStringAsFixed(0)}  |  Custom/Linked: ₹${b['custom']!.toStringAsFixed(0)}  |  Special: ₹${b['special']!.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12)),
-          Text(
-            'PF: -₹${b['pf']!.toStringAsFixed(0)}  |  ESI: -₹${b['esi']!.toStringAsFixed(0)}  |  PT: -₹${b['pt']!.toStringAsFixed(0)}${extraDed > 0 ? '  |  Other Ded: -₹${extraDed.toStringAsFixed(0)}' : ''}',
-            style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+          const Text(
+            'Monthly pay preview',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: Color(0xFF0F172A)),
           ),
-          const Divider(height: 12),
-          Text('Net In-Hand: ₹${b['net']!.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F766E))),
+          const SizedBox(height: 10),
+          _previewRow('Basic', fmt(b['basic'] ?? 0)),
+          _previewRow('HRA', fmt(b['hra'] ?? 0)),
+          if (da > 0) _previewRow('DA (Dearness Allowance)', fmt(da)),
+          if (conv > 0) _previewRow('Conveyance', fmt(conv)),
+          if (custom > 0) _previewRow('Custom / Linked', fmt(custom)),
+          _previewRow('Special Allowance', fmt(b['special'] ?? 0)),
+          _previewRow('Gross', fmt(b['gross'] ?? 0), bold: true),
+          if (pf > 0) _previewRow('PF (Employee)', '– ${fmt(pf)}', valueColor: const Color(0xFFDC2626)),
+          if (esi > 0) _previewRow('ESI (Employee)', '– ${fmt(esi)}', valueColor: const Color(0xFFDC2626)),
+          if (pt > 0) _previewRow('Professional Tax', '– ${fmt(pt)}', valueColor: const Color(0xFFDC2626)),
+          if (extraDed > 0) _previewRow('Other Deductions', '– ${fmt(extraDed)}', valueColor: const Color(0xFFDC2626)),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Net Pay',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: Color(0xFF065F46)),
+                ),
+                Text(
+                  fmt(b['net'] ?? 0),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: Color(0xFF059669)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Sample numbers only, to check the template before saving.',
+            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
         ],
       ),
     );
@@ -223,6 +342,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     final descCtrl = TextEditingController(text: '${existing?['description'] ?? ''}');
     final basicCtrl = TextEditingController(text: '${existing?['basic_percent'] ?? 50}');
     final hraCtrl = TextEditingController(text: '${existing?['hra_percent'] ?? 40}');
+    final daCtrl = TextEditingController(text: '${existing?['da_percent'] ?? 10}');
     final convCtrl = TextEditingController(text: '${existing?['conveyance_fixed'] ?? 1600}');
     final sampleGrossCtrl = TextEditingController(
       text: _num(existing?['test_gross'] ?? 35000).toStringAsFixed(0),
@@ -247,13 +367,20 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       for (final it in (existing?['items'] as List? ?? []))
         if (it['component_id'] != null) it['component_id'] as int,
     };
+    final daComp = _masterComponents.cast<dynamic>().firstWhere(
+      (c) => '${c['code'] ?? ''}'.toUpperCase() == 'DA',
+      orElse: () => null,
+    );
+    final int? daCompId = daComp?['component_id'] as int?;
     if (selectedCompIds.isEmpty) {
       for (final c in _masterComponents) {
         final code = '${c['code'] ?? ''}'.toUpperCase();
-        if (code == 'BASIC' || code == 'HRA' || code == 'CONV') {
+        if (code == 'BASIC' || code == 'HRA' || code == 'DA' || code == 'CONV') {
           selectedCompIds.add(c['component_id'] as int);
         }
       }
+    } else if (daCompId != null && !selectedCompIds.contains(daCompId)) {
+      daCtrl.text = '0';
     }
 
     await showDialog(
@@ -264,10 +391,12 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
               .where((c) => selectedCompIds.contains(c['component_id']))
               .toList();
 
+          final effectiveDaPct = (daCompId == null || selectedCompIds.contains(daCompId)) ? _num(daCtrl.text) : 0.0;
           final preview = _calculateBreakup(
             gross: _num(sampleGrossCtrl.text),
             basicPct: _num(basicCtrl.text),
             hraPct: _num(hraCtrl.text),
+            daPct: effectiveDaPct,
             convFixed: _num(convCtrl.text),
             customAllowances: customAllowances,
             pf: rulePf,
@@ -314,6 +443,27 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         Expanded(child: TextField(controller: basicCtrl, keyboardType: TextInputType.number, onChanged: (_) => setS(() {}), decoration: const InputDecoration(labelText: 'Basic %', border: OutlineInputBorder()))),
                         const SizedBox(width: 8),
                         Expanded(child: TextField(controller: hraCtrl, keyboardType: TextInputType.number, onChanged: (_) => setS(() {}), decoration: const InputDecoration(labelText: 'HRA % of Basic', border: OutlineInputBorder()))),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: daCtrl,
+                            keyboardType: TextInputType.number,
+                            onChanged: (val) => setS(() {
+                              if (daCompId != null) {
+                                if (_num(val) > 0) {
+                                  selectedCompIds.add(daCompId);
+                                } else {
+                                  selectedCompIds.remove(daCompId);
+                                }
+                              }
+                            }),
+                            decoration: const InputDecoration(labelText: 'DA % of Basic', border: OutlineInputBorder()),
+                          ),
+                        ),
                         const SizedBox(width: 8),
                         Expanded(child: TextField(controller: convCtrl, keyboardType: TextInputType.number, onChanged: (_) => setS(() {}), decoration: const InputDecoration(labelText: 'Conveyance ₹', border: OutlineInputBorder()))),
                       ],
@@ -405,8 +555,15 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                                 onChanged: (v) => setS(() {
                                   if (v == true) {
                                     selectedCompIds.add(cid);
+                                    if (cid == daCompId && _num(daCtrl.text) <= 0) {
+                                      daCtrl.text = '${existing?['da_percent'] ?? 10}';
+                                      if (_num(daCtrl.text) <= 0) daCtrl.text = '10';
+                                    }
                                   } else {
                                     selectedCompIds.remove(cid);
+                                    if (cid == daCompId) {
+                                      daCtrl.text = '0';
+                                    }
                                   }
                                 }),
                               );
@@ -591,6 +748,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         'salary_type': salaryType,
                         'basic_percent': _num(basicCtrl.text),
                         'hra_percent': _num(hraCtrl.text),
+                        'da_percent': effectiveDaPct,
                         'conveyance_fixed': _num(convCtrl.text),
                         'test_gross': _num(sampleGrossCtrl.text),
                         'custom_allowances': customAllowances,
@@ -637,17 +795,26 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
   }
 
   Future<void> _deleteTemplate(dynamic tpl) async {
+    final isActive = tpl['is_active'] == null || tpl['is_active'] == 1 || tpl['is_active'] == true;
+    final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Template?'),
-        content: Text('Remove "${tpl['template_name']}" from active templates?'),
+        title: Text('$actionLabel Template?'),
+        content: Text(
+          isActive
+              ? 'Deactivate "${tpl['template_name']}"? It can be reactivated anytime.'
+              : 'Reactivate "${tpl['template_name']}" so it becomes active again?',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(actionLabel),
           ),
         ],
       ),
@@ -655,7 +822,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     if (ok != true) return;
     final res = await ApiClient.delete(Uri.parse('${ApiClient.apiHost}/api/payroll/templates/${tpl['template_id']}'));
     if (res.statusCode == 200) {
-      _msg('Template removed.');
+      _msg('Template ${isActive ? 'deactivated' : 'reactivated'}.');
       await _loadData();
     }
   }
@@ -680,6 +847,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
             gross: _num(grossCtrl.text),
             basicPct: _num(tpl['basic_percent']),
             hraPct: _num(tpl['hra_percent']),
+            daPct: _num(tpl['da_percent'] ?? 0),
             convFixed: _num(tpl['conveyance_fixed']),
             customAllowances: customAllowances,
             pf: tpl['pf_applicable'] == 1,
@@ -766,6 +934,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       gross: gross,
       basicPct: _num(tpl?['basic_percent'] ?? 50),
       hraPct: _num(tpl?['hra_percent'] ?? 40),
+      daPct: _num(tpl?['da_percent'] ?? 0),
       convFixed: _num(tpl?['conveyance_fixed'] ?? 1600),
       customAllowances: _parseCustomAllowances(tpl?['custom_allowances_json']),
       pf: emp['pf_applicable'] == 1 || tpl?['pf_applicable'] == 1,
@@ -1017,17 +1186,40 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     }).toList();
     */
 
+    final filteredTemplates = _filteredTemplates;
+    final totalTemplates = _templates.length;
+    final activeTemplates = _templates.where((t) => (t['is_active'] ?? 1) == 1).length;
+    final assignedStaff = _employees.where((e) => e['template_id'] != null).length;
+    final unassignedStaff = _employees.where((e) => e['template_id'] == null).length;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: const Color(0xFFF6FAF6),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
         elevation: 0.5,
         title: const Text('Salary Templates (HR & Accounts)', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: ElevatedButton.icon(
+              onPressed: () => _showTemplateDialog(),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('New Template', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+            ),
+          ),
+        ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF059669)))
           : _error != null
           ? Center(
         child: Column(
@@ -1044,29 +1236,165 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Company Salary Templates',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
+            // 1. 4 KPI CARDS (2x2 Grid matching clean ERP style)
             LayoutBuilder(
               builder: (context, constraints) {
-                final maxW = constraints.maxWidth;
-                final cols = maxW >= 1100 ? 4 : (maxW >= 720 ? 2 : 1);
-                const gap = 14.0;
-                final cardWidth = (maxW - (gap * (cols - 1))) / cols;
+                final isNarrow = constraints.maxWidth < 560;
+                final gap = 12.0;
+                final cols = isNarrow ? 1 : (constraints.maxWidth >= 900 ? 4 : 2);
+                final cardW = (constraints.maxWidth - gap * (cols - 1)) / cols;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
                   children: [
-                    ..._templates.map((t) => _buildTemplateCard(t, width: cardWidth)),
-                    _buildCreateTemplateCard(width: cardWidth),
+                    _buildTemplateKpiCard(
+                      width: cardW,
+                      count: '$totalTemplates',
+                      label: 'Total Templates',
+                      icon: Icons.layers_outlined,
+                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: const Color(0xFF0284C7),
+                    ),
+                    _buildTemplateKpiCard(
+                      width: cardW,
+                      count: '$activeTemplates',
+                      label: 'Active Tiers',
+                      icon: Icons.check_circle_outline_rounded,
+                      iconBg: const Color(0xFFECFDF5),
+                      iconColor: const Color(0xFF059669),
+                    ),
+                    _buildTemplateKpiCard(
+                      width: cardW,
+                      count: '$assignedStaff',
+                      label: 'Staff Assigned',
+                      icon: Icons.groups_outlined,
+                      iconBg: const Color(0xFFF3E8FF),
+                      iconColor: const Color(0xFF7C3AED),
+                    ),
+                    _buildTemplateKpiCard(
+                      width: cardW,
+                      count: '$unassignedStaff',
+                      label: 'Unassigned Staff',
+                      icon: Icons.person_outline_rounded,
+                      iconBg: const Color(0xFFFFFBEB),
+                      iconColor: const Color(0xFFD97706),
+                    ),
                   ],
                 );
               },
             ),
-            const SizedBox(height: 20),
-            _buildTemplatesTable(),
+            const SizedBox(height: 16),
+
+            // 2. SEARCH + ALL / ACTIVE / INACTIVE + CARDS / TABLE SWITCHER
+            LayoutBuilder(
+              builder: (context, constraints) {
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: constraints.maxWidth < 520 ? constraints.maxWidth : 260,
+                          height: 38,
+                          child: TextField(
+                            onChanged: (v) => setState(() => _templateSearch = v),
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: 'Search template name, type...',
+                              hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                              prefixIcon: const Icon(Icons.search_rounded, size: 17, color: Color(0xFF94A3B8)),
+                              prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                              filled: true,
+                              fillColor: Colors.white,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(color: Color(0xFFDCE5DD)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(color: Color(0xFFDCE5DD)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(color: Color(0xFF059669)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        _buildStatusFilterPill('ALL', 'All'),
+                        _buildStatusFilterPill('ACTIVE', 'Active'),
+                        _buildStatusFilterPill('INACTIVE', 'Inactive'),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${filteredTemplates.length} templates',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFDCE5DD)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildViewToggleBtn(
+                                label: 'Table',
+                                icon: Icons.view_list_rounded,
+                                selected: !_isGridView,
+                                onTap: () => setState(() => _isGridView = false),
+                              ),
+                              _buildViewToggleBtn(
+                                label: 'Cards',
+                                icon: Icons.grid_view_rounded,
+                                selected: _isGridView,
+                                onTap: () => setState(() => _isGridView = true),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // 3. TABLE (DEFAULT) OR CARDS VIEW
+            if (!_isGridView)
+              _buildTemplatesTable(filteredTemplates)
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxW = constraints.maxWidth;
+                  final cols = maxW >= 1100 ? 4 : (maxW >= 720 ? 2 : 1);
+                  const gap = 14.0;
+                  final cardWidth = (maxW - (gap * (cols - 1))) / cols;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      ...filteredTemplates.map((t) => _buildTemplateCard(t, width: cardWidth)),
+                      // _buildCreateTemplateCard(width: cardWidth),
+                    ],
+                  );
+                },
+              ),
             /* Employee Salary Templates (Preview, Switch & History) disabled
             const SizedBox(height: 24),
             Wrap(
@@ -1118,7 +1446,115 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     );
   }
 
+  Widget _buildTemplateKpiCard({
+    required double width,
+    required String count,
+    required String label,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+  }) {
+    return SizedBox(
+      width: width,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFDCE5DD)),
+          boxShadow: const [
+            BoxShadow(color: Color(0x0A0F172A), blurRadius: 10, offset: Offset(0, 3)),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(11)),
+              child: Icon(icon, color: iconColor, size: 21),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  count,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusFilterPill(String key, String label) {
+    final active = _statusFilter == key;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => setState(() => _statusFilter = key),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF059669) : Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? const Color(0xFF059669) : const Color(0xFFDCE5DD)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: active ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildViewToggleBtn({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFECFDF5) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: selected ? const Color(0xFF059669) : const Color(0xFF64748B)),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? const Color(0xFF059669) : const Color(0xFF475569),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTemplateCard(dynamic t, {double width = 310}) {
+    final active = (t['is_active'] ?? 1) == 1;
     final custom = _parseCustomAllowances(t['custom_allowances_json']);
     final empCount = t['employees_count'] ?? 0;
     final isMobile = MediaQuery.of(context).size.width < 600;
@@ -1129,9 +1565,9 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: active ? Colors.white : const Color(0xFFFEF2F2),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFCBD5E1)),
+          border: Border.all(color: active ? const Color(0xFFCBD5E1) : const Color(0xFFFECACA)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.03),
@@ -1167,10 +1603,19 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                     if (val == 'clone') _showTemplateDialog(existing: t, isClone: true);
                     if (val == 'delete') _deleteTemplate(t);
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'clone', child: Text('Clone Template')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete Template', style: TextStyle(color: Colors.red))),
-                  ],
+                  itemBuilder: (_) {
+                    final isActive = t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true;
+                    return [
+                      const PopupMenuItem(value: 'clone', child: Text('Clone Template')),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(
+                          isActive ? 'Deactivate Template' : 'Reactivate Template',
+                          style: TextStyle(color: isActive ? const Color(0xFFD97706) : const Color(0xFF059669)),
+                        ),
+                      ),
+                    ];
+                  },
                 ),
               ],
             ),
@@ -1181,16 +1626,17 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
-            const Divider(height: 20, color: Color(0xFFE2E8F0)),
+            const Divider(height: 20, color: Color(0xFFCBD5E1)),
             _ruleRow('Basic Allowance:', '${_num(t['basic_percent']).toStringAsFixed(0)}% of Gross'),
             _ruleRow('HRA:', '${_num(t['hra_percent']).toStringAsFixed(0)}% of Basic'),
+            _ruleRow('DA:', '${_num(t['da_percent'] ?? 0).toStringAsFixed(0)}% of Basic'),
             _ruleRow('Conveyance:', '₹${_num(t['conveyance_fixed']).toStringAsFixed(0)} / mo'),
             _ruleRow(
               custom.isNotEmpty ? '${custom.first['name']}:' : 'Special Allowance:',
               custom.isNotEmpty ? '₹${_num(custom.first['amount']).toStringAsFixed(0)} / mo' : 'Remaining Balance',
             ),
             if (isMobile) const SizedBox(height: 10) else const Spacer(),
-            const Divider(height: 18, color: Color(0xFFE2E8F0)),
+            const Divider(height: 18, color: Color(0xFFCBD5E1)),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1223,8 +1669,8 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     );
   }
 
-  Widget _buildTemplatesTable() {
-    if (_templates.isEmpty) {
+  Widget _buildTemplatesTable(List<dynamic> templatesList) {
+    if (templatesList.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
@@ -1245,20 +1691,20 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
       builder: (context, constraints) {
         if (constraints.maxWidth < 680) {
           return Column(
-            children: _templates.map((t) {
+            children: templatesList.map((t) {
               final active = (t['is_active'] ?? 1) == 1;
               final empCount = int.tryParse('${t['employees_count'] ?? 0}') ?? 0;
               final descText = '${t['description'] ?? ''}'.trim();
               final ruleSub =
-                  'Basic ${_num(t['basic_percent']).toStringAsFixed(0)}% • HRA ${_num(t['hra_percent']).toStringAsFixed(0)}% • Conv ₹${_num(t['conveyance_fixed']).toStringAsFixed(0)}';
+                  'Basic ${_num(t['basic_percent']).toStringAsFixed(0)}% • HRA ${_num(t['hra_percent']).toStringAsFixed(0)}% • DA ${_num(t['da_percent'] ?? 0).toStringAsFixed(0)}% • Conv ₹${_num(t['conveyance_fixed']).toStringAsFixed(0)}';
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: active ? Colors.white : const Color(0xFFFEF2F2),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(color: active ? const Color(0xFFCBD5E1) : const Color(0xFFFECACA)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1279,7 +1725,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                           decoration: BoxDecoration(
-                            color: active ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                            color: active ? const Color(0xFFECFDF5) : const Color(0xFFFEE2E2),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -1287,7 +1733,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: active ? const Color(0xFF047857) : const Color(0xFF64748B),
+                              color: active ? const Color(0xFF047857) : const Color(0xFFDC2626),
                             ),
                           ),
                         ),
@@ -1306,7 +1752,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                       style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF0F766E)),
                     ),
                     const SizedBox(height: 10),
-                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                    const Divider(height: 1, color: Color(0xFFCBD5E1)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -1332,6 +1778,13 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                         ),
                         const Spacer(),
                         IconButton(
+                          tooltip: 'Edit Template',
+                          onPressed: () => _showTemplateDialog(existing: t),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF059669)),
+                        ),
+                        IconButton(
                           tooltip: 'Preview Rule',
                           onPressed: () => _showRulePreviewDialog(t),
                           padding: EdgeInsets.zero,
@@ -1346,11 +1799,19 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                           icon: const Icon(Icons.group_add_outlined, size: 18, color: Color(0xFF0F766E)),
                         ),
                         IconButton(
-                          tooltip: 'Delete',
+                          tooltip: (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true) ? 'Deactivate' : 'Reactivate',
                           onPressed: () => _deleteTemplate(t),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                          icon: Icon(
+                            (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true)
+                                ? Icons.pause_circle_outline
+                                : Icons.check_circle_outline,
+                            size: 18,
+                            color: (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true)
+                                ? const Color(0xFFD97706)
+                                : const Color(0xFF059669),
+                          ),
                         ),
                       ],
                     ),
@@ -1377,7 +1838,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: const BoxDecoration(
-                      color: Color(0xFFF1F5F9),
+                      color: Color(0xFFCBD5E1),
                       borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                       border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                     ),
@@ -1422,17 +1883,18 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                       ],
                     ),
                   ),
-                  ..._templates.map((t) {
+                  ...templatesList.map((t) {
                     final active = (t['is_active'] ?? 1) == 1;
                     final empCount = int.tryParse('${t['employees_count'] ?? 0}') ?? 0;
                     final descText = '${t['description'] ?? ''}'.trim();
                     final ruleSub =
-                        'Basic ${_num(t['basic_percent']).toStringAsFixed(0)}% • HRA ${_num(t['hra_percent']).toStringAsFixed(0)}% • Conv ₹${_num(t['conveyance_fixed']).toStringAsFixed(0)}';
+                        'Basic ${_num(t['basic_percent']).toStringAsFixed(0)}% • HRA ${_num(t['hra_percent']).toStringAsFixed(0)}% • DA ${_num(t['da_percent'] ?? 0).toStringAsFixed(0)}% • Conv ₹${_num(t['conveyance_fixed']).toStringAsFixed(0)}';
 
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: const BoxDecoration(
-                        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                      decoration: BoxDecoration(
+                        color: active ? null : const Color(0xFFFEF2F2),
+                        border: const Border(top: BorderSide(color: Color(0xFFCBD5E1))),
                       ),
                       child: Row(
                         children: [
@@ -1443,7 +1905,10 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                               children: [
                                 Text(
                                   '${t['template_name'] ?? '-'}',
-                                  style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: active ? const Color(0xFF0F172A) : const Color(0xFF991B1B),
+                                  ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -1496,7 +1961,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                                 width: 110,
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: active ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                                  color: active ? const Color(0xFFECFDF5) : const Color(0xFFFEE2E2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
@@ -1505,17 +1970,29 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
-                                    color: active ? const Color(0xFF047857) : const Color(0xFF64748B),
+                                    color: active ? const Color(0xFF047857) : const Color(0xFFDC2626),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           SizedBox(
-                            width: 108,
+                            width: 136,
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
+                                Tooltip(
+                                  message: 'Edit',
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(6),
+                                    onTap: () => _showTemplateDialog(existing: t),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(5),
+                                      child: Icon(Icons.edit_outlined, size: 18, color: Color(0xFF475569)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
                                 Tooltip(
                                   message: 'Preview Rule',
                                   child: InkWell(
@@ -1541,13 +2018,21 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                                 ),
                                 const SizedBox(width: 2),
                                 Tooltip(
-                                  message: 'Delete',
+                                  message: (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true) ? 'Deactivate' : 'Reactivate',
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(6),
                                     onTap: () => _deleteTemplate(t),
-                                    child: const Padding(
-                                      padding: EdgeInsets.all(5),
-                                      child: Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(5),
+                                      child: Icon(
+                                        (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true)
+                                            ? Icons.pause_circle_outline
+                                            : Icons.check_circle_outline,
+                                        size: 18,
+                                        color: (t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true)
+                                            ? const Color(0xFFD97706)
+                                            : const Color(0xFF059669),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1637,6 +2122,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
             gross: _num(grossCtrl.text),
             basicPct: _num(t['basic_percent']),
             hraPct: _num(t['hra_percent']),
+            daPct: _num(t['da_percent'] ?? 0),
             convFixed: _num(t['conveyance_fixed']),
             customAllowances: custom,
             pf: t['pf_applicable'] == 1,
@@ -1772,7 +2258,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
                 ),
               ],
             ),
-            const Divider(height: 18, color: Color(0xFFE2E8F0)),
+            const Divider(height: 18, color: Color(0xFFCBD5E1)),
 
             // Row 2: Monthly Gross + Status Badge
             Row(
@@ -2028,55 +2514,55 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
     );
   }
 
-  Widget _buildCreateTemplateCard({double width = 310}) {
-    return SizedBox(
-      width: width,
-      height: 325,
-      child: InkWell(
-        onTap: () => _showTemplateDialog(),
-        borderRadius: BorderRadius.circular(14),
-        child: CustomPaint(
-          painter: _DashedBorderPainter(
-            color: const Color(0xFFCBD5E1),
-            radius: 14,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: const Icon(Icons.add, size: 22, color: Color(0xFF64748B)),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Create Custom Tier',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF0F172A)),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Add customized compensation\nmatrix for specialized roles',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.4),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  // Widget _buildCreateTemplateCard({double width = 310}) {
+  //   return SizedBox(
+  //     width: width,
+  //     height: 325,
+  //     child: InkWell(
+  //       onTap: () => _showTemplateDialog(),
+  //       borderRadius: BorderRadius.circular(14),
+  //       child: CustomPaint(
+  //         painter: _DashedBorderPainter(
+  //           color: const Color(0xFFCBD5E1),
+  //           radius: 14,
+  //         ),
+  //         child: Container(
+  //           padding: const EdgeInsets.all(24),
+  //           decoration: BoxDecoration(
+  //             color: Colors.white.withValues(alpha: 0.6),
+  //             borderRadius: BorderRadius.circular(14),
+  //           ),
+  //           child: Column(
+  //             mainAxisAlignment: MainAxisAlignment.center,
+  //             children: [
+  //               Container(
+  //                 width: 44,
+  //                 height: 44,
+  //                 decoration: BoxDecoration(
+  //                   color: Colors.white,
+  //                   shape: BoxShape.circle,
+  //                   border: Border.all(color: const Color(0xFFCBD5E1)),
+  //                 ),
+  //                 child: const Icon(Icons.add, size: 22, color: Color(0xFF64748B)),
+  //               ),
+  //               const SizedBox(height: 14),
+  //               const Text(
+  //                 'Create Custom Tier',
+  //                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF0F172A)),
+  //               ),
+  //               const SizedBox(height: 6),
+  //               const Text(
+  //                 'Add customized compensation\nmatrix for specialized roles',
+  //                 textAlign: TextAlign.center,
+  //                 style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), height: 1.4),
+  //               ),
+  //             ],
+  //           ),
+  //         ),
+  //       ),
+  //     ),
+  //   );
+  // }
 }
 
 class _DashedBorderPainter extends CustomPainter {

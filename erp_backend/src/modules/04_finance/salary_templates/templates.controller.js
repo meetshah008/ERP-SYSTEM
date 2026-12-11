@@ -22,6 +22,7 @@ async function ensureDefaultTemplates(companyId) {
       salary_type ENUM('MONTHLY', 'DAILY', 'HOURLY') NOT NULL DEFAULT 'MONTHLY',
       basic_percent DECIMAL(5,2) NOT NULL DEFAULT 50.00,
       hra_percent DECIMAL(5,2) NOT NULL DEFAULT 40.00,
+      da_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00,
       conveyance_fixed DECIMAL(15,2) NOT NULL DEFAULT 1600.00,
       custom_allowances_json TEXT NULL,
       pf_applicable TINYINT(1) NOT NULL DEFAULT 1,
@@ -35,6 +36,9 @@ async function ensureDefaultTemplates(companyId) {
       UNIQUE KEY uk_st_company_name (company_id, template_name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  try {
+    await db.query('ALTER TABLE salary_templates ADD COLUMN da_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00 AFTER hra_percent');
+  } catch (_) {}
   try {
     await db.query('ALTER TABLE salary_templates ADD COLUMN custom_allowances_json TEXT NULL AFTER conveyance_fixed');
   } catch (_) {}
@@ -103,12 +107,13 @@ exports.getSalaryTemplates = async (req, res) => {
   const companyId = companyIdOf(req);
   try {
     await ensureDefaultTemplates(companyId);
+    const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
     const [rows] = await db.query(
       `SELECT t.*, COUNT(s.structure_id) AS employees_count
        FROM salary_templates t
        LEFT JOIN employee_salary_structures s
          ON s.template_id = t.template_id AND s.company_id = t.company_id AND s.is_current = 1
-       WHERE t.company_id = ? AND t.is_active = 1
+       WHERE t.company_id = ? ${includeInactive ? '' : 'AND t.is_active = 1'}
        GROUP BY t.template_id
        ORDER BY t.template_id ASC`,
       [companyId]
@@ -163,6 +168,7 @@ exports.saveSalaryTemplate = async (req, res) => {
       salary_type = 'MONTHLY',
       basic_percent = 50,
       hra_percent = 40,
+      da_percent = 10,
       conveyance_fixed = 1600,
       test_gross = 35000,
       custom_allowances = [],
@@ -192,7 +198,7 @@ exports.saveSalaryTemplate = async (req, res) => {
     if (targetTplId) {
       await conn.query(
         `UPDATE salary_templates
-         SET template_name = ?, description = ?, salary_type = ?, basic_percent = ?, hra_percent = ?,
+         SET template_name = ?, description = ?, salary_type = ?, basic_percent = ?, hra_percent = ?, da_percent = ?,
              conveyance_fixed = ?, test_gross = ?, custom_allowances_json = ?, pf_applicable = ?, pf_employer_applicable = ?,
              esi_applicable = ?, esi_employer_applicable = ?, pt_applicable = ?, tds_applicable = ?,
              gratuity_applicable = ?, min_wage_applicable = ?, statutory_bonus_applicable = ?, ot_eligible = ?
@@ -203,6 +209,7 @@ exports.saveSalaryTemplate = async (req, res) => {
           salary_type,
           num(basic_percent),
           num(hra_percent),
+          num(da_percent),
           round2(conveyance_fixed),
           round2(test_gross || 35000),
           customJson,
@@ -223,11 +230,11 @@ exports.saveSalaryTemplate = async (req, res) => {
     } else {
       const [ins] = await conn.query(
         `INSERT INTO salary_templates
-          (company_id, template_name, description, salary_type, basic_percent, hra_percent, conveyance_fixed,
+          (company_id, template_name, description, salary_type, basic_percent, hra_percent, da_percent, conveyance_fixed,
            test_gross, custom_allowances_json, pf_applicable, pf_employer_applicable, esi_applicable, esi_employer_applicable,
            pt_applicable, tds_applicable, gratuity_applicable, min_wage_applicable, statutory_bonus_applicable,
            ot_eligible, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           companyId,
           cleanName,
@@ -235,6 +242,7 @@ exports.saveSalaryTemplate = async (req, res) => {
           salary_type,
           num(basic_percent),
           num(hra_percent),
+          num(da_percent),
           round2(conveyance_fixed),
           round2(test_gross || 35000),
           customJson,
@@ -301,14 +309,25 @@ exports.deleteSalaryTemplate = async (req, res) => {
   const companyId = companyIdOf(req);
   try {
     const { id } = req.params;
-    const [result] = await db.query(
-      'UPDATE salary_templates SET is_active = 0 WHERE template_id = ? AND company_id = ?',
+    const [existing] = await db.query(
+      'SELECT is_active FROM salary_templates WHERE template_id = ? AND company_id = ? LIMIT 1',
       [id, companyId]
     );
-    if (!result.affectedRows) {
+    if (!existing.length) {
       return res.status(404).json({ success: false, message: 'Salary template not found.' });
     }
-    return res.status(200).json({ success: true, message: 'Salary template removed!' });
+    const nextActive = (req.body && req.body.is_active !== undefined)
+      ? (req.body.is_active ? 1 : 0)
+      : (Number(existing[0].is_active) === 1 ? 0 : 1);
+    await db.query(
+      'UPDATE salary_templates SET is_active = ? WHERE template_id = ? AND company_id = ?',
+      [nextActive, id, companyId]
+    );
+    return res.status(200).json({
+      success: true,
+      is_active: nextActive,
+      message: nextActive === 1 ? 'Salary template reactivated!' : 'Salary template deactivated!',
+    });
   } catch (err) {
     return fail(res, err, 'deleteSalaryTemplate');
   }
@@ -404,7 +423,8 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
   const gross = round2(num(grossOverride) > 0 ? grossOverride : (empRows[0].salary_base || 20000));
   const basic = round2((gross * num(tpl.basic_percent)) / 100);
   const hra = round2((basic * num(tpl.hra_percent)) / 100);
-  const conv = round2(Math.min(num(tpl.conveyance_fixed), Math.max(0, gross - basic - hra)));
+  const da = round2((basic * num(tpl.da_percent)) / 100);
+  const conv = round2(Math.min(num(tpl.conveyance_fixed), Math.max(0, gross - basic - hra - da)));
 
   let customList = [];
   try {
@@ -418,7 +438,7 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
   for (const c of customList) {
     customTotal = round2(customTotal + num(c.amount));
   }
-  const special = round2(Math.max(0, gross - basic - hra - conv - customTotal));
+  const special = round2(Math.max(0, gross - basic - hra - da - conv - customTotal));
 
   await conn.query(
     `UPDATE employee_salary_structures
@@ -462,7 +482,7 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
     [tpl.template_id, companyId]
   ).catch(() => [[]]);
 
-  const coreCodes = new Set(['BASIC', 'HRA', 'CONV', 'SPECIAL']);
+  const coreCodes = new Set(['BASIC', 'HRA', 'DA', 'CONV', 'SPECIAL']);
   let extraEarnTotal = 0;
   const extraItems = [];
   for (const ti of tplItemRows) {
@@ -486,6 +506,7 @@ async function applySingleEmployeeTemplate(conn, companyId, tpl, empId, grossOve
   const items = [
     [compMap.BASIC, 'FIXED', basic, basic],
     [compMap.HRA, 'PERCENT_OF_BASIC', num(tpl.hra_percent), hra],
+    [compMap.DA, 'PERCENT_OF_BASIC', num(tpl.da_percent), da],
     [compMap.CONV, 'FIXED', conv, conv],
     [compMap.SPECIAL, 'FIXED', round2(finalSpecial + customTotal), round2(finalSpecial + customTotal)],
     ...extraItems

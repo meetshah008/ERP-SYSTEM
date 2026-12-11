@@ -498,7 +498,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator(color: _em))

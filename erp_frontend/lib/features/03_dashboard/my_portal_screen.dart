@@ -551,36 +551,60 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('My leave balance', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-                  SizedBox(height: 2),
-                  Text('Days left this year', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted)),
-                ],
-              ),
+          if (mobile) ...[
+            // Mobile Header: Title + Year badge on top
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'My leave balance',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Days left this year',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(999)),
+                  child: Text(
+                    year,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                  ),
+                ),
+              ],
+            ),
+            if (canApply || widget.onOpenSection != null) ...[
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 8,
                 children: [
                   if (canApply)
                     InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: _openApplyLeaveDialog,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                         decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(999)),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.add_rounded, size: 15, color: Colors.white),
                             SizedBox(width: 4),
-                            Text('Apply leave', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                            Text(
+                              'Apply leave',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                            ),
                           ],
                         ),
                       ),
@@ -590,20 +614,91 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                       borderRadius: BorderRadius.circular(999),
                       onTap: () => widget.onOpenSection!('leaves'),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                         decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
-                        child: const Text('Leave section', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                        child: const Text(
+                          'Leave section',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                        ),
                       ),
                     ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(999)),
-                    child: Text(year, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
-                  ),
                 ],
               ),
             ],
-          ),
+          ] else
+          // Desktop / Tablet Header
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'My leave balance',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Days left this year',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _muted),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (canApply)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _openApplyLeaveDialog,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(999)),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Apply leave',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (widget.onOpenSection != null)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => widget.onOpenSection!('leaves'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                            child: const Text(
+                              'Leave section',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                            ),
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(color: _lime, borderRadius: BorderRadius.circular(999)),
+                        child: Text(
+                          year,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 18),
           if (mobile)
             Column(
@@ -1308,27 +1403,39 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('My requests', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-                  SizedBox(height: 2),
-                  Text('Status of your access requests', style: TextStyle(fontSize: 13, color: _muted)),
-                ],
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'My requests',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Status of your access requests',
+                      style: TextStyle(fontSize: 13, color: _muted),
+                    ),
+                  ],
+                ),
               ),
-              if (widget.onOpenSection != null)
+              if (widget.onOpenSection != null) ...[
+                const SizedBox(width: 10),
                 InkWell(
                   borderRadius: BorderRadius.circular(999),
                   onTap: () => widget.onOpenSection!('requests'),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
-                    child: const Text('All requests →', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink)),
+                    child: const Text(
+                      'All requests →',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
           if (((_teamSummary['direct_reports_count'] as num?)?.toInt() ?? 0) > 0) ...[

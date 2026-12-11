@@ -45,7 +45,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
     });
     try {
       final responses = await Future.wait([
-        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company')),
+        ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/components?scope=company&include_inactive=1')),
         ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/payroll/rules')),
       ]);
       final compRes = responses[0];
@@ -242,17 +242,26 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
   }
 
   Future<void> _deleteComponent(dynamic c) async {
+    final isActive = c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true;
+    final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove / Deactivate Component?'),
-        content: Text('Do you want to remove "${c['name']}"?'),
+        title: Text('$actionLabel Component?'),
+        content: Text(
+          isActive
+              ? 'Deactivate "${c['name']}"? It can be reactivated anytime.'
+              : 'Reactivate "${c['name']}" so it becomes active again?',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove'),
+            child: Text(actionLabel),
           ),
         ],
       ),
@@ -351,7 +360,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
     final combinedDeductions = [...deductions, ..._buildReadOnlyRuleItems()];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF0F172A),
@@ -577,9 +586,17 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                           onPressed: () => _showComponentDialog(existing: c),
                         ),
                         IconButton(
-                          tooltip: 'Remove',
+                          tooltip: (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true) ? 'Deactivate' : 'Reactivate',
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.delete_outline, size: 19, color: Colors.redAccent),
+                          icon: Icon(
+                            (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true)
+                                ? Icons.pause_circle_outline
+                                : Icons.check_circle_outline,
+                            size: 19,
+                            color: (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true)
+                                ? const Color(0xFFD97706)
+                                : const Color(0xFF059669),
+                          ),
                           onPressed: () => _deleteComponent(c),
                         ),
                       ],
@@ -672,7 +689,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF1F5F9),
+                  color: Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                   border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                 ),
@@ -702,7 +719,7 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    border: Border(top: BorderSide(color: Color(0xFFCBD5E1))),
                   ),
                   child: Row(
                     children: [
@@ -768,8 +785,16 @@ class _SalaryComponentsScreenState extends State<SalaryComponentsScreen>
                                     onPressed: () => _showComponentDialog(existing: c),
                                   ),
                                   IconButton(
-                                    tooltip: 'Remove',
-                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                                    tooltip: (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true) ? 'Deactivate' : 'Reactivate',
+                                    icon: Icon(
+                                      (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true)
+                                          ? Icons.pause_circle_outline
+                                          : Icons.check_circle_outline,
+                                      size: 18,
+                                      color: (c['is_active'] == null || c['is_active'] == 1 || c['is_active'] == true)
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFF059669),
+                                    ),
                                     onPressed: () => _deleteComponent(c),
                                   ),
                                 ],

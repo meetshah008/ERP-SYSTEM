@@ -43,7 +43,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     'hr_view_directory': true,
     'leaves_apply': true,
     'tasks_view': true,
-    'tasks_create_self': true,
+    'tasks_create_self': false,
     'tasks_log_timesheet': true,
     'tasks_review': true,
     'tasks_approve': true,
@@ -56,7 +56,6 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   DateTime _joinDate = DateTime.now();
 
   final _empCodeController = TextEditingController();
-  final _biometricCodeController = TextEditingController();
   final _officialEmailController = TextEditingController();
   final _designationController = TextEditingController();
   final _salaryBaseController = TextEditingController(text: '35000');
@@ -76,6 +75,41 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _addressController = TextEditingController();
+
+  static const Map<String, ({int min, int max})> _countryPhoneLengths = {
+    '+91': (min: 10, max: 10),  // India
+    '+1': (min: 10, max: 10),   // USA / Canada
+    '+44': (min: 10, max: 10),  // UK
+    '+971': (min: 9, max: 9),   // UAE
+    '+966': (min: 9, max: 9),   // Saudi Arabia
+    '+61': (min: 9, max: 9),    // Australia
+    '+65': (min: 8, max: 8),    // Singapore
+    '+49': (min: 10, max: 11),  // Germany
+    '+81': (min: 10, max: 10),  // Japan
+    '+86': (min: 11, max: 11),  // China
+    '+92': (min: 10, max: 10),  // Pakistan
+    '+880': (min: 10, max: 10), // Bangladesh
+    '+977': (min: 10, max: 10), // Nepal
+    '+974': (min: 8, max: 8),   // Qatar
+    '+94': (min: 9, max: 9),    // Sri Lanka
+  };
+
+  ({int min, int max}) get _activePhoneRange =>
+      _countryPhoneLengths[_selectedPhoneCountryCode] ?? (min: 7, max: 15);
+
+  bool _isValidPhoneForSelectedCountry(String raw) {
+    final digits = raw.trim();
+    final range = _activePhoneRange;
+    return RegExp('^\\d{${range.min},${range.max}}\$').hasMatch(digits);
+  }
+
+  String _phoneLengthErrorMessage() {
+    final range = _activePhoneRange;
+    if (range.min == range.max) {
+      return 'Enter a valid ${range.max}-digit phone number for $_selectedPhoneCountryCode';
+    }
+    return 'Enter a valid ${range.min}–${range.max} digit phone number for $_selectedPhoneCountryCode';
+  }
 
   // ================= 3. LEAVES POLICY & SALARY DEDUCTIONS =================
   final _casualLeaveController = TextEditingController(text: '12');
@@ -174,7 +208,6 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   @override
   void dispose() {
     _empCodeController.dispose();
-    _biometricCodeController.dispose();
     _officialEmailController.removeListener(_syncOfficialToLoginEmail);
     _officialEmailController.dispose();
     _designationController.dispose();
@@ -277,32 +310,56 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     return c + s + p;
   }
 
-  Future<void> _submitOnboarding() async {
+  Future<void> _submitOnboarding({bool isDraft = false}) async {
     // 1. Validate Personal Details (Step 1: _activeTabIndex = 0)
     final fullName = _fullNameController.text.trim();
-    if (!RegExp(r"^[a-zA-Z][a-zA-Z\s.\-']{1,59}$").hasMatch(fullName)) {
-      setState(() => _activeTabIndex = 0);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid Full Name (letters only) in Step 1 (Personal Details)!'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
+    if (isDraft) {
+      if (fullName.isEmpty) {
+        setState(() => _activeTabIndex = 0);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter Full Name to save as Draft!'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+      if (_phoneController.text.trim().isNotEmpty &&
+          !_isValidPhoneForSelectedCountry(_phoneController.text)) {
+        setState(() => _activeTabIndex = 0);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_phoneLengthErrorMessage()),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+    } else {
+      if (!RegExp(r"^[a-zA-Z][a-zA-Z\s.\-']{1,59}$").hasMatch(fullName)) {
+        setState(() => _activeTabIndex = 0);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid Full Name (letters only) in Step 1 (Personal Details)!'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+
+      if (!_isValidPhoneForSelectedCountry(_phoneController.text)) {
+        if (_activeTabIndex != 0) setState(() => _activeTabIndex = 0);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_phoneLengthErrorMessage()),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
     }
 
-    final phone = _phoneController.text.trim();
-    if (!RegExp(r'^\d{7,15}$').hasMatch(phone)) {
-      setState(() => _activeTabIndex = 0);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid 7-15 digit Contact Phone Number in Step 1 (Personal Details)!'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
+    if (!isDraft) {
     // 2. Validate Company Details (Step 2: _activeTabIndex = 1)
     if (_empCodeController.text
         .trim()
@@ -411,7 +468,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       setState(() => _hasSubmitted = true);
     }
 
-    if (!_formKey.currentState!.validate()) {
+    if (!isDraft && !_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please fill in all required fields accurately!'),
@@ -420,6 +477,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       );
       return;
     }
+    } // end if (!isDraft)
 
     setState(() => _isSaving = true);
 
@@ -446,10 +504,9 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         'department_id': _selectedDepartmentId,
         'reporting_manager_id': _selectedReportingManagerId,
         'role': effectiveRole,
+        'is_draft': isDraft,
+        'status': isDraft ? 'draft' : 'active',
         'emp_code': _empCodeController.text.trim().toUpperCase(),
-        'biometric_emp_code': _biometricCodeController.text
-            .trim()
-            .isEmpty ? null : _biometricCodeController.text.trim(),
         'designation': _designationController.text.trim(),
         'email': _officialEmailController.text
             .trim()
@@ -502,14 +559,14 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             _unpaidDeductionController.text.trim()) ?? 0.0,
 
         // 4. Optional Login Account (Step 5)
-        'create_login': _enableLoginAccount,
-        'login_email': _enableLoginAccount
+        'create_login': !isDraft && _enableLoginAccount,
+        'login_email': (!isDraft && _enableLoginAccount)
             ? _loginEmailController.text.trim()
             : null,
-        'login_password': _enableLoginAccount ? _loginPasswordController.text
+        'login_password': (!isDraft && _enableLoginAccount) ? _loginPasswordController.text
             .trim() : null,
-        'login_role': _enableLoginAccount ? effectiveRole : null,
-        'login_status': _enableLoginAccount ? _selectedLoginStatus : null,
+        'login_role': (!isDraft && _enableLoginAccount) ? effectiveRole : null,
+        'login_status': (!isDraft && _enableLoginAccount) ? _selectedLoginStatus : null,
         'manager_module': _selectedRole == 'Module Manager' ? _selectedManagerModule : null,
         if (_selectedRole == 'Custom Role') 'custom_permissions': _customRolePermissions,
       };
@@ -685,7 +742,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     );
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,
@@ -754,7 +811,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           const SizedBox(width: 8),
           // Save Draft pill button (matches user prototype)
           InkWell(
-            onTap: _isSaving ? null : _submitOnboarding,
+            onTap: _isSaving ? null : () => _submitOnboarding(isDraft: true),
             borderRadius: BorderRadius.circular(20),
             child: Container(
               padding: EdgeInsets.symmetric(
@@ -1355,12 +1412,12 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                       );
                       return;
                     }
-                    if (!RegExp(r'^\d{7,15}$').hasMatch(_phoneController.text.trim())) {
+                    if (!_isValidPhoneForSelectedCountry(_phoneController.text)) {
+                      if (_activeTabIndex != 0) setState(() => _activeTabIndex = 0);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'Please enter a valid Contact Phone Number before proceeding!'),
-                          backgroundColor: Colors.orangeAccent,
+                        SnackBar(
+                          content: Text(_phoneLengthErrorMessage()),
+                          backgroundColor: Colors.redAccent,
                         ),
                       );
                       return;
@@ -1664,10 +1721,25 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           'desc': 'Open projects, view assigned tasks & log work hours',
         },
         {
+          'key': 'projects_view_all',
+          'label': 'View All Projects',
+          'desc': 'View all company projects regardless of assignment',
+        },
+        {
+          'key': 'tasks_view_all_general',
+          'label': 'View All General Tasks',
+          'desc': 'View all company general tasks regardless of assignment',
+        },
+        {
           'key': 'projects_create',
-          'keys': ['projects_create', 'projects_edit', 'projects_delete'],
+          'keys': ['projects_create', 'projects_edit'],
           'label': 'Manage Projects',
-          'desc': 'Create, edit and delete projects',
+          'desc': 'Create and edit projects',
+        },
+        {
+          'key': 'projects_delete',
+          'label': 'Deactivate Projects',
+          'desc': 'Deactivate and reactivate projects',
         },
         {
           'key': 'tasks_create_assign',
@@ -2073,7 +2145,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Row 2: Employee Code & Biometric Machine ID
+        // Row 2: Employee Code
         _buildResponsiveRow(
           isMobile: isMobile,
           first: Column(
@@ -2093,20 +2165,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               ),
             ],
           ),
-          second: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildLabel('Biometric Machine ID (Face Scanner)', isDark),
-              TextFormField(
-                controller: _biometricCodeController,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
-                decoration: _inputDecoration(
-                    'e.g. 1001 (Face Scanner Device ID)', Icons.fingerprint,
-                    isDark),
-              ),
-            ],
-          ),
+          second: const SizedBox.shrink(),
         ),
         const SizedBox(height: 16),
 
@@ -2138,7 +2197,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           second: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildLabel('Official Work Email', isDark),
+              _buildLabel(
+                _enableLoginAccount ? 'Official Work Email *' : 'Official Work Email',
+                isDark,
+              ),
               TextFormField(
                 controller: _officialEmailController,
                 autovalidateMode: AutovalidateMode.onUnfocus,
@@ -2147,7 +2209,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     fontSize: 13),
                 decoration: _inputDecoration(
                     'e.g. staff@gmail.com', Icons.alternate_email, isDark),
-                validator: (v) => validateOfficialEmail(v, allowEmpty: true),
+                validator: (v) => validateOfficialEmail(v, allowEmpty: !_enableLoginAccount),
               ),
             ],
           ),
@@ -2401,7 +2463,18 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                         .map((c) => DropdownMenuItem<String>(value: c.code, child: Text(c.shortLabel, overflow: TextOverflow.ellipsis)))
                         .toList(),
                     onChanged: (val) {
-                      if (val != null) setState(() => _selectedPhoneCountryCode = val);
+                      if (val != null) {
+                        setState(() {
+                          _selectedPhoneCountryCode = val;
+                          final maxLen = _activePhoneRange.max;
+                          if (_phoneController.text.length > maxLen) {
+                            _phoneController.text = _phoneController.text.substring(0, maxLen);
+                            _phoneController.selection = TextSelection.fromPosition(
+                              TextPosition(offset: maxLen),
+                            );
+                          }
+                        });
+                      }
                     },
                   ),
                 ),
@@ -2412,7 +2485,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     keyboardType: TextInputType.phone,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(15),
+                      LengthLimitingTextInputFormatter(_activePhoneRange.max),
                     ],
                     style: TextStyle(
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2422,8 +2495,8 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     validator: (v) {
                       final val = (v ?? '').trim();
                       if (val.isEmpty) return 'Phone number is required';
-                      if (!RegExp(r'^\d{7,15}$').hasMatch(val)) {
-                        return 'Enter valid 7–15 digit phone number';
+                      if (!_isValidPhoneForSelectedCountry(val)) {
+                        return _phoneLengthErrorMessage();
                       }
                       return null;
                     },
@@ -3176,22 +3249,36 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   Widget _buildSalaryTemplateTabContent(bool isDark, bool isMobile) {
     final gross = double.tryParse(_salaryBaseController.text.trim()) ?? 35000.0;
     final tpl = _salaryTemplates.cast<dynamic>().firstWhere(
-          (t) => t['template_id'] == _selectedTemplateId,
+          (t) => int.tryParse('${t['template_id']}') == _selectedTemplateId,
           orElse: () => null,
         );
 
     double d(dynamic v) => double.tryParse('${v ?? 0}') ?? 0.0;
     final basicPct = d(tpl?['basic_percent'] ?? 50);
     final hraPct = d(tpl?['hra_percent'] ?? 40);
+    final daPct = d(tpl?['da_percent'] ?? 0);
     final convFixed = d(tpl?['conveyance_fixed'] ?? 1600);
     final pfOn = (tpl?['pf_applicable'] ?? 1) == 1;
     final esiOn = (tpl?['esi_applicable'] ?? 1) == 1;
     final ptOn = (tpl?['pt_applicable'] ?? 1) == 1;
 
+    List<dynamic> customList = [];
+    try {
+      final rawC = tpl?['custom_allowances_json'];
+      if (rawC is List) {
+        customList = rawC;
+      } else if (rawC is String && rawC.trim().isNotEmpty) {
+        final decoded = jsonDecode(rawC);
+        if (decoded is List) customList = decoded;
+      }
+    } catch (_) {}
+    final customSum = customList.fold<double>(0.0, (s, c) => s + d(c['amount']));
+
     final basic = (gross * basicPct) / 100.0;
     final hra = (basic * hraPct) / 100.0;
-    final conv = convFixed.clamp(0.0, (gross - basic - hra).clamp(0.0, gross));
-    final special = (gross - basic - hra - conv).clamp(0.0, gross);
+    final da = (basic * daPct) / 100.0;
+    final conv = convFixed.clamp(0.0, (gross - basic - hra - da).clamp(0.0, gross));
+    final special = (gross - basic - hra - da - conv - customSum).clamp(0.0, gross);
     final pfCut = pfOn ? (basic.clamp(0.0, 15000.0) * 0.12) : 0.0;
     final esiCut = (esiOn && gross <= 21000.0) ? (gross * 0.0075) : 0.0;
     final ptCut = ptOn ? (gross > 10000 ? 200.0 : (gross > 7500 ? 175.0 : 0.0)) : 0.0;
@@ -3268,7 +3355,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           */
           DropdownButtonFormField<int?>(
             key: ValueKey('onboard_tpl_$_selectedTemplateId'),
-            initialValue: _salaryTemplates.any((t) => t['template_id'] == _selectedTemplateId)
+            initialValue: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
                 ? _selectedTemplateId
                 : null,
             decoration: InputDecoration(
@@ -3280,7 +3367,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             items: _salaryTemplates
                 .map<DropdownMenuItem<int?>>(
                   (t) => DropdownMenuItem<int?>(
-                    value: t['template_id'] as int,
+                    value: int.tryParse('${t['template_id']}'),
                     child: Text('${t['template_name']}'),
                   ),
                 )
@@ -3310,7 +3397,11 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                 const SizedBox(height: 10),
                 _buildTemplateRow('Basic ($basicPct% of Gross)', '₹${basic.toStringAsFixed(2)}', isDark),
                 _buildTemplateRow('HRA ($hraPct% of Basic)', '₹${hra.toStringAsFixed(2)}', isDark),
+                if (da > 0)
+                  _buildTemplateRow('DA ($daPct% of Basic)', '₹${da.toStringAsFixed(2)}', isDark),
                 _buildTemplateRow('Conveyance Allowance', '₹${conv.toStringAsFixed(2)}', isDark),
+                if (customSum > 0)
+                  _buildTemplateRow('Custom Allowances', '₹${customSum.toStringAsFixed(2)}', isDark),
                 _buildTemplateRow('Special Allowance', '₹${special.toStringAsFixed(2)}', isDark),
                 const Divider(height: 18),
                 _buildTemplateRow('PF Deduction (Employee)', '- ₹${pfCut.toStringAsFixed(2)}', isDark),
@@ -3477,15 +3568,28 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                       fontSize: 13),
                   validator: (val) {
                     if (!_enableLoginAccount) return null;
-                    final v = (val ?? '').trim();
+                    final v = _officialEmailController.text.trim();
                     if (v.isEmpty) {
-                      return _hasSubmitted
-                          ? 'Enter Official Work Email in Step 2 (Company Details)'
-                          : null;
+                      return 'Enter Official Work Email in Step 2 (Company Details)';
                     }
                     return validateOfficialEmail(v);
                   },
                 ),
+                if (_officialEmailController.text.trim().isEmpty) ...[
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () => setState(() => _activeTabIndex = 1),
+                    child: const Text(
+                      'Work Email is empty — click here to enter it in Company Details',
+                      style: TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             second: Column(
@@ -3710,11 +3814,21 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                   );
                   return;
                 }
-                if (!RegExp(r'^\d{7,15}$').hasMatch(_phoneController.text.trim())) {
+                // if (!RegExp(r'^\d{7,15}$').hasMatch(_phoneController.text.trim())) {
+                //   ScaffoldMessenger.of(context).showSnackBar(
+                //     const SnackBar(content: Text(
+                //         'Please enter a valid Contact Phone Number before proceeding!'),
+                //         backgroundColor: Colors.orangeAccent),
+                //   );
+                //   return;
+                // }
+                if (!_isValidPhoneForSelectedCountry(_phoneController.text)) {
+                  if (_activeTabIndex != 0) setState(() => _activeTabIndex = 0);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text(
-                        'Please enter a valid Contact Phone Number before proceeding!'),
-                        backgroundColor: Colors.orangeAccent),
+                    SnackBar(
+                      content: Text(_phoneLengthErrorMessage()),
+                      backgroundColor: Colors.redAccent,
+                    ),
                   );
                   return;
                 }

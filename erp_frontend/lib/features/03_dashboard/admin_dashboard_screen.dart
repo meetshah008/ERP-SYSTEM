@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 import 'package:http/http.dart' as http;
@@ -669,8 +669,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _sessionEmployeeId != null &&
                 int.tryParse('${t['assigned_by'] ?? ''}') == _sessionEmployeeId;
             if (isAssignedBy) return true;
+            if (t['project_id'] != null && _sessionEmployeeId != null) {
+              final isLeader =
+                  int.tryParse('${t['project_leader_id'] ?? ''}') == _sessionEmployeeId;
+              final isManager =
+                  int.tryParse('${t['head_user_id'] ?? ''}') == _sessionEmployeeId;
+              if (isLeader || isManager) return true;
+            }
             final revs = (t['reviewers'] as List?) ?? [];
-            if (revs.isEmpty || _sessionEmployeeId == null) return true;
+            if (_sessionEmployeeId == null || revs.isEmpty) return false;
             return revs.any((r) => int.tryParse('${r['employee_id'] ?? ''}') == _sessionEmployeeId);
           });
           if (_hasPendingReviewTasks != hasPending && mounted) {
@@ -1876,6 +1883,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         ],
                       ),
                     if (_hasPermission('tasks_view') ||
+                        _hasPermission('tasks_view_all_general') ||
                         _hasPermission('tasks_create_assign') ||
                         _hasPermission('tasks_review') ||
                         _hasPermission('tasks_approve') ||
@@ -1895,6 +1903,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                             ),
                           if (widget.role != 'Super Admin' &&
                               (_hasPermission('tasks_view') ||
+                                  _hasPermission('tasks_view_all_general') ||
                                   _hasPermission('tasks_create_assign')))
                             _buildSubNavItem(
                               Icons.list_alt_rounded,
@@ -2403,7 +2412,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         }
         return TaskReviewScreen(onReviewChanged: _fetchNotifications);
       case 'General Tasks':
-        if (!_hasPermission('tasks_view') && !_hasPermission('tasks_create_assign')) {
+        if (!_hasPermission('tasks_view') &&
+            !_hasPermission('tasks_view_all_general') &&
+            !_hasPermission('tasks_create_assign')) {
           return _buildAccessDeniedView('General Tasks');
         }
         // Same existing board, opened directly on its General Tasks tab.
@@ -3654,7 +3665,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
-    if (_hasPermission('tasks_view') || _hasPermission('tasks_create_assign')) {
+    if (_hasPermission('tasks_view') ||
+        _hasPermission('tasks_view_all_general') ||
+        _hasPermission('tasks_create_assign')) {
       tiles.add(
         MobileActionTile(
           label: 'General Tasks',
@@ -4737,7 +4750,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         builder: (dialogCtx, setDialogState) {
           final isDark = ThemeController.isDarkMode.value;
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
           final listBg = isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0xFFF8FAFC);
@@ -5226,32 +5239,44 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  // Delete Department Confirmation
+  // Deactivate / Reactivate Department Confirmation
   void _confirmDeleteDept(Map<String, dynamic> dept, StateSetter setParentModalState) {
     if (!_hasPermission('hr_manage_departments')) return;
+    final isActive = dept['is_active'] == null || dept['is_active'] == 1 || dept['is_active'] == true;
+    final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Department?'),
-        content: Text('Are you sure you want to delete "${dept['name']}"?'),
+        title: Text('$actionLabel Department?'),
+        content: Text(
+          isActive
+              ? 'Deactivate "${dept['name']}"? It can be reactivated anytime.'
+              : 'Reactivate "${dept['name']}"?',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               try {
                 final res = await ApiClient.delete(Uri.parse('$_apiHost/api/hr/departments/${dept['department_id']}'));
                 if (res.statusCode == 200) {
                   setParentModalState(() {
-                    _departments.removeWhere((d) => d['department_id'] == dept['department_id']);
+                    dept['is_active'] = isActive ? 0 : 1;
                   });
                   if (mounted) setState(() {});
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Department "${dept['name']}" deleted.'), backgroundColor: Colors.redAccent),
+                    SnackBar(
+                      content: Text('Department "${dept['name']}" ${isActive ? 'deactivated' : 'reactivated'}.'),
+                      backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+                    ),
                   );
                 } else {
-                  final err = jsonDecode(res.body)['message'] ?? 'Failed to delete';
+                  final err = jsonDecode(res.body)['message'] ?? 'Failed to update status';
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(err), backgroundColor: Colors.orangeAccent),
@@ -5261,7 +5286,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 Navigator.pop(ctx);
               }
             },
-            child: const Text('Delete'),
+            child: Text(actionLabel),
           ),
         ],
       ),
@@ -5763,7 +5788,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
-    if (_hasPermission('tasks_view') || _hasPermission('tasks_create_assign')) {
+    if (_hasPermission('tasks_view') ||
+        _hasPermission('tasks_view_all_general') ||
+        _hasPermission('tasks_create_assign')) {
       tiles.add(
         _buildMobileHrTile(
           isDark: isDark,
@@ -6290,7 +6317,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final cardBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -6739,7 +6766,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  // ================= 👤 EMPLOYEE PERSONAL PERFORMANCE & DETAILS MODAL =================
   // ================= 👤 EMPLOYEE PERSONAL PERFORMANCE & LIVE DATA MODAL =================
   void _openEmployeePerformanceDialog(Map<String, dynamic> emp) {
     showDialog(
@@ -6748,7 +6774,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         final isDark = ThemeController.isDarkMode.value;
         final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
         final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-        final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+        final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
         final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
         final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
 
@@ -6757,7 +6783,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         final code = emp['emp_code'] ?? 'EMP';
         final dept = emp['department_name'] ?? 'Operations';
         final desig = emp['designation'] ?? 'Staff';
-        final bioId = emp['biometric_emp_code'] ?? code;
         final branch = emp['branch_name'] ?? 'Main Plant';
 
         return FutureBuilder<http.Response>(
@@ -6896,8 +6921,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                   child: Column(
                                     children: [
                                       _buildEmpDetailRow('Employee Code', code, textTitle, textSub),
-                                      const Divider(height: 16),
-                                      _buildEmpDetailRow('Biometric Machine ID', bioId, textTitle, textSub),
                                       const Divider(height: 16),
                                       _buildEmpDetailRow('Plant / Branch', branch, textTitle, textSub),
                                       const Divider(height: 16),

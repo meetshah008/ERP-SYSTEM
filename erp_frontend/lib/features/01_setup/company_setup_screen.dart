@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/network/api_client.dart';
@@ -213,7 +213,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
   // 📱 MOBILE NATIVE: CENTERED ALL-IN-ONE CARD
   Widget _buildMobileLayout(bool isDark) {
     final cardBg = isDark ? const Color(0xFF0F172A).withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.94);
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
 

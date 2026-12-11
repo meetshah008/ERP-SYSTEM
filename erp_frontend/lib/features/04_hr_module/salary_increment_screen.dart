@@ -482,7 +482,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
     final isMobile = MediaQuery.sizeOf(context).width < 700;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -651,7 +651,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF1F5F9),
+                  color: Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                   border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                 ),
@@ -676,7 +676,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: const BoxDecoration(
-                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                      border: Border(top: BorderSide(color: Color(0xFFCBD5E1))),
                     ),
                     child: Row(
                       children: [
@@ -1005,7 +1005,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF1F5F9),
+                  color: Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(11)),
                   border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
                 ),
@@ -1029,7 +1029,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
                 ...filteredHist.map((item) {
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFE2E8F0)))),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFCBD5E1)))),
                     child: Row(
                       children: [
                         Expanded(flex: 3, child: Text('${item['full_name'] ?? 'Employee #${item['employee_id']}'}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),

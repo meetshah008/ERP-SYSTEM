@@ -81,9 +81,11 @@ exports.getComponents = async (req, res) => {
   try {
     await ensureDefaultComponents(companyId);
     const scope = String(req.query.scope || '').toLowerCase();
-    const filterClause = scope === 'company' ? ' AND is_statutory = 0' : '';
+    const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
+    const scopeClause = scope === 'company' ? ' AND is_statutory = 0' : '';
+    const activeClause = includeInactive ? '' : ' AND COALESCE(is_active, 1) = 1';
     const [rows] = await db.query(
-      `SELECT * FROM salary_components WHERE company_id = ?${filterClause} ORDER BY component_type, display_order, component_id`,
+      `SELECT * FROM salary_components WHERE company_id = ?${scopeClause}${activeClause} ORDER BY component_type, display_order, component_id`,
       [companyId]
     );
     return res.status(200).json({ success: true, data: rows });
@@ -199,57 +201,35 @@ exports.deleteComponent = async (req, res) => {
   try {
     const { id } = req.params;
     const [compRows] = await db.query(
-      'SELECT component_id, code, name, is_statutory FROM salary_components WHERE component_id = ? AND company_id = ? LIMIT 1',
+      'SELECT component_id, code, name, is_active FROM salary_components WHERE component_id = ? AND company_id = ? LIMIT 1',
       [id, companyId]
     );
     if (!compRows.length) {
       return res.status(404).json({ success: false, message: 'Salary component not found.' });
     }
     const comp = compRows[0];
-
-    const [usedInStruct] = await db.query(
-      'SELECT item_id FROM employee_salary_structure_items WHERE company_id = ? AND component_id = ? LIMIT 1',
-      [companyId, id]
-    );
-    const [usedInTpl] = await db.query(
-      'SELECT item_id FROM salary_template_items WHERE company_id = ? AND component_id = ? LIMIT 1',
-      [companyId, id]
-    ).catch(() => [[]]);
-
-    if (comp.is_statutory === 1 || usedInStruct.length > 0 || usedInTpl.length > 0) {
-      await db.query(
-        'UPDATE salary_components SET is_active = 0 WHERE component_id = ? AND company_id = ?',
-        [id, companyId]
-      );
-      await writeAudit(null, companyId, {
-        entity: 'SALARY_COMPONENT',
-        entityId: id,
-        action: 'DEACTIVATE',
-        summary: `Deactivated salary component ${comp.code} (in use or statutory)`,
-        userId: req.user.userId
-      });
-      return res.status(200).json({
-        success: true,
-        deactivated: true,
-        message: `"${comp.name}" is used in salary templates or payroll, so it was deactivated instead of deleted.`
-      });
-    }
+    const nextActive = (req.body && req.body.is_active !== undefined)
+      ? (req.body.is_active ? 1 : 0)
+      : (Number(comp.is_active) === 1 ? 0 : 1);
 
     await db.query(
-      'DELETE FROM salary_components WHERE component_id = ? AND company_id = ?',
-      [id, companyId]
+      'UPDATE salary_components SET is_active = ? WHERE component_id = ? AND company_id = ?',
+      [nextActive, id, companyId]
     );
     await writeAudit(null, companyId, {
       entity: 'SALARY_COMPONENT',
       entityId: id,
-      action: 'DELETE',
-      summary: `Deleted salary component ${comp.code}`,
+      action: nextActive === 1 ? 'REACTIVATE' : 'DEACTIVATE',
+      summary: `${nextActive === 1 ? 'Reactivated' : 'Deactivated'} salary component ${comp.code}`,
       userId: req.user.userId
     });
     return res.status(200).json({
       success: true,
-      deactivated: false,
-      message: `"${comp.name}" deleted permanently!`
+      deactivated: nextActive === 0,
+      is_active: nextActive,
+      message: nextActive === 1
+        ? `"${comp.name}" reactivated!`
+        : `"${comp.name}" deactivated!`
     });
   } catch (err) {
     return fail(res, err, 'deleteComponent');

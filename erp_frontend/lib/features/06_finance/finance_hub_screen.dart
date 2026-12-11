@@ -265,7 +265,7 @@ class _HoverFinanceModuleCardState extends State<_HoverFinanceModuleCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),

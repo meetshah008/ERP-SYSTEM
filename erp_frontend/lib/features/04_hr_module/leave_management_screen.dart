@@ -145,6 +145,9 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
         _currentUserRole = session['role'] ?? '';
         _canApplyLeave = canApply;
         _canApproveLeave = canApprove;
+        if (!canApprove && session['role'] != 'Super Admin' && _leaveScope == 'all') {
+          _leaveScope = 'my_leaves';
+        }
       });
     }
   }
@@ -160,14 +163,16 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
       final isApproverOrAdmin = role == 'Super Admin' || canApprove;
 
       final queryParams = buildLeaveQueryParams(
-        userId: (!isApproverOrAdmin && currentUserId != null) ? currentUserId : null,
+        userId: ((!isApproverOrAdmin || _leaveScope == 'my_leaves') && currentUserId != null)
+            ? currentUserId
+            : null,
         period: _leavePeriod,
         customRange: _leaveCustomRange,
       );
       if (_leaveScope == 'my_team' && currentEmpId != null) {
         queryParams.add('scope=my_team');
         queryParams.add('manager_employee_id=$currentEmpId');
-      } else if (!isApproverOrAdmin && currentEmpId != null) {
+      } else if (!isApproverOrAdmin && _leaveScope != 'my_leaves' && currentEmpId != null) {
         queryParams.add('manager_employee_id=$currentEmpId');
       }
       final url = queryParams.isEmpty
@@ -220,7 +225,14 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                 int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId;
             return isOwn || isTeam;
           }).toList();
-    if (_leaveScope == 'my_team' && _currentEmployeeId != null) {
+    if (_leaveScope == 'my_leaves') {
+      visible = visible.where((l) {
+        final isOwnUser = _currentUserId != null && l['user_id'] == _currentUserId;
+        final isOwnEmp = _currentEmployeeId != null &&
+            int.tryParse(l['employee_id']?.toString() ?? '') == _currentEmployeeId;
+        return isOwnUser || isOwnEmp;
+      }).toList();
+    } else if (_leaveScope == 'my_team' && _currentEmployeeId != null) {
       visible = visible
           .where((l) => int.tryParse(l['reporting_manager_id']?.toString() ?? '') == _currentEmployeeId)
           .toList();
@@ -278,7 +290,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     }
   }
 
-  // 3.1 Leave Delete karna (Confirmation Popup ke sath)
+  // 3.1 Leave Deactivate / Reactivate karna (replaces permanent delete)
   void _confirmDeleteLeave(int leaveId) {
     final isDark = ThemeController.isDarkMode.value;
     final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
@@ -292,13 +304,13 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Row(
           children: [
-            const Icon(Icons.delete_forever_rounded, color: Colors.redAccent, size: 22),
+            const Icon(Icons.delete_outline, color: Colors.redAccent, size: 22),
             const SizedBox(width: 8),
             Text('Delete Leave Application', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Text(
-          'Are you sure you want to permanently delete this leave application? This action cannot be undone.',
+          'Are you sure you want to delete this leave application? If it was approved, the deducted balance will be restored.',
           style: TextStyle(color: textSub, fontSize: 13),
         ),
         actions: [
@@ -331,9 +343,9 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
         final data = jsonDecode(res.body);
         if (data['success'] == true) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Leave application deleted successfully.'),
-              backgroundColor: Colors.redAccent,
+            SnackBar(
+              content: Text(data['message'] ?? 'Leave application status updated.'),
+              backgroundColor: const Color(0xFFD97706),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -803,7 +815,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF475569);
     final cardBg = isDark ? const Color(0xFF030D08).withValues(alpha: 0.55) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final isDesktop = MediaQuery.sizeOf(context).width >= 650;
 
     final Widget mobileHeader = Padding(
@@ -951,28 +963,42 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
+                        if (_canApproveLeave || _currentUserRole == 'Super Admin')
+                          Expanded(
+                            child: _scopeTabButton(
+                              label: 'All Leaves',
+                              selected: _leaveScope == 'all',
+                              isDark: isDark,
+                              onTap: () {
+                                setState(() => _leaveScope = 'all');
+                                _fetchLeaves();
+                              },
+                            ),
+                          ),
                         Expanded(
                           child: _scopeTabButton(
-                            label: 'All Leaves',
-                            selected: _leaveScope == 'all',
+                            label: 'My Leaves',
+                            selected: _leaveScope == 'my_leaves' ||
+                                (!_canApproveLeave && _currentUserRole != 'Super Admin' && _leaveScope == 'all'),
                             isDark: isDark,
                             onTap: () {
-                              setState(() => _leaveScope = 'all');
+                              setState(() => _leaveScope = 'my_leaves');
                               _fetchLeaves();
                             },
                           ),
                         ),
-                        Expanded(
-                          child: _scopeTabButton(
-                            label: 'My Team',
-                            selected: _leaveScope == 'my_team',
-                            isDark: isDark,
-                            onTap: () {
-                              setState(() => _leaveScope = 'my_team');
-                              _fetchLeaves();
-                            },
+                        if (_hasDirectReports)
+                          Expanded(
+                            child: _scopeTabButton(
+                              label: 'My Team',
+                              selected: _leaveScope == 'my_team',
+                              isDark: isDark,
+                              onTap: () {
+                                setState(() => _leaveScope = 'my_team');
+                                _fetchLeaves();
+                              },
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -998,7 +1024,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     );
 
     return Scaffold(
-      backgroundColor: isDark ? null : const Color(0xFFF1F5F9),
+      backgroundColor: isDark ? null :Colors.white,
       body: isDark
           ? BotanicalBackground(
               cleanDesktop: MediaQuery.sizeOf(context).width >= 900,

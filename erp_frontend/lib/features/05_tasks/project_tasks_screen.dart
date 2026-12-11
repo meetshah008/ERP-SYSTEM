@@ -38,7 +38,35 @@ List<String> buildTaskQueryParams({
   int? employeeId,
   Object? userId,
 }) {
-  if (AppNavResolver.isProjectsModuleManager(role, permissions)) {
+  if (AppNavResolver.isProjectsModuleManager(role, permissions) ||
+      (permissions['tasks_view_all_general'] ?? false)) {
+    return const <String>[];
+  }
+
+  final params = <String>[];
+  if (role != 'Super Admin') {
+    if (employeeId != null) params.add('employee_id=$employeeId');
+    if (userId != null) params.add('user_id=$userId');
+  }
+  params.add('role=$role');
+  return params;
+}
+
+/// Builds query parameters for `/api/projects`.
+///
+/// A Projects module manager or user with project management permissions
+/// (`projects_create` / `projects_edit`) must see all company projects
+/// rather than only projects they are individually assigned to.
+List<String> buildProjectQueryParams({
+  required String role,
+  required Map<String, bool> permissions,
+  int? employeeId,
+  Object? userId,
+}) {
+  if (AppNavResolver.isProjectsModuleManager(role, permissions) ||
+      (permissions['projects_view_all'] ?? false) ||
+      (permissions['projects_create'] ?? false) ||
+      (permissions['projects_edit'] ?? false)) {
     return const <String>[];
   }
 
@@ -111,6 +139,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   String _genAssigneeFilter = 'ALL';
   String _genSortOption = 'SMART'; // SMART, DUE_DATE, PRIORITY, NEWEST
   bool _genOnlyOverdue = false;
+  bool _genShowDeactivated = false;
   String _genViewMode = 'KANBAN'; // 'KANBAN' or 'LIST'
   String _genMobileColumnTab = 'TODO'; // 'TODO', 'IN_PROGRESS', 'DONE'
 
@@ -183,6 +212,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         await SessionManager.hasPermission('tasks_create_self');
     final canEditTsk = isSuperAdmin || await SessionManager.hasPermission('tasks_edit');
     final canDeleteTsk = isSuperAdmin || await SessionManager.hasPermission('tasks_delete');
+    final allPerms = await SessionManager.getPermissions();
+    final canViewAllGeneralTsk = isSuperAdmin ||
+        (allPerms['tasks_view_all_general'] ?? false) ||
+        AppNavResolver.isProjectsModuleManager(role, allPerms);
 
     if (mounted) {
       setState(() {
@@ -194,7 +227,8 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         _canCreateTask = canCreateTsk;
         _canEditTask = canEditTsk;
         _canDeleteTask = canDeleteTsk;
-        _canViewAllGeneralTasks = canAssignTsk;
+        _canViewAllGeneralTasks = canViewAllGeneralTsk;
+        _selectedStatusFilter = _defaultMyTasksFilter ? 'MY_TASKS' : 'ALL';
       });
       _refreshAll();
     }
@@ -229,12 +263,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final userId = session['userId'];
       final role = _currentUserRole.isNotEmpty ? _currentUserRole : (session['role'] as String? ?? 'Employee');
 
-      final queryParams = <String>[];
-      if (role != 'Super Admin') {
-        if (_currentEmployeeId != null) queryParams.add('employee_id=$_currentEmployeeId');
-        if (userId != null) queryParams.add('user_id=$userId');
-      }
-      queryParams.add('role=$role');
+      final permissions = await SessionManager.getPermissions();
+      final queryParams = <String>[
+        ...buildProjectQueryParams(
+          role: role,
+          permissions: permissions,
+          employeeId: _currentEmployeeId,
+          userId: userId,
+        ),
+        'include_inactive=1',
+      ];
       if (queryParams.isNotEmpty) {
         url += '?${queryParams.join('&')}';
       }
@@ -257,12 +295,15 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final userId = session['userId'];
       final role = _currentUserRole.isNotEmpty ? _currentUserRole : (session['role'] as String? ?? 'Employee');
 
-      final queryParams = buildTaskQueryParams(
-        role: role,
-        permissions: await SessionManager.getPermissions(),
-        employeeId: _currentEmployeeId,
-        userId: userId,
-      );
+      final queryParams = <String>[
+        ...buildTaskQueryParams(
+          role: role,
+          permissions: await SessionManager.getPermissions(),
+          employeeId: _currentEmployeeId,
+          userId: userId,
+        ),
+        'include_inactive=1',
+      ];
       if (queryParams.isNotEmpty) {
         url += '?${queryParams.join('&')}';
       }
@@ -501,7 +542,8 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       _genTaskSearchQuery.trim().isNotEmpty ||
       _genPriorityFilter != 'ALL' ||
       _genAssigneeFilter != 'ALL' ||
-      _genOnlyOverdue;
+      _genOnlyOverdue ||
+      _genShowDeactivated;
 
   DateTime get _todayDate {
     final now = DateTime.now();
@@ -610,6 +652,8 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   List<dynamic> get _filteredGeneralTasks {
     final query = _genTaskSearchQuery.trim().toLowerCase();
     final filtered = _generalTasks.where((task) {
+      final isActive = task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true;
+      if (_genShowDeactivated ? isActive : !isActive) return false;
       if (query.isNotEmpty) {
         final haystack = [
           task['title'],
@@ -661,6 +705,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       _genAssigneeFilter = 'ALL';
       _genSortOption = 'SMART';
       _genOnlyOverdue = false;
+      _genShowDeactivated = false;
     });
   }
 
@@ -680,6 +725,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // 4. PROJECT DETAILS MANGWANA
+  // 4. PROJECT DETAILS MANGWANA
   Future<void> _fetchProjectDetails(int projectId) async {
     setState(() => _isLoadingDetails = true);
     try {
@@ -688,12 +734,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final role = _currentUserRole.isNotEmpty ? _currentUserRole : (session['role'] as String? ?? 'Employee');
 
       String url = '$_apiHost/api/projects/$projectId';
-      final queryParams = <String>[];
-      if (role != 'Super Admin') {
-        if (_currentEmployeeId != null) queryParams.add('employee_id=$_currentEmployeeId');
-        if (userId != null) queryParams.add('user_id=$userId');
-      }
-      queryParams.add('role=$role');
+      final permissions = await SessionManager.getPermissions();
+      final queryParams = <String>[
+        ...buildProjectQueryParams(
+          role: role,
+          permissions: permissions,
+          employeeId: _currentEmployeeId,
+          userId: userId,
+        ),
+        'include_inactive=1',
+      ];
       if (queryParams.isNotEmpty) {
         url += '?${queryParams.join('&')}';
       }
@@ -702,15 +752,59 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         if (data['success'] == true && mounted) {
+          final wasInitialLoad = _projectDetails == null; // 👈 YEH ADD HUA
           setState(() {
             _projectDetails = data['data'];
             _isLoadingDetails = false;
+            // 👇 YEH ADD HUA
+            if (wasInitialLoad &&
+                _selectedStatusFilter == 'MY_TASKS' &&
+                !_shouldDefaultToMyTasks(_selectedProject)) {
+              _selectedStatusFilter = 'ALL';
+            }
           });
         }
       }
     } catch (_) {
       setState(() => _isLoadingDetails = false);
     }
+  }
+
+  bool get _defaultMyTasksFilter {
+    final lower = _currentUserRole.trim().toLowerCase();
+    if (lower == 'super admin' || lower == 'admin' || lower.contains('manager')) {
+      return false;
+    }
+    return !_canCreateProject && !_canEditProject;
+  }
+  bool _isProjectLeaderOf(Map<String, dynamic>? prj) {
+    if (prj == null || _currentEmployeeId == null) return false;
+    final myId = _currentEmployeeId.toString();
+
+    final leaderId = prj['leader_id'] ?? prj['project_leader_id'];
+    if (leaderId != null && leaderId.toString() == myId) return true;
+
+    final managerId = prj['head_user_id'];
+    if (managerId != null && managerId.toString() == myId) return true;
+
+    final members = (prj['members'] ?? _projectDetails?['members']) as List<dynamic>?;
+    if (members != null) {
+      for (final m in members) {
+        if (m is Map && m['employee_id']?.toString() == myId) {
+          final roleInPrj = (m['role_in_project'] ?? '').toString().toLowerCase();
+          if (roleInPrj.contains('leader') || roleInPrj.contains('lead') || roleInPrj.contains('manager')) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _shouldDefaultToMyTasks([Map<String, dynamic>? prj]) {
+    if (!_defaultMyTasksFilter) return false;
+    if (_isProjectLeaderOf(prj ?? _selectedProject)) return false;
+    return true;
   }
 
   bool _isAssignedToTask(Map<String, dynamic> task) {
@@ -826,26 +920,51 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             decoration: BoxDecoration(
               color: dialogBg,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.25), width: 1.5),
+              border: Border.all(
+                color: ((prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFF059669))
+                    .withValues(alpha: 0.25),
+                width: 1.5,
+              ),
               boxShadow: const [],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Glowing Warning Icon
+                // Status Icon
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withValues(alpha: 0.12),
+                    color: ((prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFF059669))
+                        .withValues(alpha: 0.12),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3), width: 2),
+                    border: Border.all(
+                      color: ((prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669))
+                          .withValues(alpha: 0.3),
+                      width: 2,
+                    ),
                   ),
-                  child: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent, size: 36),
+                  child: Icon(
+                    (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                        ? Icons.pause_circle_outline_rounded
+                        : Icons.check_circle_outline_rounded,
+                    color: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFF059669),
+                    size: 36,
+                  ),
                 ),
                 const SizedBox(height: 18),
 
                 Text(
-                  'Delete Project?',
+                  (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                      ? 'Deactivate Project?'
+                      : 'Reactivate Project?',
                   style: TextStyle(color: textTitle, fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -855,7 +974,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                   text: TextSpan(
                     style: TextStyle(color: textSub, fontSize: 13, height: 1.45),
                     children: [
-                      const TextSpan(text: 'Are you sure you want to delete '),
+                      TextSpan(
+                        text: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                            ? 'Deactivate '
+                            : 'Reactivate ',
+                      ),
                       TextSpan(
                         text: '"${prj['project_name']}"',
                         style: TextStyle(color: textTitle, fontWeight: FontWeight.bold),
@@ -864,9 +987,11 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                         text: ' (${prj['project_code']})?\n\n',
                         style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
                       ),
-                      const TextSpan(
-                        text: '⚠️ All associated tasks, subtasks checklist, timesheets and deliverables will be permanently deleted.',
-                        style: TextStyle(color: Colors.redAccent, fontSize: 12),
+                      TextSpan(
+                        text: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                            ? 'All associated tasks, subtasks and timesheets will be preserved and can be reactivated anytime.'
+                            : 'This project and its tasks will become active again.',
+                        style: TextStyle(color: textSub, fontSize: 12),
                       ),
                     ],
                   ),
@@ -891,13 +1016,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                     Expanded(
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.redAccent,
+                          backgroundColor: (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () async {
+                          final isActive = prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true;
                           Navigator.pop(ctx);
                           try {
                             final res = await ApiClient.delete(
@@ -909,9 +1037,9 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                               }
                               _refreshAll();
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Project deleted successfully!'),
-                                  backgroundColor: Colors.redAccent,
+                                SnackBar(
+                                  content: Text(isActive ? 'Project deactivated!' : 'Project reactivated!'),
+                                  backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
                                   behavior: SnackBarBehavior.floating,
                                 ),
                               );
@@ -922,8 +1050,18 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                             );
                           }
                         },
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text('Yes, Delete', style: TextStyle(fontWeight: FontWeight.bold)),
+                        icon: Icon(
+                          (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? Icons.pause_circle_outline_rounded
+                              : Icons.check_circle_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          (prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true)
+                              ? 'Yes, Deactivate'
+                              : 'Yes, Reactivate',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],
@@ -978,7 +1116,13 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
             decoration: BoxDecoration(
               color: dialogBg,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.25), width: 1.5),
+              border: Border.all(
+                color: ((task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFF059669))
+                    .withValues(alpha: 0.25),
+                width: 1.5,
+              ),
               boxShadow: const [],
             ),
             child: Column(
@@ -987,17 +1131,41 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withValues(alpha: 0.12),
+                    color: ((task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFF059669))
+                        .withValues(alpha: 0.12),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3), width: 1.5),
+                    border: Border.all(
+                      color: ((task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669))
+                          .withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
                   ),
-                  child: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent, size: 32),
+                  child: Icon(
+                    (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                        ? Icons.pause_circle_outline_rounded
+                        : Icons.check_circle_outline_rounded,
+                    color: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                        ? const Color(0xFFD97706)
+                        : const Color(0xFF059669),
+                    size: 32,
+                  ),
                 ),
                 const SizedBox(height: 16),
-                Text('Delete Task?', style: TextStyle(color: textTitle, fontSize: 19, fontWeight: FontWeight.bold)),
+                Text(
+                  (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                      ? 'Deactivate Task?'
+                      : 'Reactivate Task?',
+                  style: TextStyle(color: textTitle, fontSize: 19, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 8),
                 Text(
-                  'Are you sure you want to remove "${task['title']}"?\nAll associated subtasks and checklist items will be removed.',
+                  (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                      ? 'Deactivate "${task['title']}"?\nSubtasks and checklist items will be preserved and can be reactivated anytime.'
+                      : 'Reactivate "${task['title']}" so it becomes active again?',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: textSub, fontSize: 13, height: 1.4),
                 ),
@@ -1018,18 +1186,20 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.redAccent,
+                          backgroundColor: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF059669),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 13),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () async {
+                          final isActive = task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true;
                           Navigator.pop(ctx);
                           try {
                             final res = await ApiClient.delete(
                               Uri.parse('$_apiHost/api/tasks/${task['task_id']}'),
                             );
-                            print("DELETE STATUS: ${res.statusCode} -> ${res.body}");
 
                             if (res.statusCode == 200) {
                               _refreshAll();
@@ -1037,17 +1207,24 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                                 _fetchProjectDetails(_selectedProject!['project_id']);
                               }
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Task deleted successfully!'), backgroundColor: Colors.redAccent),
+                                SnackBar(
+                                  content: Text(isActive ? 'Task deactivated!' : 'Task reactivated!'),
+                                  backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+                                ),
                               );
                             } else {
-                              // Agar 404 ya 500 error aaye toh screen par red message aayega!
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Delete Error: ${res.statusCode} - ${res.body}'), backgroundColor: Colors.red),
+                                SnackBar(content: Text('Error: ${res.statusCode} - ${res.body}'), backgroundColor: Colors.red),
                               );
                             }
                           } catch (_) {}
                         },
-                        child: const Text('Delete Task', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: Text(
+                          (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
+                              ? 'Deactivate Task'
+                              : 'Reactivate Task',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],
@@ -1527,10 +1704,10 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
         ? (isDark ? EnterpriseColors.sidebarDeep : EnterpriseColors.surface)
         : (isDark ? const Color(0xFF111113) : Colors.white);
     final cardBorder = cleanDesktop
-        ? (isDark ? EnterpriseColors.sidebarHover : EnterpriseColors.border)
+        ? (isDark ? EnterpriseColors.sidebarHover : const Color(0xFF94A3B8))
         : (isDark
             ? Colors.white.withValues(alpha: 0.12)
-            : const Color(0xFFE2E8F0));
+            : const Color(0xFF94A3B8));
     final textTitle = isDark
         ? Colors.white
         : (cleanDesktop ? EnterpriseColors.textPrimary : const Color(0xFF0F172A));
@@ -2290,6 +2467,19 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       canEditTask: _canEditTask,
       canDeleteTask: _canDeleteTask,
       onCreateProject: _openCreateProjectDialog,
+      onOpenProject: (prj) {
+        final pid = prj['project_id'] as int?;
+        setState(() {
+          _selectedProject = prj;
+          _selectedProjectFilterId = null;
+          _projectDetails = null;
+          _selectedStatusFilter = _shouldDefaultToMyTasks(prj) ? 'MY_TASKS' : 'ALL';
+        });
+        if (pid != null) {
+          _fetchProjectDetails(pid);
+        }
+      },
+      onEditProject: _openEditProjectDialog,
       onDeleteProject: _confirmDeleteProject,
       onCreateTask: (pid) => _openCreateTaskDialog(
         preselectedProjectId: pid,
@@ -2671,8 +2861,54 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           ),
         );
 
+        final deactivatedCount = _generalTasks
+            .where((t) => !(t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true))
+            .length;
+        final deactivatedChip = Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _genShowDeactivated = !_genShowDeactivated),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _genShowDeactivated
+                    ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.22 : 0.12)
+                    : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.92)),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _genShowDeactivated
+                      ? const Color(0xFFD97706).withValues(alpha: 0.55)
+                      : cardBorder,
+                  width: 1.1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 15,
+                    color: _genShowDeactivated ? const Color(0xFFD97706) : textSub,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Deactivated ($deactivatedCount)',
+                    style: TextStyle(
+                      color: _genShowDeactivated ? const Color(0xFFD97706) : textTitle,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
         final filterWidgets = <Widget>[
           _buildGeneralPriorityMenu(isCompact ? mBorder : cardBorder, isCompact ? mTitle : textTitle, isCompact ? mBody : textSub, isDark, isMobile: isCompact),
+          deactivatedChip,
           if (filtersActive) _buildGeneralResetButton(isCompact ? mBorder : cardBorder, isDark),
         ];
 
@@ -2680,6 +2916,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
           return Row(
             children: [
               _buildGeneralPriorityMenu(cardBorder, textTitle, textSub, isDark),
+              deactivatedChip,
               if (filtersActive) _buildGeneralResetButton(cardBorder, isDark),
               const Spacer(),
               SizedBox(width: 240, child: searchField),
@@ -3843,7 +4080,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                     if (_canDeleteProject)
                       const PopupMenuItem(
                         value: 'delete',
-                        child: Row(children: [Icon(Icons.delete_outline, size: 16, color: Colors.redAccent), SizedBox(width: 8), Text('Delete Project', style: TextStyle(color: Colors.redAccent))]),
+                        child: Row(children: [Icon(Icons.pause_circle_outline_rounded, size: 16, color: Color(0xFFD97706)), SizedBox(width: 8), Text('Deactivate Project', style: TextStyle(color: Color(0xFFD97706)))]),
                       ),
                   ],
                 ),
@@ -3881,309 +4118,278 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  // ================= 🏗️ CLEAN MOBILE-FRIENDLY WORKSPACE HEADER =================
+  // ================= 🏗️ SAGE/WHITE PROJECT WORKSPACE (MATCHES PROJECTS BOARD) =================
   Widget _buildProjectWorkspaceView(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
     final prj = _selectedProject!;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
+    final border = isDark ? const Color(0xFF23302A) : const Color(0xFFDCE5DD);
+    final surface = isDark ? const Color(0xFF101915) : Colors.white;
+    final code = (prj['project_code'] ?? 'PRJ').toString();
+    final name = (prj['project_name'] ?? 'Untitled Project').toString();
+    final status = (prj['status'] ?? 'Active').toString();
+    final isActive = prj['is_active'] == null || prj['is_active'] == 1 || prj['is_active'] == true;
+
+    final allTasks = (_projectDetails?['tasks'] as List<dynamic>?) ??
+        _allTasks.where((t) => t['project_id'] == prj['project_id']).toList();
+    final totalTasks = allTasks.length;
+    final doneTasks = allTasks.where((t) => _taskStatus(t) == 'DONE').length;
+    final double progress = totalTasks > 0 ? (doneTasks / totalTasks) : 0.0;
+
+    final membersCount = (_projectDetails?['members'] as List<dynamic>?)?.length ??
+        (prj['total_members'] ?? prj['team_count'] ?? 0);
+    final materialsCount = (_projectDetails?['materials'] as List<dynamic>?)?.length ?? 0;
+
+    final (stBg, stFg) = switch (status.toUpperCase()) {
+      'COMPLETED' => (const Color(0xFFDCFCE7), const Color(0xFF166534)),
+      'PLANNING' => (const Color(0xFFDBEAFE), const Color(0xFF1D4ED8)),
+      'ON HOLD' || 'ON_HOLD' => (const Color(0xFFFEF3C7), const Color(0xFFB45309)),
+      _ => (const Color(0xFFDFF3EA), const Color(0xFF15803D)),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. MODERN PROJECT HERO CARD
+        // 1. TOP HERO CARD (Matches outer ProjectsTasksBoard card aesthetic)
         Container(
           padding: EdgeInsets.all(isMobile ? 14 : 18),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cardBorder),
-            boxShadow: const [],
+            color: surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border),
+            boxShadow: isDark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x140F172A),
+                      blurRadius: 14,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Row 1: Mobile gets a dedicated stacked header so the project
-              // name and + New Task button never fight for the same line.
-              if (isMobile)
-                _buildMobileProjectHeader(prj, textTitle, textSub, isDark)
-              else
-                Row(
-                  children: [
-                    IconButton(
-                      icon: Icon(Icons.arrow_back_rounded, color: textTitle, size: 20),
-                      onPressed: () => setState(() {
-                        _selectedProject = null;
-                        _selectedProjectFilterId = null;
-                        _projectDetails = null;
-                      }),
-                      tooltip: 'Back to Projects',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
-                      ),
-                      child: Text(
-                        prj['project_code'] ?? 'PRJ',
-                        style: const TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              prj['project_name'] ?? 'Untitled Project',
-                              style: TextStyle(color: textTitle, fontSize: isMobile ? 16 : 18, fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Tooltip(
+                        message: 'Back to Projects',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => setState(() {
+                            _selectedProject = null;
+                            _selectedProjectFilterId = null;
+                            _projectDetails = null;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF059669).withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
+                              color: isDark ? const Color(0xFF1A2822) : const Color(0xFFF3F6F3),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: border),
                             ),
-                            child: Text(
-                              prj['status'] ?? 'Active',
-                              style: const TextStyle(color: Color(0xFF059669), fontSize: 10.5, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_canCreateTask)
-                      // ElevatedButton.icon(
-                      //   style: ElevatedButton.styleFrom(
-                      //     padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 8 : 10),
-                      //     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      //     elevation: 1,
-                      //   ),
-                      //   onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
-                      //   icon: const Icon(Icons.add, size: 16),
-                      //   label: Text(isMobile ? 'Task' : 'New Task', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      // ),
-                    const SizedBox(width: 6),
-                    // 🟢 Sirf tabhi 3-dots menu dikhao agar Edit ya Delete ki permission ho
-                    if (_canEditProject || _canDeleteProject)
-                      PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert, size: 20, color: textSub),
-                        padding: EdgeInsets.zero,
-                        onSelected: (val) {
-                          if (val == 'edit') _openEditProjectDialog(prj);
-                          if (val == 'delete') _confirmDeleteProject(prj);
-                        },
-                        itemBuilder: (ctx) => [
-                          if (_canEditProject)
-                            const PopupMenuItem(
-                                value: 'edit',
-                                child: Row(children: [Icon(Icons.edit_outlined, size: 16, color: Color(0xFF10B981)), SizedBox(width: 8), Text('Edit Project')])
-                            ),
-                          if (_canDeleteProject)
-                            const PopupMenuItem(
-                                value: 'delete',
-                                child: Row(children: [Icon(Icons.delete_outline, size: 16, color: Colors.redAccent), SizedBox(width: 8), Text('Delete Project', style: TextStyle(color: Colors.redAccent))])
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
-              const SizedBox(height: 12),
-              Divider(height: 1, color: cardBorder.withValues(alpha: 0.6)),
-              const SizedBox(height: 12),
-
-              // Row 2: Lead Name, Client Name & Project Task Progress Bar
-              Builder(
-                builder: (context) {
-                  final allTasks = (_projectDetails?['tasks'] as List<dynamic>?) ?? [];
-                  final totalTasks = allTasks.length;
-                  final doneTasks = allTasks.where((t) => t['status'] == 'DONE').length;
-                  final double progress = totalTasks > 0 ? (doneTasks / totalTasks) : 0.0;
-
-                  final leadChip = Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.person_pin_circle_outlined, size: 14, color: Color(0xFF059669)),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            'Lead: ${prj['leader_name'] ?? 'Unassigned'}',
-                            style: TextStyle(color: textTitle, fontSize: 11.5, fontWeight: FontWeight.w600),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            child: Icon(Icons.arrow_back_rounded, size: 17, color: textTitle),
                           ),
                         ),
-                      ],
-                    ),
-                  );
-
-                  final clientChip = Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.business_outlined, size: 14, color: Color(0xFF3B82F6)),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            'Client: ${prj['client_name'] ?? 'Internal'}',
-                            style: TextStyle(color: textTitle, fontSize: 11.5, fontWeight: FontWeight.w600),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(width: 18),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: isMobile ? 160 : 380),
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textTitle,
+                            fontSize: isMobile ? 17 : 21,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ],
-                    ),
-                  );
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: stBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          status,
+                          style: TextStyle(color: stFg, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, color: border.withValues(alpha: 0.7)),
+              const SizedBox(height: 12),
 
-                  // Progress Percentage Indicator
-                  final progressIndicator = Row(
+              // Meta + Progress Row
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if ((prj['head_name'] ?? '').toString().trim().isNotEmpty)
+                        _buildWorkspaceMetaChip(
+                          Icons.manage_accounts_outlined,
+                          'Manager: ${prj['head_name']}',
+                          const Color(0xFF0F766E),
+                          textTitle,
+                          border,
+                          isDark,
+                        ),
+                      _buildWorkspaceMetaChip(
+                        Icons.person_outline_rounded,
+                        'Lead: ${prj['leader_name'] ?? 'Unassigned'}',
+                        const Color(0xFF059669),
+                        textTitle,
+                        border,
+                        isDark,
+                      ),
+                      _buildWorkspaceMetaChip(
+                        Icons.business_outlined,
+                        'Client: ${prj['client_name'] ?? 'Internal'}',
+                        const Color(0xFF2563EB),
+                        textTitle,
+                        border,
+                        isDark,
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => _openMembersDrawer(prj),
+                        child: _buildWorkspaceMetaChip(
+                          Icons.group_outlined,
+                          '$membersCount members',
+                          const Color(0xFF059669),
+                          const Color(0xFF059669),
+                          border,
+                          isDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '$doneTasks/$totalTasks Done (${(progress * 100).toInt()}%)',
-                        style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        '$doneTasks/$totalTasks tasks done (${(progress * 100).toInt()}%)',
+                        style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       SizedBox(
-                        width: isMobile ? 60 : 120,
-                        height: 6,
+                        width: isMobile ? 90 : 140,
+                        height: 7,
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(99),
                           child: LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                            value: progress.clamp(0.0, 1.0),
+                            backgroundColor: isDark ? Colors.white12 : const Color(0xFFE5EBE6),
                             valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF059669)),
                           ),
                         ),
                       ),
                     ],
-                  );
-
-                  // Mobile: stack the meta chips and progress instead of
-                  // squeezing all three into a single row.
-                  if (isMobile) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Chips wrap on narrow screens instead of overflowing.
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [leadChip, clientChip],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Text(
-                              'Task Progress',
-                              style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.w600),
-                            ),
-                            const Spacer(),
-                            Text(
-                              '$doneTasks/$totalTasks Done (${(progress * 100).toInt()}%)',
-                              style: TextStyle(color: textTitle, fontSize: 11.5, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        // Full-width bar is much easier to read on phones.
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 7,
-                            backgroundColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF059669)),
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      leadChip,
-                      const SizedBox(width: 8),
-                      clientChip,
-                      const Spacer(),
-                      progressIndicator,
-                    ],
-                  );
-                },
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 18),
-
-        // 2. MINIMAL FLAT UNDERLINE TABS (Directly on page, no card!)
-        TabBar(
-          controller: _tabController,
-          isScrollable: !isMobile,
-          tabAlignment: isMobile ? TabAlignment.fill : TabAlignment.start,
-          onTap: (_) => setState(() {}),
-          labelColor: const Color(0xFF10B981),
-          unselectedLabelColor: textSub,
-          indicatorColor: const Color(0xFF10B981),
-          indicatorWeight: 2.5,
-          labelStyle: TextStyle(fontSize: isMobile ? 13 : 13.5, fontWeight: FontWeight.w600),
-          unselectedLabelStyle: TextStyle(fontSize: isMobile ? 13 : 13.5, fontWeight: FontWeight.w500),
-          labelPadding: isMobile
-              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-              : const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-          dividerColor: cardBorder.withValues(alpha: 0.5),
-          tabs: const [
-            Tab(text: 'Tasks'),
-            Tab(text: 'Team'),
-            Tab(text: 'Components'),
-          ],
-        ),
-        SizedBox(height: isMobile ? 12 : 20),
+        const SizedBox(height: 24),
 
         if (_isLoadingDetails)
-          const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: Color(0xFF10B981))))
+          const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: Color(0xFF059669))))
         else
-          Builder(
-            builder: (context) {
-              Widget tabContent;
-              switch (_tabController.index) {
-                case 0:
-                  tabContent = _buildProjectTasksTab(cardBg, cardBorder, textTitle, textSub);
-                  break;
-                case 1:
-                  tabContent = _buildProjectTeamTab(cardBg, cardBorder, textTitle, textSub);
-                  break;
-                case 2:
-                  tabContent = _buildProjectComponentsTab(cardBg, cardBorder, textTitle, textSub);
-                  break;
-                default:
-                  tabContent = _buildProjectTasksTab(cardBg, cardBorder, textTitle, textSub);
-              }
-              return Padding(
-                padding: EdgeInsets.only(bottom: isMobile ? 80 : 32),
-                child: tabContent,
-              );
-            },
+          Padding(
+            padding: EdgeInsets.only(bottom: isMobile ? 80 : 32),
+            child: _buildProjectTasksTab(cardBg, border, textTitle, textSub),
           ),
       ],
+    );
+  }
+
+  Widget _buildWorkspaceMetaChip(
+    IconData icon,
+    String label,
+    Color iconColor,
+    Color textColor,
+    Color border,
+    bool isDark,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1A2822) : const Color(0xFFF3F6F3),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border.withValues(alpha: 0.7)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: iconColor),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(color: textColor, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkspacePillTab(int index, String label, IconData icon, Color textSub, bool isDark) {
+    final active = _tabController.index == index;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => setState(() => _tabController.index = index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? (isDark ? const Color(0xFF059669).withValues(alpha: 0.22) : const Color(0xFFDFF3EA))
+              : (isDark ? const Color(0xFF101915) : Colors.white),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active
+                ? const Color(0xFF059669).withValues(alpha: 0.4)
+                : (isDark ? const Color(0xFF23302A) : const Color(0xFFDCE5DD)),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
   // ================= 📋 MOBILE + DESKTOP RESPONSIVE TASK VIEW =================
@@ -4210,6 +4416,9 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
 
       final status = (task['status'] ?? 'TODO').toString().toUpperCase();
       if (_selectedStatusFilter == 'ALL') return true;
+      if (_selectedStatusFilter == 'MY_TASKS') {
+        return task is Map<String, dynamic> && _isAssignedToTask(task);
+      }
       if (_selectedStatusFilter == 'TODO') return status == 'TODO';
       if (_selectedStatusFilter == 'IN_PROGRESS') return status == 'IN_PROGRESS';
       if (_selectedStatusFilter == 'REVIEW') return status == 'REVIEW';
@@ -4227,193 +4436,387 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. CLEAN SEARCH & FILTER ROW (Directly on page, no wrapper card!)
-          if (isMobile) ...[
-            // Mobile: Slim Search on top
-            SizedBox(
-              height: 36,
-              child: TextField(
-                controller: _taskSearchController,
-                onChanged: (val) => setState(() => _taskSearchQuery = val.trim().toLowerCase()),
-                style: TextStyle(color: textTitle, fontSize: 12.5),
-                decoration: InputDecoration(
-                  hintText: 'Search tasks...',
-                  hintStyle: TextStyle(color: textSub, fontSize: 12),
-                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSub),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                  filled: true,
-                  fillColor: taskCardBg,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF10B981))),
+        // 1. CLEAN TASKS HEADER + PILL FILTERS (Matches outer ProjectsTasksBoard)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              'Tasks',
+              style: TextStyle(color: textSub, fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+            const Spacer(),
+            if (_canCreateTask)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _openCreateTaskDialog(
+                  preselectedProjectId: _selectedProject?['project_id'],
+                  preselectedProject: _selectedProject,
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            // Filter chips scrollable
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildStatusFilterChip('ALL', 'All ($totalCount)'),
-                  _buildStatusFilterChip('TODO', 'To Do ($todoCount)'),
-                  _buildStatusFilterChip('IN_PROGRESS', 'In Progress ($inProgressCount)'),
-                  _buildStatusFilterChip('REVIEW', 'Review ($reviewCount)'),
-                  _buildStatusFilterChip('DONE', 'Done ($doneCount)'),
-                ],
-              ),
-            ),
-          ] else ...[
-            // Desktop: Search + Filters in one clean horizontal line
-            Row(
-              children: [
-                SizedBox(
-                  width: 240,
-                  height: 36,
-                  child: TextField(
-                    controller: _taskSearchController,
-                    onChanged: (val) => setState(() => _taskSearchQuery = val.trim().toLowerCase()),
-                    style: TextStyle(color: textTitle, fontSize: 12.5),
-                    decoration: InputDecoration(
-                      hintText: 'Search tasks...',
-                      hintStyle: TextStyle(color: textSub, fontSize: 12),
-                      prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSub),
-                      prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                      filled: true,
-                      fillColor: taskCardBg,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
-                    ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_rounded, size: 17, color: Color(0xFF059669)),
+                      SizedBox(width: 4),
+                      Text(
+                        'Add task',
+                        style: TextStyle(
+                          color: Color(0xFF059669),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildStatusFilterChip('ALL', 'All ($totalCount)'),
-                        _buildStatusFilterChip('TODO', 'To Do ($todoCount)'),
-                        _buildStatusFilterChip('IN_PROGRESS', 'In Progress ($inProgressCount)'),
-                        _buildStatusFilterChip('REVIEW', 'Review ($reviewCount)'),
-                        _buildStatusFilterChip('DONE', 'Done ($doneCount)'),
-                      ],
-                    ),
-                  ),
-                ),
-                Text(
-                  '$doneCount of $totalCount completed',
-                  style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
+              ),
           ],
-          const SizedBox(height: 20),
+        ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _buildStatusFilterChip('ALL', 'All'),
+              if (_currentUserRole.trim().toLowerCase() != 'super admin')
+                _buildStatusFilterChip('MY_TASKS', 'My tasks'),
+              _buildStatusFilterChip('TODO', 'To do'),
+              _buildStatusFilterChip('IN_PROGRESS', 'In progress'),
+              _buildStatusFilterChip('REVIEW', 'Review'),
+              _buildStatusFilterChip('DONE', 'Done'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
 
-          // 2. CLEAN INDIVIDUAL TASK CARDS (Readable, Solid & Mobile Responsive)
+          // 2. GROUPED TASK ROWS (Matches outer ProjectsTasksBoard design)
           if (filteredTasks.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(40),
-                child: Text('No tasks found. Click "+ New Task" above!', style: TextStyle(color: textSub)),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+              decoration: BoxDecoration(
+                color: taskCardBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: cardBorder),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    'No tasks here',
+                    style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Click "+ Add task" above to create a task.',
+                    style: TextStyle(color: textSub, fontSize: 12.5),
+                  ),
+                ],
               ),
             )
           else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: filteredTasks.length,
-              itemBuilder: (context, idx) {
-                final t = filteredTasks[idx];
-                return _ProjectWorkspaceTaskCard(
-                  task: t,
-                  taskCardBg: taskCardBg,
-                  cardBorder: cardBorder,
-                  textTitle: textTitle,
-                  textSub: textSub,
-                  isDark: isDark,
-                  isMobile: isMobile,
-                  isAssignee: _isAssignedToTask(t) || _currentUserRole == 'Super Admin' || _currentUserRole == 'admin',
-                  canEdit: _canEditTask && (_currentUserRole == 'Super Admin' || _currentUserRole == 'admin' || _isAssignedToTask(t)),
-                  canDelete: _canDeleteTask,
-                  onToggleStatus: () {
-                    _updateTaskStatus(t['task_id'], nextTaskStatus(t), t);
-                  },
-                  onOpenDetails: () => _openTaskDetailsDialog(t),
-                  onEdit: () => _openTaskDetailsDialog(t),
-                  onDelete: () => _confirmDeleteTask(t),
-                  onToggleSubtask: (subtaskId, val) => _toggleSubtask(subtaskId, val),
-                  onDeleteSubtask: (subtaskId) async {
-                    try {
-                      await ApiClient.delete(Uri.parse('$_apiHost/api/projects/subtasks/$subtaskId'));
-                      if (_selectedProject != null) _fetchProjectDetails(_selectedProject!['project_id']);
-                    } catch (_) {}
-                  },
-                  onUpdateStatus: (taskId, next) => _updateTaskStatus(taskId, next, t),
-                  onAddSubtask: (taskId, title) => _openAddSubtaskDialog(taskId, title),
-                );
-              },
+            Column(
+              children: [
+                for (final t in filteredTasks) ...[
+                  _buildWorkspaceTaskRow(
+                    t as Map<String, dynamic>,
+                    taskCardBg,
+                    cardBorder,
+                    textTitle,
+                    textSub,
+                    isDark,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
             ),
         ],
       );
   }
+
+  List<Widget> _buildGroupedWorkspaceTaskSections(
+    List<dynamic> tasks,
+    Color cardBg,
+    Color border,
+    Color textTitle,
+    Color textSub,
+    bool isDark,
+  ) {
+    const groups = [
+      ('TODO', 'To do', Color(0xFF3B82F6)),
+      ('IN_PROGRESS', 'In progress', Color(0xFFF59E0B)),
+      ('REVIEW', 'For review', Color(0xFF8B5CF6)),
+      ('DONE', 'Done', Color(0xFF059669)),
+    ];
+
+    final widgets = <Widget>[];
+    for (final g in groups) {
+      final list = tasks.where((t) => _taskStatus(t) == g.$1).toList();
+      if (list.isEmpty) continue;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: g.$3, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                '${g.$2} ${list.length}',
+                style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      );
+      widgets.add(
+        Column(
+          children: [
+            for (final t in list) ...[
+              _buildWorkspaceTaskRow(
+                t as Map<String, dynamic>,
+                cardBg,
+                border,
+                textTitle,
+                textSub,
+                isDark,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  Widget _buildWorkspaceTaskRow(
+    Map<String, dynamic> task,
+    Color cardBg,
+    Color border,
+    Color textTitle,
+    Color textSub,
+    bool isDark,
+  ) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final title = (task['title'] ?? 'Untitled task').toString();
+    final desc = (task['description'] ?? '').toString().trim();
+    final status = _taskStatus(task);
+    final isDone = status == 'DONE';
+    final isTaskActive = task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true;
+    final priority = (task['priority'] ?? 'MEDIUM').toString().toUpperCase();
+    final priorityCap = priority.isEmpty
+        ? 'Medium'
+        : '${priority[0]}${priority.substring(1).toLowerCase()}';
+    final assignee = (task['assigned_worker'] ?? task['assignee_name'] ?? 'Unassigned').toString();
+    final initials = assignee.isNotEmpty ? assignee[0].toUpperCase() : '?';
+
+    final (prBg, prFg) = switch (priority) {
+      'URGENT' || 'HIGH' => (const Color(0xFFFDEAEA), const Color(0xFFC84040)),
+      'LOW' => (const Color(0xFFEAF3FD), const Color(0xFF3370B7)),
+      _ => (const Color(0xFFFDF0DF), const Color(0xFFC07625)),
+    };
+
+    final (stBg, stFg, stLabel) = switch (status) {
+      'DONE' => (const Color(0xFFDFF3EA), const Color(0xFF15803D), 'Done'),
+      'IN_PROGRESS' => (const Color(0xFFE8EFFD), const Color(0xFF2F5BD8), 'In progress'),
+      'REVIEW' => (const Color(0xFFEFEBFD), const Color(0xFF6D4FD6), 'For review'),
+      _ => (const Color(0xFFE9EFEA), const Color(0xFF4A5D50), 'To do'),
+    };
+
+    final showName = screenW >= 620;
+    final showPriority = screenW >= 540;
+    final rowBg = !isTaskActive
+        ? (isDark ? const Color(0xFF2D1E0F) : const Color(0xFFFFF7ED))
+        : cardBg;
+    final rowBorder = !isTaskActive
+        ? const Color(0xFFD97706).withValues(alpha: 0.45)
+        : border;
+
+    return InkWell(
+      onTap: () => _openTaskDetailsDrawer(task),
+      borderRadius: BorderRadius.circular(16),
+      child: Opacity(
+        opacity: !isTaskActive ? 0.85 : (isDone ? 0.78 : 1.0),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: rowBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: rowBorder, width: 1.0),
+            boxShadow: isDark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x100F172A),
+                      blurRadius: 12,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+          ),
+          child: Row(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(7),
+                onTap: () => _updateTaskStatus(task['task_id'], nextTaskStatus(task), task),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: isDone ? const Color(0xFF059669) : Colors.white,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: isDone ? const Color(0xFF059669) : const Color(0xFF0F172A),
+                      width: 1.6,
+                    ),
+                  ),
+                  child: isDone ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isDone ? textSub : textTitle,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        decoration: isDone ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    if (desc.isNotEmpty)
+                      Text(
+                        desc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textSub, fontSize: 12),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: const Color(0xFF059669),
+                child: Text(
+                  initials,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (showName) ...[
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 100),
+                  child: Text(
+                    assignee,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: textTitle, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+              if (!isTaskActive) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD97706).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Inactive',
+                    style: TextStyle(color: Color(0xFFD97706), fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+              if (showPriority) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(color: prBg, borderRadius: BorderRadius.circular(999)),
+                  child: Text(
+                    priorityCap,
+                    style: TextStyle(color: prFg, fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _updateTaskStatus(task['task_id'], nextTaskStatus(task), task),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                  decoration: BoxDecoration(color: stBg, borderRadius: BorderRadius.circular(999)),
+                  child: Text(
+                    stLabel,
+                    style: TextStyle(color: stFg, fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              if (_canDeleteTask) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: isTaskActive ? 'Deactivate task' : 'Reactivate task',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _confirmDeleteTask(task),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        isTaskActive ? Icons.pause_circle_outline_rounded : Icons.check_circle_outline_rounded,
+                        size: 17,
+                        color: isTaskActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // Filter Chip Helper
   Widget _buildStatusFilterChip(String key, String label) {
     final isSelected = _selectedStatusFilter == key;
     final isDark = ThemeController.isDarkMode.value;
-    final cleanDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final textSub = isDark ? EnterpriseColors.sidebarMuted : EnterpriseColors.textSecondary;
 
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: FilterChip(
-        label: Text(label),
-        selected: isSelected,
-        labelStyle: TextStyle(
-          color: cleanDesktop
-              ? (isDark
-                  ? (isSelected ? Colors.white : EnterpriseColors.sidebarMuted)
-                  : (isSelected
-                      ? EnterpriseColors.emeraldDeep
-                      : EnterpriseColors.textSecondary))
-              : (isSelected ? Colors.white : Colors.grey),
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          fontSize: 12,
-        ),
-        backgroundColor: cleanDesktop
-            ? (isDark
-                ? (isSelected
-                    ? EnterpriseColors.emeraldDeep
-                    : EnterpriseColors.sidebarDeep)
-                : (isSelected
-                    ? EnterpriseColors.emeraldSoft
-                    : EnterpriseColors.surface))
-            : Colors.transparent,
-        selectedColor: cleanDesktop
-            ? (isDark
-                ? EnterpriseColors.emeraldDeep
-                : EnterpriseColors.emeraldSoft)
-            : const Color(0xFF10B981),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(
-            cleanDesktop ? EnterpriseRadius.pill : 10,
+      padding: const EdgeInsets.only(right: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => setState(() => _selectedStatusFilter = key),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? (isDark ? const Color(0xFF059669).withValues(alpha: 0.22) : const Color(0xFFDFF3EA))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
           ),
-          side: BorderSide(
-            color: cleanDesktop
-                ? (isDark
-                    ? EnterpriseColors.sidebarHover
-                    : (isSelected
-                        ? EnterpriseColors.emeraldSoftBorder
-                        : EnterpriseColors.border))
-                : (isSelected
-                    ? const Color(0xFF10B981)
-                    : Colors.grey.withValues(alpha: 0.3)),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected
+                  ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D))
+                  : textSub,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
-        onSelected: (_) => setState(() => _selectedStatusFilter = key),
       ),
     );
   }
@@ -5085,13 +5488,28 @@ class _GeneralTaskKanbanCardState extends State<_GeneralTaskKanbanCard> {
                         ),
                       if (widget.canDelete) ...[
                         if (widget.canEdit) const SizedBox(width: 2),
-                        IconButton(
-                          icon: Icon(Icons.delete_outline, size: 15, color: widget.textSub),
-                          tooltip: 'Delete task',
-                          splashRadius: 14,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                          onPressed: widget.onDelete,
+                        Builder(
+                          builder: (_) {
+                            final isTaskActive = task['is_active'] == null ||
+                                task['is_active'] == 1 ||
+                                task['is_active'] == true;
+                            return IconButton(
+                              icon: Icon(
+                                isTaskActive
+                                    ? Icons.pause_circle_outline_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 15,
+                                color: isTaskActive
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF059669),
+                              ),
+                              tooltip: isTaskActive ? 'Deactivate task' : 'Reactivate task',
+                              splashRadius: 14,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                              onPressed: widget.onDelete,
+                            );
+                          },
                         ),
                       ],
                     ],

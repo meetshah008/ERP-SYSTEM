@@ -301,7 +301,7 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
     final cardBg = isDark ? const Color(0xFF0F172A).withValues(alpha: 0.85) : Colors.white;
-    final cardBorder = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     final okCount = _consoleLogs.where((l) => l.contains('[OK]')).length;
     final warnCount = _consoleLogs.where((l) => l.contains('[WARN]')).length;

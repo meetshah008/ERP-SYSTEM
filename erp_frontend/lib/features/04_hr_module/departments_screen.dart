@@ -58,7 +58,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   Future<void> _fetchData() async {
     setState(() => _isLoading = true);
     try {
-      final deptRes = await ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/hr/departments'));
+      final deptRes = await ApiClient.get(Uri.parse('${ApiClient.apiHost}/api/hr/departments?include_inactive=1'));
       if (deptRes.statusCode == 200) {
         final dJson = jsonDecode(deptRes.body);
         if (dJson['success'] == true && dJson['data'] is List) {
@@ -128,7 +128,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
         builder: (dialogCtx, setDialogState) {
           final isDark = ThemeController.isDarkMode.value;
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFCBD5E1);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
           final listBg = isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0xFFF8FAFC);
@@ -539,51 +539,31 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     );
   }
 
-  // Delete Department
+  // Deactivate / Reactivate Department (replaces permanent delete)
   void _confirmDeleteDept(Map<String, dynamic> dept) {
     if (!_canManageDepartments) return;
     final deptId = dept['department_id'];
     final deptName = dept['name'] ?? 'this department';
-    final deptEmployees = _employees.where((e) => e['department_name'] == deptName || e['department_id'] == deptId).toList();
-
-    if (deptEmployees.isNotEmpty) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: const [
-              Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 24),
-              SizedBox(width: 10),
-              Text('Cannot Delete Unit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Text(
-            'Cannot delete "$deptName" because ${deptEmployees.length} staff member(s) are currently assigned to it.\n\nPlease reassign or remove members before deleting.',
-            style: const TextStyle(fontSize: 13),
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
+    final isActive = dept['is_active'] == null || dept['is_active'] == 1 || dept['is_active'] == true;
+    final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Confirm Deletion', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Text('Are you sure you want to delete department "$deptName"? This action cannot be undone.'),
+        title: Text('$actionLabel Department', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: Text(
+          isActive
+              ? 'Deactivate "$deptName"? Records will be preserved and you can reactivate it anytime.'
+              : 'Reactivate "$deptName" so it becomes active again?',
+        ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               Navigator.pop(ctx);
               try {
@@ -591,14 +571,17 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                 if (res.statusCode == 200) {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Department "$deptName" deleted successfully!'), backgroundColor: Colors.redAccent),
+                      SnackBar(
+                        content: Text('Department "$deptName" ${isActive ? 'deactivated' : 'reactivated'}!'),
+                        backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+                      ),
                     );
                     _fetchData();
                   }
                 }
               } catch (_) {}
             },
-            child: const Text('Delete'),
+            child: Text(actionLabel),
           ),
         ],
       ),
@@ -606,10 +589,10 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   }
 
   List<dynamic> _membersOf(Map<String, dynamic> dept) {
-    final deptId = dept['department_id'];
+    final deptId = dept['department_id']?.toString();
+    if (deptId == null || deptId.isEmpty) return const [];
     return _employees
-        .where((e) =>
-            e['department_name'] == dept['name'] || e['department_id'] == deptId)
+        .where((e) => e['department_id']?.toString() == deptId)
         .toList();
   }
 
@@ -618,10 +601,10 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     final isDark = ThemeController.isDarkMode.value;
     final cardBg = isDark
         ? const Color(0xFF1E293B).withValues(alpha: 0.92)
-        : Colors.white.withValues(alpha: 0.9);
+        : Colors.white;
     final cardBorder = isDark
         ? Colors.white.withValues(alpha: 0.08)
-        : const Color(0xFFE2E8F0);
+        : const Color(0xFF94A3B8);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final accent = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
@@ -641,7 +624,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
             .reduce((a, b) => a > b ? a : b);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor: Colors.white,
       body: SafeArea(
           child: LayoutBuilder(
             builder: (context, viewport) {
@@ -696,7 +679,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                                 width: cardWidth,
                                 child: _buildMetricCard(
                                   icon: Icons.account_tree_rounded,
-                                  value: '${_departments.length}',
+                                  value: '${_departments.where((d) => d['is_active'] == null || d['is_active'] == 1 || d['is_active'] == true).length}',
                                   label: 'Business Units',
                                   caption: 'Active departments',
                                   color: const Color(0xFF7C3AED),
@@ -1855,7 +1838,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     showDialog(
       context: context,
@@ -1913,7 +1896,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark ? Colors.white12 : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     showDialog(
       context: context,
@@ -2208,9 +2191,18 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
     required Color textSub,
     required bool isDark,
   }) {
+    final localIdx = _departments.indexWhere(
+      (d) => d['department_id']?.toString() == dept['department_id']?.toString(),
+    );
+    final localUnitNo = localIdx >= 0
+        ? '${localIdx + 1}'
+        : (dept['department_id']?.toString() ?? '');
     return _DepartmentUnitCard(
       deptName: deptName,
-      unitNumber: dept['department_id']?.toString() ?? '',
+      unitNumber: localUnitNo,
+      isActive: dept['is_active'] == null ||
+          dept['is_active'] == 1 ||
+          dept['is_active'] == true,
       deptEmployees: deptEmployees,
       maxMembers: maxMembers,
       cardBg: cardBg,
@@ -2230,6 +2222,7 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
 class _DepartmentUnitCard extends StatefulWidget {
   final String deptName;
   final String unitNumber;
+  final bool isActive;
   final List<dynamic> deptEmployees;
   final int maxMembers;
   final Color cardBg;
@@ -2245,6 +2238,7 @@ class _DepartmentUnitCard extends StatefulWidget {
   const _DepartmentUnitCard({
     required this.deptName,
     required this.unitNumber,
+    this.isActive = true,
     required this.deptEmployees,
     required this.maxMembers,
     required this.cardBg,
@@ -2307,9 +2301,9 @@ class _DepartmentUnitCardState extends State<_DepartmentUnitCard> {
               color: Colors.black.withValues(
                 alpha: widget.isDark
                     ? (_hovered ? 0.35 : 0.22)
-                    : (_hovered ? 0.09 : 0.05),
+                    : (_hovered ? 0.14 : 0.09),
               ),
-              blurRadius: _hovered ? 22 : 14,
+              blurRadius: _hovered ? 24 : 16,
               offset: Offset(0, _hovered ? 10 : 6),
             ),
           ],
@@ -2376,17 +2370,39 @@ class _DepartmentUnitCardState extends State<_DepartmentUnitCard> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 3),
-                            Text(
-                              'UNIT ${widget.unitNumber}',
-                              style: TextStyle(
-                                color:
-                                    widget.textSub.withValues(alpha: 0.75),
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            Row(
+                              children: [
+                                Text(
+                                  'UNIT ${widget.unitNumber}',
+                                  style: TextStyle(
+                                    color:
+                                        widget.textSub.withValues(alpha: 0.75),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.8,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (!widget.isActive) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFD97706).withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'Inactive',
+                                      style: TextStyle(
+                                        color: Color(0xFFD97706),
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
                         ),
@@ -2451,17 +2467,31 @@ class _DepartmentUnitCardState extends State<_DepartmentUnitCard> {
                             PopupMenuItem(
                               value: 'delete',
                               height: 42,
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.delete_outline_rounded,
-                                      size: 17, color: Colors.redAccent),
-                                  const SizedBox(width: 10),
-                                  const Text(
-                                    'Delete department',
-                                    style: TextStyle(
-                                        fontSize: 13, color: Colors.redAccent),
-                                  ),
-                                ],
+                              child: Builder(
+                                builder: (_) {
+                                  final isActive = widget.isActive;
+                                  final color = isActive
+                                      ? const Color(0xFFD97706)
+                                      : const Color(0xFF059669);
+                                  return Row(
+                                    children: [
+                                      Icon(
+                                        isActive
+                                            ? Icons.pause_circle_outline_rounded
+                                            : Icons.check_circle_outline_rounded,
+                                        size: 17,
+                                        color: color,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        isActive
+                                            ? 'Deactivate department'
+                                            : 'Reactivate department',
+                                        style: TextStyle(fontSize: 13, color: color),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -2479,7 +2509,7 @@ class _DepartmentUnitCardState extends State<_DepartmentUnitCard> {
                       decoration: BoxDecoration(
                         color: widget.isDark
                             ? Colors.white.withValues(alpha: 0.03)
-                            : const Color(0xFFF8FAFC),
+                            : const Color(0xFFCBD5E1),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: widget.cardBorder),
                       ),
@@ -2619,7 +2649,7 @@ class _DepartmentUnitCardState extends State<_DepartmentUnitCard> {
                   shape: BoxShape.circle,
                   color: widget.isDark
                       ? const Color(0xFF334155)
-                      : const Color(0xFFF1F5F9),
+                      : const Color(0xFFCBD5E1),
                   border: Border.all(color: widget.cardBg, width: 2),
                 ),
                 alignment: Alignment.center,

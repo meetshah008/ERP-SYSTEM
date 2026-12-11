@@ -50,6 +50,18 @@ void main() {
       );
     });
 
+    test('Employee with View All General Tasks gets unscoped tasks', () {
+      expect(
+        buildTaskQueryParams(
+          role: 'Employee',
+          permissions: const {'tasks_view_all_general': true},
+          employeeId: 7,
+          userId: 12,
+        ),
+        isEmpty,
+      );
+    });
+
     test('Super Admin keeps the role-only request', () {
       expect(
         buildTaskQueryParams(
@@ -59,6 +71,53 @@ void main() {
           userId: 12,
         ),
         equals(['role=Super Admin']),
+      );
+    });
+  });
+
+  group('buildProjectQueryParams', () {
+    test('Projects module manager or Manage Projects permission gets unscoped projects', () {
+      expect(
+        buildProjectQueryParams(
+          role: 'Manager',
+          permissions: const {'projects_create': true, 'tasks_view': true},
+          employeeId: 7,
+          userId: 12,
+        ),
+        isEmpty,
+      );
+      expect(
+        buildProjectQueryParams(
+          role: 'Module Manager',
+          permissions: const {'tasks_view': true},
+          employeeId: 7,
+          userId: 12,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('Employee with View All Projects gets unscoped projects', () {
+      expect(
+        buildProjectQueryParams(
+          role: 'Employee',
+          permissions: const {'projects_view_all': true},
+          employeeId: 7,
+          userId: 12,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('Employee without project management stays scoped', () {
+      expect(
+        buildProjectQueryParams(
+          role: 'Employee',
+          permissions: const {'tasks_view': true},
+          employeeId: 7,
+          userId: 12,
+        ),
+        equals(['employee_id=7', 'user_id=12', 'role=Employee']),
       );
     });
   });

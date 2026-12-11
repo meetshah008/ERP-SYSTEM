@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
 const { getDefaultPermissions } = require('../../utils/permissions');
 const { effectivePermissions } = require('../../utils/auth');
+const { getEmailValidationError } = require('../../utils/email_validator');
 const { buildLeaveDateFilter } = require('../../utils/leave_filter');
 const {
   MODULE_PERMISSION_MAP,
@@ -45,6 +46,50 @@ const {
   } catch (_) {}
 })();
 
+
+
+// Ensure role column exists in EMPLOYEE table
+(async () => {
+  try {
+    await db.query("ALTER TABLE EMPLOYEE ADD COLUMN role VARCHAR(50) DEFAULT 'Employee'");
+  } catch (_) {}
+})();
+
+// 👇 YAHAN PASTE KARO (START)
+const COUNTRY_PHONE_LENGTHS = {
+  '+91': { min: 10, max: 10 },
+  '+1': { min: 10, max: 10 },
+  '+44': { min: 10, max: 10 },
+  '+971': { min: 9, max: 9 },
+  '+966': { min: 9, max: 9 },
+  '+61': { min: 9, max: 9 },
+  '+65': { min: 8, max: 8 },
+  '+49': { min: 10, max: 11 },
+  '+81': { min: 10, max: 10 },
+  '+86': { min: 11, max: 11 },
+  '+92': { min: 10, max: 10 },
+  '+880': { min: 10, max: 10 },
+  '+977': { min: 10, max: 10 },
+  '+94': { min: 9, max: 9 },
+};
+
+function validatePhoneByCountry(phoneRaw) {
+  if (!phoneRaw || !String(phoneRaw).trim()) return null;
+  const cleaned = String(phoneRaw).trim();
+  const match = cleaned.match(/^(\+\d{1,4})\s*(\d+)$/);
+  if (!match) {
+    return 'Phone number must include a valid country code and digits only.';
+  }
+  const [, code, digits] = match;
+  const rule = COUNTRY_PHONE_LENGTHS[code] || { min: 7, max: 15 };
+  if (digits.length < rule.min || digits.length > rule.max) {
+    return rule.min === rule.max
+      ? `Phone number for ${code} must be exactly ${rule.max} digits.`
+      : `Phone number for ${code} must be between ${rule.min} and ${rule.max} digits.`;
+  }
+  return null;
+}
+
 // 1. ADD NEW EMPLOYEE
 exports.addEmployee = async (req, res) => {
   try {
@@ -53,7 +98,6 @@ exports.addEmployee = async (req, res) => {
       branch_id,
       department_id,
       emp_code,
-      biometric_emp_code,
       full_name,
       designation,
       role,
@@ -85,26 +129,49 @@ exports.addEmployee = async (req, res) => {
       login_email,
       login_password,
       login_role,
-      login_status
+      login_status,
+      is_draft,
+      status
     } = req.body;
 
-    if (!emp_code || !full_name || !department_id) {
+    const isDraft = Boolean(is_draft) || String(status || '').trim().toLowerCase() === 'draft';
+    const effectiveEmpCode = (emp_code && String(emp_code).trim())
+      ? String(emp_code).trim()
+      : (isDraft ? `DRAFT-${String(Date.now()).slice(-6)}` : '');
+
+    if (isDraft) {
+      if (!full_name || !String(full_name).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Full Name is required to save an employee draft.'
+        });
+      }
+    } else if (!effectiveEmpCode || !full_name || !department_id) {
       return res.status(400).json({
         success: false,
         message: 'Employee Code, Full Name, and Department are required.'
       });
     }
 
-    const gmailRegex = /^[a-zA-Z0-9._%+\-]+@gmail\.com$/i;
-    if (email && String(email).trim() && (!gmailRegex.test(String(email).trim()) || String(email).includes('..'))) {
-      return res.status(400).json({
-        success: false,
-        message: 'Only @gmail.com email addresses are allowed.'
-      });
+    if (email && String(email).trim()) {
+      const emailErr = getEmailValidationError(email);
+      if (emailErr) {
+        return res.status(400).json({
+          success: false,
+          message: emailErr,
+        });
+      }
     }
 
-    // Validate login details if login account requested
-    const wantLogin = Boolean(create_login || (login_email && login_password));
+    if (!isDraft || (phone && String(phone).trim())) {
+      const phoneErr = validatePhoneByCountry(phone);
+      if (phoneErr) {
+        return res.status(400).json({ success: false, message: phoneErr });
+      }
+    }
+
+    // Validate login details if login account requested (skipped for drafts)
+    const wantLogin = !isDraft && Boolean(create_login || (login_email && login_password));
     const targetLoginEmail = (login_email || email || '').trim();
     if (wantLogin) {
       if (!targetLoginEmail) {
@@ -113,10 +180,11 @@ exports.addEmployee = async (req, res) => {
           message: 'Login Email is required when creating a login account.'
         });
       }
-      if (!gmailRegex.test(targetLoginEmail) || targetLoginEmail.includes('..')) {
+      const loginEmailErr = getEmailValidationError(targetLoginEmail);
+      if (loginEmailErr) {
         return res.status(400).json({
           success: false,
-          message: 'Only @gmail.com email addresses are allowed for Login Email.'
+          message: loginEmailErr,
         });
       }
       if (!login_password || login_password.trim().length < 6) {
@@ -162,6 +230,12 @@ exports.addEmployee = async (req, res) => {
       try { await db.query(colSql); } catch (_) {}
     }
     try {
+      await db.query("ALTER TABLE employee MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active'");
+    } catch (_) {}
+    try {
+      await db.query("ALTER TABLE EMPLOYEE MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active'");
+    } catch (_) {}
+    try {
       const [baseCheck] = await db.query(
         "SELECT TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee' LIMIT 1"
       );
@@ -185,20 +259,16 @@ exports.addEmployee = async (req, res) => {
     effCompanyId = effCompanyId || 1;
     effBranchId = effBranchId || 1;
 
-    // Check duplicate emp_code or biometric_emp_code within this company only
-    let checkSql = 'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND (emp_code = ?';
-    const checkParams = [effCompanyId, emp_code];
-    if (biometric_emp_code && biometric_emp_code.toString().trim() !== '') {
-      checkSql += ' OR biometric_emp_code = ?';
-      checkParams.push(biometric_emp_code.toString().trim());
-    }
-    checkSql += ')';
-    const [existing] = await db.query(checkSql, checkParams);
+    // Check duplicate emp_code within this company only
+    const [existing] = await db.query(
+      'SELECT employee_id FROM EMPLOYEE WHERE company_id = ? AND emp_code = ?',
+      [effCompanyId, effectiveEmpCode]
+    );
 
     if (existing.length > 0) {
       return res.status(400).json({
         success: false,
-        message: 'Employee Code or Biometric Machine ID already registered in this company!'
+        message: 'Employee Code already registered in this company!'
       });
     }
 
@@ -210,24 +280,24 @@ exports.addEmployee = async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO EMPLOYEE
-       (company_id, branch_id, department_id, reporting_manager_id, emp_code, biometric_emp_code, full_name, designation, role, phone, email, join_date, status,
+       (company_id, branch_id, department_id, reporting_manager_id, emp_code, full_name, designation, role, phone, email, join_date, status,
         employment_type, weekly_off, salary_grade, salary_base,
         age, gender, dob, city, state, address, aadhar_number, pan_number, emergency_contact,
         leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,
-        department_id,
+        department_id || null,
         cleanManagerId,
-        emp_code,
-        biometric_emp_code ? biometric_emp_code.toString().trim() : null,
+        effectiveEmpCode,
         full_name,
         designation || 'Staff',
         role || 'Employee',
         phone || null,
         email || null,
         join_date || new Date(),
+        isDraft ? 'draft' : 'active',
         employment_type || 'Permanent',
         weekly_off || 'Sunday',
         salary_grade || 'Grade B',
@@ -817,10 +887,10 @@ exports.uploadBiometricSheet = async (req, res) => {
       let empRows = [];
 
       const [byCode] = await db.query(
-        `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
+        `SELECT employee_id, full_name, emp_code FROM EMPLOYEE
          WHERE company_id = ?
-           AND (biometric_emp_code = ? OR emp_code = ? OR biometric_emp_code = ? OR emp_code = ?)`,
-        [companyId, bioCode, bioCode, bioCodeNoZero, bioCodeNoZero]
+           AND (emp_code = ? OR emp_code = ?)`,
+        [companyId, bioCode, bioCodeNoZero]
       );
       empRows = byCode;
 
@@ -830,7 +900,7 @@ exports.uploadBiometricSheet = async (req, res) => {
         const matchedName = String(empRows[0].full_name || '').trim().toLowerCase();
         if (matchedName !== trimmedName.toLowerCase()) {
           const [exactByName] = await db.query(
-            `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
+            `SELECT employee_id, full_name, emp_code FROM EMPLOYEE
              WHERE company_id = ? AND LOWER(TRIM(full_name)) = LOWER(?)
              LIMIT 1`,
             [companyId, trimmedName]
@@ -843,7 +913,7 @@ exports.uploadBiometricSheet = async (req, res) => {
 
       if (empRows.length === 0 && trimmedName !== '') {
         const [byName] = await db.query(
-          `SELECT employee_id, full_name, biometric_emp_code FROM EMPLOYEE
+          `SELECT employee_id, full_name, emp_code FROM EMPLOYEE
            WHERE company_id = ? AND (full_name LIKE ? OR full_name LIKE ?)`,
           [companyId, `%${trimmedName}%`, trimmedName]
         );
@@ -851,17 +921,11 @@ exports.uploadBiometricSheet = async (req, res) => {
           (emp) => String(emp.full_name).trim().toLowerCase() === trimmedName.toLowerCase(),
         );
         empRows = exact.length > 0 ? exact : byName;
-        if (empRows.length > 0) {
-          await db.query(
-            'UPDATE EMPLOYEE SET biometric_emp_code = ? WHERE employee_id = ? AND (biometric_emp_code IS NULL OR biometric_emp_code = "")',
-            [bioCode, empRows[0].employee_id]
-          );
-        }
       }
 
       if (empRows.length === 0) {
         failedCount++;
-        const message = `Row ${rowNo}: Staff '${userName || bioCode}' (Machine ID: ${bioCode}) not registered in system.`;
+        const message = `Row ${rowNo}: Staff '${userName || bioCode}' (Emp Code: ${bioCode}) not registered in system.`;
         errors.push(message);
         terminalLogs.push(`[SKIP] ${message}`);
         continue;
@@ -1437,33 +1501,38 @@ exports.updateLeaveStatus = async (req, res) => {
   }
 };
 
-// 7.1 DELETE LEAVE APPLICATION
+// 7.1 DELETE LEAVE APPLICATION (restores balance if previously approved)
 exports.deleteLeave = async (req, res) => {
   try {
     const { leaveId } = req.params;
 
-    // Check if leave was approved, so we restore quotas!
     const [leaveRows] = await db.query('SELECT * FROM LEAVE_REQUEST WHERE leave_id = ?', [leaveId]);
-    if (leaveRows.length > 0) {
-      const leave = leaveRows[0];
-      if (leave.status === 'APPROVED') {
-        const restoredPaidDays = parseInt(leave.paid_days) || 0;
-        const subUnpaidDays = parseInt(leave.unpaid_days) || 0;
-        const subDeduction = parseFloat(leave.deduction_amount) || 0.00;
-        const restoreCol = restoreColumnForLeaveType(leave.leave_type);
+    if (leaveRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Leave application not found.' });
+    }
 
-        await db.query(`
-          UPDATE EMPLOYEE
-          SET ${restoreCol} = COALESCE(${restoreCol}, 0) + ?,
-              unpaid_leaves_taken = GREATEST(0, COALESCE(unpaid_leaves_taken, 0) - ?),
-              total_leave_deduction = GREATEST(0, COALESCE(total_leave_deduction, 0) - ?)
-          WHERE employee_id = ?
-        `, [restoredPaidDays, subUnpaidDays, subDeduction, leave.employee_id]);
-      }
+    const leave = leaveRows[0];
+
+    if (leave.status === 'APPROVED') {
+      const restoredPaidDays = parseInt(leave.paid_days) || 0;
+      const subUnpaidDays = parseInt(leave.unpaid_days) || 0;
+      const subDeduction = parseFloat(leave.deduction_amount) || 0.00;
+      const restoreCol = restoreColumnForLeaveType(leave.leave_type);
+
+      await db.query(`
+        UPDATE EMPLOYEE
+        SET ${restoreCol} = COALESCE(${restoreCol}, 0) + ?,
+            unpaid_leaves_taken = GREATEST(0, COALESCE(unpaid_leaves_taken, 0) - ?),
+            total_leave_deduction = GREATEST(0, COALESCE(total_leave_deduction, 0) - ?)
+        WHERE employee_id = ?
+      `, [restoredPaidDays, subUnpaidDays, subDeduction, leave.employee_id]);
     }
 
     await db.query('DELETE FROM LEAVE_REQUEST WHERE leave_id = ?', [leaveId]);
-    return res.status(200).json({ success: true, message: 'Leave application deleted successfully.' });
+    return res.status(200).json({
+      success: true,
+      message: 'Leave application deleted successfully.',
+    });
   } catch (error) {
     console.error('Delete Leave Error:', error);
     return res.status(500).json({ success: false, message: 'Database error', error: error.message });
@@ -1474,20 +1543,32 @@ exports.deleteLeave = async (req, res) => {
 exports.updateEmployeeStatus = async (req, res) => {
     try {
       const { id } = req.params;
-      let { status, exit_reason } = req.body; // status: 'active', 'suspended', 'frozen', 'banned', 'terminated'
+      let { status, exit_reason } = req.body; // status: 'active', 'inactive', 'suspended', 'frozen', 'banned', 'terminated'
       status = (status || '').toLowerCase().trim();
 
-      if (!['active', 'suspended', 'frozen', 'banned', 'terminated'].includes(status)) {
-        return res.status(400).json({ success: false, message: 'Status must be active, suspended, frozen, banned, or terminated.' });
+      if (!['active', 'inactive', 'suspended', 'frozen', 'banned', 'terminated'].includes(status)) {
+        return res.status(400).json({ success: false, message: 'Status must be active, inactive, suspended, frozen, banned, or terminated.' });
       }
 
       // A. Check employee
-      const [empRows] = await db.query('SELECT user_id, full_name FROM EMPLOYEE WHERE employee_id = ?', [id]);
+      const [empRows] = await db.query(
+        'SELECT user_id, full_name, emp_code, department_id, status FROM EMPLOYEE WHERE employee_id = ?',
+        [id]
+      );
       if (empRows.length === 0) {
         return res.status(404).json({ success: false, message: 'Employee not found.' });
       }
 
       const emp = empRows[0];
+      if (String(emp.status || '').toLowerCase() === 'draft' && status === 'active') {
+        const codeStr = String(emp.emp_code || '').trim().toUpperCase();
+        if (!codeStr || codeStr.startsWith('DRAFT-') || !emp.department_id) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please open Edit Employee, assign a real Employee Code & Department, and save as Active.'
+          });
+        }
+      }
 
       // B. Update Employee status & exit info
       if (status === 'terminated') {
@@ -1495,10 +1576,10 @@ exports.updateEmployeeStatus = async (req, res) => {
           'UPDATE EMPLOYEE SET status = ?, exit_date = CURDATE(), exit_reason = ? WHERE employee_id = ?',
           [status, exit_reason || 'Employment Terminated by Super Admin', id]
         );
-      } else if (status === 'suspended' || status === 'frozen' || status === 'banned') {
+      } else if (status === 'inactive' || status === 'suspended' || status === 'frozen' || status === 'banned') {
         await db.query(
           'UPDATE EMPLOYEE SET status = ?, exit_reason = ? WHERE employee_id = ?',
-          [status, exit_reason || `System Access ${status.toUpperCase()}`, id]
+          [status, exit_reason || `Employee marked ${status.toUpperCase()}`, id]
         );
       } else {
         // Re-activating employee
@@ -1528,7 +1609,7 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.updateEmployee = async (req, res) => {
     try {
       const { id } = req.params;
-      const { full_name, designation, phone, email, biometric_emp_code, role, role_name } = req.body;
+      const { full_name, designation, phone, email, role, role_name } = req.body;
       const effectiveRole = role_name || role;
       if (effectiveRole) {
         try {
@@ -1546,9 +1627,9 @@ exports.updateEmployeeStatus = async (req, res) => {
 
       await db.query(
         `UPDATE EMPLOYEE
-         SET full_name = ?, designation = ?, phone = ?, email = ?, biometric_emp_code = ?
+         SET full_name = ?, designation = ?, phone = ?, email = ?
          WHERE employee_id = ?`,
-        [full_name, designation, phone || null, email || null, biometric_emp_code || null, id]
+        [full_name, designation, phone || null, email || null, id]
       );
 
       return res.status(200).json({
@@ -1561,44 +1642,34 @@ exports.updateEmployeeStatus = async (req, res) => {
     }
   };
 
-  // 10. DELETE EMPLOYEE
+  // 10. DEACTIVATE / REACTIVATE EMPLOYEE (replaces permanent delete)
   exports.deleteEmployee = async (req, res) => {
     try {
       const { id } = req.params;
+      const [empRows] = await db.query('SELECT user_id, status FROM EMPLOYEE WHERE employee_id = ?', [id]);
+      if (!empRows || empRows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Employee not found.' });
+      }
+      const currentlyActive = (empRows[0].status || 'active').toLowerCase() === 'active';
+      const nextStatus = (req.body && req.body.status)
+        ? String(req.body.status).toLowerCase().trim()
+        : (currentlyActive ? 'inactive' : 'active');
+      const isUserActive = nextStatus === 'active';
 
-      // Find associated user_id if any
-      const [empRows] = await db.query('SELECT user_id FROM EMPLOYEE WHERE employee_id = ?', [id]);
-      const userId = empRows && empRows.length > 0 ? empRows[0].user_id : null;
-
-      // Clean up foreign key references in projects, tasks, attendance, leaves, timesheets, permissions, etc.
-      try { await db.query('UPDATE project SET project_leader_id = NULL WHERE project_leader_id = ?', [id]); } catch (_) {}
-      try { await db.query('UPDATE project SET head_user_id = NULL WHERE head_user_id = ?', [id]); } catch (_) {}
-      try { await db.query('UPDATE task SET assigned_to = NULL WHERE assigned_to = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM task_assignees WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM project_member WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM project_timesheet WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM EMPLOYEE_PERMISSION WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM LEAVE_REQUEST WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM ATTENDANCE WHERE employee_id = ?', [id]); } catch (_) {}
-      try { await db.query('DELETE FROM EMPLOYEE_INCREMENT WHERE employee_id = ?', [id]); } catch (_) {}
-
-      // Delete employee record
-      await db.query('DELETE FROM EMPLOYEE WHERE employee_id = ?', [id]);
-
-      // If there is an associated USER record, clean it up or deactivate it safely
-      if (userId) {
+      await db.query('UPDATE EMPLOYEE SET status = ? WHERE employee_id = ?', [nextStatus, id]);
+      if (empRows[0].user_id) {
         try {
-          await db.query('DELETE FROM USER WHERE user_id = ?', [userId]);
-        } catch (_) {
-          try {
-            await db.query('UPDATE USER SET is_active = 0 WHERE user_id = ?', [userId]);
-          } catch (_) {}
-        }
+          await db.query('UPDATE USER SET is_active = ? WHERE user_id = ?', [isUserActive ? 1 : 0, empRows[0].user_id]);
+        } catch (_) {}
       }
 
-      return res.status(200).json({ success: true, message: 'Employee record deleted successfully.' });
+      return res.status(200).json({
+        success: true,
+        status: nextStatus,
+        message: isUserActive ? 'Employee reactivated successfully.' : 'Employee deactivated successfully.',
+      });
     } catch (error) {
-      console.error('Delete Employee Error:', error);
+      console.error('Toggle Employee Active Error:', error);
       return res.status(500).json({ success: false, message: 'Database error', error: error.message });
     }
   };
@@ -1695,11 +1766,15 @@ exports.updateEmployeeStatus = async (req, res) => {
   // ================= 9. DEPARTMENT MANAGEMENT (GET, ADD, UPDATE, DELETE) =================
   exports.getDepartments = async (req, res) => {
     try {
+      try { await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
       const companyId = resolveCompanyId(req);
+      const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
       let whereClause = '';
       const params = [];
       if (companyId) {
-        whereClause = 'WHERE d.company_id = ?';
+        whereClause = includeInactive
+          ? 'WHERE d.company_id = ?'
+          : 'WHERE d.company_id = ? AND COALESCE(d.is_active, 1) = 1';
         params.push(companyId);
       } else {
         whereClause = 'WHERE 1 = 0';
@@ -1709,11 +1784,12 @@ exports.updateEmployeeStatus = async (req, res) => {
           d.department_id,
           d.company_id,
           d.name,
+          COALESCE(d.is_active, 1) AS is_active,
           COUNT(e.employee_id) as member_count
         FROM DEPARTMENT d
         LEFT JOIN EMPLOYEE e ON d.department_id = e.department_id AND (e.company_id = d.company_id OR e.company_id IS NULL) AND e.status = 'active'
         ${whereClause}
-        GROUP BY d.department_id, d.company_id, d.name
+        GROUP BY d.department_id, d.company_id, d.name, d.is_active
         ORDER BY d.department_id ASC
       `, params);
 
@@ -1742,10 +1818,22 @@ exports.updateEmployeeStatus = async (req, res) => {
         } catch (_) {}
       }
       targetCompanyId = targetCompanyId || 1;
+      const cleanName = name.trim();
+
+      const [dupRows] = await db.query(
+        'SELECT department_id FROM DEPARTMENT WHERE company_id = ? AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1',
+        [targetCompanyId, cleanName]
+      );
+      if (dupRows.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: `Department "${cleanName}" already exists in this company.`,
+        });
+      }
 
       const [result] = await db.query(
         'INSERT INTO DEPARTMENT (company_id, name) VALUES (?, ?)',
-        [targetCompanyId, name.trim()]
+        [targetCompanyId, cleanName]
       );
       const newDeptId = result.insertId;
 
@@ -1777,7 +1865,21 @@ exports.updateEmployeeStatus = async (req, res) => {
       if (!name || !name.trim()) {
         return res.status(400).json({ success: false, message: 'Department name is required' });
       }
-      await db.query('UPDATE DEPARTMENT SET name = ? WHERE department_id = ?', [name.trim(), id]);
+      const cleanName = name.trim();
+      const [deptRows] = await db.query('SELECT company_id FROM DEPARTMENT WHERE department_id = ? LIMIT 1', [id]);
+      if (deptRows.length > 0) {
+        const [dupRows] = await db.query(
+          'SELECT department_id FROM DEPARTMENT WHERE company_id = ? AND LOWER(TRIM(name)) = LOWER(?) AND department_id != ? LIMIT 1',
+          [deptRows[0].company_id, cleanName, id]
+        );
+        if (dupRows.length > 0) {
+          return res.status(409).json({
+            success: false,
+            message: `Department "${cleanName}" already exists in this company.`,
+          });
+        }
+      }
+      await db.query('UPDATE DEPARTMENT SET name = ? WHERE department_id = ?', [cleanName, id]);
 
       // If member_ids is provided, update employee assignments
       if (Array.isArray(member_ids)) {
@@ -1812,18 +1914,24 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.deleteDepartment = async (req, res) => {
     try {
       const { id } = req.params;
-      // Check if employees are assigned to this department
-      const [employees] = await db.query('SELECT COUNT(*) as count FROM EMPLOYEE WHERE department_id = ?', [id]);
-      if (employees[0].count > 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Cannot delete: ${employees[0].count} employee(s) are currently assigned to this department.`
-        });
+      try { await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+      const [rows] = await db.query('SELECT is_active FROM DEPARTMENT WHERE department_id = ?', [id]);
+      if (!rows || rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Department not found.' });
       }
-      await db.query('DELETE FROM DEPARTMENT WHERE department_id = ?', [id]);
-      return res.status(200).json({ success: true, message: 'Department deleted successfully' });
+      const currentlyActive = rows[0].is_active === undefined || rows[0].is_active === null || Number(rows[0].is_active) === 1;
+      const nextActive = (req.body && req.body.is_active !== undefined)
+        ? (req.body.is_active ? 1 : 0)
+        : (currentlyActive ? 0 : 1);
+
+      await db.query('UPDATE DEPARTMENT SET is_active = ? WHERE department_id = ?', [nextActive, id]);
+      return res.status(200).json({
+        success: true,
+        is_active: nextActive,
+        message: nextActive === 1 ? 'Department reactivated successfully' : 'Department deactivated successfully',
+      });
     } catch (error) {
-      console.error('Delete Department Error:', error);
+      console.error('Toggle Department Error:', error);
       return res.status(500).json({ success: false, message: 'Database error', error: error.message });
     }
   };
@@ -1890,6 +1998,17 @@ exports.updateEmployeeStatus = async (req, res) => {
         return res.status(404).json({ success: false, message: 'Employee not found' });
       }
       const emp = empRows[0];
+      try {
+        const [stRows] = await db.query(
+          `SELECT template_id FROM employee_salary_structures
+           WHERE employee_id = ? AND is_current = 1
+           ORDER BY structure_id DESC LIMIT 1`,
+          [id]
+        );
+        if (stRows.length > 0) {
+          emp.template_id = stRows[0].template_id;
+        }
+      } catch (_) {}
 
       // 2. Custom Permissions
       const customPermissions = {};
@@ -2030,7 +2149,7 @@ exports.updateEmployeeStatus = async (req, res) => {
       }
 
       const normRole = (effectiveRole || '').trim().toLowerCase();
-      const isSuperAdmin = !normRole || normRole.includes('admin') || normRole.includes('executive');
+      const isSuperAdmin = normRole.includes('admin') || normRole.includes('executive');
       if (!isSuperAdmin) {
         return res.status(403).json({
           success: false,
@@ -2109,7 +2228,7 @@ exports.updateEmployeeStatus = async (req, res) => {
       const { id } = req.params;
       const {
         full_name,
-        biometric_emp_code,
+        emp_code,
         employment_type,
         weekly_off,
         salary_grade,
@@ -2146,10 +2265,45 @@ exports.updateEmployeeStatus = async (req, res) => {
         return res.status(400).json({ success: false, message: 'An employee cannot be assigned as their own manager.' });
       }
 
+      const cleanEmpCode = emp_code && String(emp_code).trim()
+        ? String(emp_code).trim().toUpperCase()
+        : null;
+      if (cleanEmpCode) {
+        const [dupCode] = await db.query(
+          `SELECT employee_id FROM EMPLOYEE
+           WHERE company_id = (SELECT company_id FROM EMPLOYEE WHERE employee_id = ? LIMIT 1)
+             AND emp_code = ? AND employee_id != ? LIMIT 1`,
+          [id, cleanEmpCode, id]
+        );
+        if (dupCode.length > 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Employee Code is already registered in this company!'
+          });
+        }
+      }
+
+      if (String(status || '').trim().toLowerCase() === 'active') {
+        const [curEmp] = await db.query(
+          'SELECT emp_code, department_id, status FROM EMPLOYEE WHERE employee_id = ? LIMIT 1',
+          [id]
+        );
+        if (curEmp.length > 0 && String(curEmp[0].status || '').toLowerCase() === 'draft') {
+          const finalCode = cleanEmpCode || String(curEmp[0].emp_code || '').trim().toUpperCase();
+          const finalDept = department_id || curEmp[0].department_id;
+          if (!finalCode || finalCode.startsWith('DRAFT-') || !finalDept) {
+            return res.status(400).json({
+              success: false,
+              message: 'Please enter a valid Employee Code and select a Department before activating this draft employee.'
+            });
+          }
+        }
+      }
+
            await db.query(`
              UPDATE EMPLOYEE SET
                full_name = COALESCE(?, full_name),
-               biometric_emp_code = COALESCE(?, biometric_emp_code),
+               emp_code = COALESCE(?, emp_code),
                employment_type = COALESCE(?, employment_type),
                weekly_off = COALESCE(?, weekly_off),
                salary_grade = COALESCE(?, salary_grade),
@@ -2178,7 +2332,7 @@ exports.updateEmployeeStatus = async (req, res) => {
              WHERE employee_id = ?
            `, [
              full_name,
-             biometric_emp_code,
+             cleanEmpCode,
              employment_type,
              weekly_off,
              salary_grade,
@@ -2456,9 +2610,9 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.updateAttendanceRecord = async (req, res) => {
     try {
       const { id } = req.params;
-      const { check_in, check_out, status, overtime_hours } = req.body;
+      const { check_in, check_out, status, overtime_hours, auto_recalculate } = req.body;
 
-      if (!status) {
+      if (!status && !auto_recalculate) {
         return res.status(400).json({ success: false, message: 'Attendance status is required.' });
       }
 
@@ -2472,28 +2626,68 @@ exports.updateEmployeeStatus = async (req, res) => {
         ? current.work_date.toISOString().split('T')[0]
         : String(current.work_date).split('T')[0];
 
-      let fullCheckIn = null;
-      if (check_in && check_in.trim() !== '') {
-        const timePart = check_in.includes(' ') ? check_in.split(' ')[1] : check_in.trim();
-        fullCheckIn = `${workDate} ${timePart}`;
-      }
+      const inTimePart = (check_in && check_in.trim() !== '')
+        ? (check_in.includes(' ') ? check_in.split(' ')[1] : check_in.trim())
+        : null;
+      const outTimePart = (check_out && check_out.trim() !== '')
+        ? (check_out.includes(' ') ? check_out.split(' ')[1] : check_out.trim())
+        : null;
 
-      let fullCheckOut = null;
-      if (check_out && check_out.trim() !== '') {
-        const timePart = check_out.includes(' ') ? check_out.split(' ')[1] : check_out.trim();
-        fullCheckOut = `${workDate} ${timePart}`;
+      const fullCheckIn = inTimePart ? `${workDate} ${inTimePart}` : null;
+      const fullCheckOut = outTimePart ? `${workDate} ${outTimePart}` : null;
+
+      let effectiveStatus = status;
+      let effectiveOvertime = overtime_hours;
+
+      if (auto_recalculate === true || status === 'AUTO') {
+        const companyId = current.company_id || resolveCompanyId(req) || 1;
+        const settings = await getOrCreateAttendanceSettings(companyId);
+        let isApprovedLeave = false;
+        if (Number(settings.enable_leave_integration) === 1) {
+          try {
+            const [lRows] = await db.query(
+              `SELECT leave_id FROM LEAVE_REQUEST
+               WHERE employee_id = ? AND status = 'APPROVED' AND ? BETWEEN start_date AND end_date LIMIT 1`,
+              [current.employee_id, workDate]
+            );
+            if (lRows.length > 0) isApprovedLeave = true;
+          } catch (_) {}
+        }
+        const monthPrefix = workDate.slice(0, 7);
+        const [lateRows] = await db.query(
+          `SELECT COUNT(*) AS cnt FROM ATTENDANCE
+           WHERE employee_id = ? AND DATE_FORMAT(work_date, '%Y-%m') = ? AND status = 'Late' AND work_date != ?`,
+          [current.employee_id, monthPrefix, workDate]
+        );
+        const priorLates = Number(lateRows[0]?.cnt || 0);
+        const computed = computeStatusFromRules({
+          inTime: inTimePart,
+          outTime: outTimePart,
+          workMinutes: 0,
+          lateIn: 0,
+          settings,
+          priorLateCountThisMonth: priorLates,
+          isApprovedLeave,
+          isSunday: new Date(`${workDate}T00:00:00`).getDay() === 0,
+        });
+        effectiveStatus = computed.status;
+        if (effectiveOvertime === undefined || effectiveOvertime === null) {
+          effectiveOvertime = computed.overtimeHours;
+        }
       }
 
       await db.query(
         `UPDATE ATTENDANCE 
          SET check_in = ?, check_out = ?, status = ?, overtime_hours = COALESCE(?, overtime_hours)
          WHERE attendance_id = ?`,
-        [fullCheckIn, fullCheckOut, status, overtime_hours, id]
+        [fullCheckIn, fullCheckOut, effectiveStatus, effectiveOvertime, id]
       );
 
       return res.status(200).json({
         success: true,
-        message: 'Attendance record manually updated and overridden successfully!'
+        status: effectiveStatus,
+        overtime_hours: effectiveOvertime,
+        message: `Attendance updated (${effectiveStatus}) successfully!`
       });
     } catch (error) {
       console.error('Error updating attendance record:', error);
@@ -2811,7 +3005,7 @@ exports.createIncrement = async (req, res) => {
         // Sync active Salary Template / Structure with the revised salary
         try {
           const [curStructs] = await db.query(
-            `SELECT s.*, t.basic_percent, t.hra_percent, t.conveyance_fixed, t.custom_allowances_json, t.template_name
+            `SELECT s.*, t.basic_percent, t.hra_percent, t.da_percent, t.conveyance_fixed, t.custom_allowances_json, t.template_name
              FROM employee_salary_structures s
              LEFT JOIN salary_templates t ON t.template_id = s.template_id
              WHERE s.employee_id = ? AND s.is_current = 1
@@ -2824,12 +3018,14 @@ exports.createIncrement = async (req, res) => {
             const compId = cur.company_id || company_id || 1;
             const basicPct = cur.template_id ? (parseFloat(cur.basic_percent) || 50) : 50;
             const hraPct = cur.template_id ? (parseFloat(cur.hra_percent) || 40) : 40;
+            const daPct = cur.template_id ? (parseFloat(cur.da_percent) || 0) : 0;
             const convFixed = cur.template_id ? (parseFloat(cur.conveyance_fixed) || 1600) : 1600;
 
             const newBasic = Math.round(((revSal * basicPct) / 100) * 100) / 100;
             const newHra = Math.round(((newBasic * hraPct) / 100) * 100) / 100;
-            const newConv = Math.min(convFixed, Math.max(0, revSal - newBasic - newHra));
-            const newSpecial = Math.max(0, Math.round((revSal - newBasic - newHra - newConv) * 100) / 100);
+            const newDa = Math.round(((newBasic * daPct) / 100) * 100) / 100;
+            const newConv = Math.min(convFixed, Math.max(0, revSal - newBasic - newHra - newDa));
+            const newSpecial = Math.max(0, Math.round((revSal - newBasic - newHra - newDa - newConv) * 100) / 100);
 
             await db.query(
               `UPDATE employee_salary_structures
@@ -2868,6 +3064,7 @@ exports.createIncrement = async (req, res) => {
             const items = [
               [compMap.BASIC, 'FIXED', newBasic, newBasic],
               [compMap.HRA, 'PERCENT_OF_BASIC', hraPct, newHra],
+              [compMap.DA, 'PERCENT_OF_BASIC', daPct, newDa],
               [compMap.CONV, 'FIXED', newConv, newConv],
               [compMap.SPECIAL, 'FIXED', newSpecial, newSpecial]
             ];

@@ -15,14 +15,20 @@ bool taskHasReviewers(dynamic task) {
   return reviewers.any((r) => (r is Map ? r['employee_id'] : r) != null);
 }
 
+bool isTaskPrivate(dynamic task) {
+  if (task is! Map) return false;
+  final raw = task['is_private'];
+  return raw == 1 || raw == true || raw?.toString() == '1';
+}
+
 String nextTaskStatus(dynamic task) {
   final status = normalizeTaskStatus(task is Map ? task['status'] : null);
   if (status == 'TODO') return 'IN_PROGRESS';
   if (status == 'IN_PROGRESS') {
-    return taskHasReviewers(task) ? 'REVIEW' : 'DONE';
+    return isTaskPrivate(task) ? 'DONE' : 'REVIEW';
   }
   if (status == 'REVIEW') return 'REVIEW';
   return 'TODO';
 }
 
-bool canAssigneeMarkDone(dynamic task) => !taskHasReviewers(task);
+bool canAssigneeMarkDone(dynamic task) => isTaskPrivate(task);

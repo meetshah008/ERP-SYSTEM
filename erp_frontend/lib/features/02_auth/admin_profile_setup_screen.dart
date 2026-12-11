@@ -38,7 +38,6 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
   final _deptCtrl = TextEditingController(text: 'Management');
   final _phoneCtrl = TextEditingController();
   final _salaryCtrl = TextEditingController(text: '0');
-  final _biometricCtrl = TextEditingController();
   final _casualCtrl = TextEditingController(text: '12');
   final _sickCtrl = TextEditingController(text: '8');
   final _paidCtrl = TextEditingController(text: '15');
@@ -64,7 +63,6 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
     _deptCtrl.dispose();
     _phoneCtrl.dispose();
     _salaryCtrl.dispose();
-    _biometricCtrl.dispose();
     _casualCtrl.dispose();
     _sickCtrl.dispose();
     _paidCtrl.dispose();
@@ -104,7 +102,6 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
               : '$_selectedPhoneCountryCode ${_phoneCtrl.text.trim()}',
           'join_date': _joinDate.toIso8601String().split('T')[0],
           'salary_base': double.tryParse(_salaryCtrl.text.trim()) ?? 0,
-          'biometric_emp_code': _biometricCtrl.text.trim(),
           'weekly_off': _weeklyOff,
           'employment_type': _employmentType,
           'leave_balance_casual': int.tryParse(_casualCtrl.text.trim()) ?? 12,
@@ -266,7 +263,6 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
                       ]),
                       const SizedBox(height: 12),
                       _rowFields([
-                        _input('Biometric Machine ID (Optional)', _biometricCtrl),
                         InkWell(
                           onTap: () async {
                             final picked = await showDatePicker(

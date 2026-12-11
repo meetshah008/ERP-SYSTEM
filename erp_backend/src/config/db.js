@@ -121,13 +121,11 @@ async function testConnection() {
       }
     }
 
-    // Ensure EMPLOYEE emp_code and biometric_emp_code are unique per company, not globally
+    // Ensure EMPLOYEE emp_code is unique per company, not globally
     for (const tbl of ['employee', 'EMPLOYEE']) {
       for (const idxSql of [
         `ALTER TABLE ${tbl} DROP INDEX emp_code`,
         `ALTER TABLE ${tbl} ADD UNIQUE KEY uq_emp_company_code (company_id, emp_code)`,
-        `ALTER TABLE ${tbl} DROP INDEX biometric_emp_code`,
-        `ALTER TABLE ${tbl} ADD UNIQUE KEY uq_emp_company_bio (company_id, biometric_emp_code)`,
       ]) {
         try {
           await connection.query(idxSql);
@@ -712,6 +710,7 @@ async function testConnection() {
                              salary_type ENUM('MONTHLY', 'DAILY', 'HOURLY') NOT NULL DEFAULT 'MONTHLY',
                              basic_percent DECIMAL(5,2) NOT NULL DEFAULT 50.00,
                              hra_percent DECIMAL(5,2) NOT NULL DEFAULT 40.00,
+                             da_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00,
                              conveyance_fixed DECIMAL(15,2) NOT NULL DEFAULT 1600.00,
                              pf_applicable TINYINT(1) NOT NULL DEFAULT 1,
                              esi_applicable TINYINT(1) NOT NULL DEFAULT 1,

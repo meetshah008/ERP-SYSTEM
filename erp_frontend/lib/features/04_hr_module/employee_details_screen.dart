@@ -264,9 +264,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : const Color(0xFFE2E8F0);
+          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
           return Dialog(
             backgroundColor: dialogBg,
@@ -1388,9 +1386,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final cardBorder = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
 
     final emp = _data['employee'] ?? {};
     final name = emp['full_name'] ?? 'Staff Member';
@@ -1632,25 +1628,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                   style: TextStyle(
                                     color: textSub,
                                     fontSize: 12.5,
-                                  ),
-                                ),
-                                RichText(
-                                  text: TextSpan(
-                                    style: TextStyle(
-                                      color: textSub,
-                                      fontSize: 12.5,
-                                    ),
-                                    children: [
-                                      const TextSpan(text: 'Machine ID '),
-                                      TextSpan(
-                                        text:
-                                            '${emp['biometric_emp_code'] ?? 'N/A'}',
-                                        style: TextStyle(
-                                          color: textTitle,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                 ),
                                 RichText(
@@ -2028,12 +2005,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                     ),
                                     const SizedBox(width: 18),
                                     _buildHeroMeta(
-                                      Icons.fingerprint,
-                                      'Machine ID: ${emp['biometric_emp_code'] ?? 'Not Linked'}',
-                                      textSub,
-                                    ),
-                                    const SizedBox(width: 18),
-                                    _buildHeroMeta(
                                       Icons.calendar_today_outlined,
                                       'Joined: ${emp['join_date']?.toString().split('T')[0] ?? 'N/A'}',
                                       textSub,
@@ -2298,47 +2269,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   '${emp['emp_code'] ?? "01"}',
                   textTitle,
                   textSub,
-                ),
-                _buildDetailRow(
-                  'Biometric machine ID',
-                  emp['biometric_emp_code'] ?? 'Not Linked',
-                  textTitle,
-                  textSub,
-                  customValue: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${emp['biometric_emp_code'] ?? "1001"}',
-                        style: TextStyle(
-                          color: textTitle,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          emp['biometric_emp_code'] != null
-                              ? 'Synced'
-                              : 'Offline',
-                          style: const TextStyle(
-                            color: Color(0xFF059669),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
                 _buildDetailRow(
                   'Branch',
@@ -3331,12 +3261,33 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               syncedKeys: ['tasks_view', 'tasks_log_timesheet'],
             ),
             _buildPermissionSwitch(
-              'projects_create',
-              'Manage Projects',
-              'Create, edit and delete projects',
+              'projects_view_all',
+              'View All Projects',
+              'View all company projects regardless of assignment',
               textTitle,
               textSub,
-              syncedKeys: ['projects_create', 'projects_edit', 'projects_delete'],
+            ),
+            _buildPermissionSwitch(
+              'tasks_view_all_general',
+              'View All General Tasks',
+              'View all company general tasks regardless of assignment',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'projects_create',
+              'Manage Projects',
+              'Create and edit projects',
+              textTitle,
+              textSub,
+              syncedKeys: ['projects_create', 'projects_edit'],
+            ),
+            _buildPermissionSwitch(
+              'projects_delete',
+              'Deactivate Projects',
+              'Deactivate and reactivate projects',
+              textTitle,
+              textSub,
             ),
             _buildPermissionSwitch(
               'tasks_create_assign',

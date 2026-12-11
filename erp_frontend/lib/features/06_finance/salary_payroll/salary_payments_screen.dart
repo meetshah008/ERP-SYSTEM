@@ -602,7 +602,7 @@ class _SalaryPaymentsScreenState extends State<SalaryPaymentsScreen>
     final pendingPayable = _runEmployees.where((e) => '${e['payment_status'] ?? 'PENDING'}' == 'PENDING').toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
+      backgroundColor:Colors.white,
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator(color: _em))

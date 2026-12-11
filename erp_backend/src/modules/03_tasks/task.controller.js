@@ -255,7 +255,7 @@ exports.getTasks = async (req, res) => {
       SELECT t.*,
              DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date,
              e.employee_id, e.full_name as assigned_worker, e.emp_code,
-             p.project_name, p.project_code
+             p.project_name, p.project_code, p.project_leader_id, p.head_user_id
       FROM task t
       LEFT JOIN employee e ON t.assigned_to = e.employee_id
       LEFT JOIN project p ON t.project_id = p.project_id
@@ -265,9 +265,15 @@ exports.getTasks = async (req, res) => {
     const whereConditions = [];
     const params = [];
 
+    const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
+    try { await db.query('ALTER TABLE task ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+
     if (companyId) {
       whereConditions.push('(t.company_id = ? OR p.company_id = ?)');
       params.push(companyId, companyId);
+      if (!includeInactive) {
+        whereConditions.push('COALESCE(t.is_active, 1) = 1');
+      }
     } else {
       whereConditions.push('1 = 0');
     }
@@ -361,7 +367,7 @@ exports.getTaskDetails = async (req, res) => {
               DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date,
               e.employee_id, e.full_name as assigned_worker, e.emp_code, e.designation as worker_designation,
               ab.full_name as assigned_by_name,
-              p.project_name, p.project_code, p.status as project_status
+              p.project_name, p.project_code, p.project_leader_id, p.head_user_id, p.status as project_status
        FROM task t
        LEFT JOIN employee e ON t.assigned_to = e.employee_id
        LEFT JOIN employee ab ON t.assigned_by = ab.employee_id
@@ -479,13 +485,14 @@ exports.updateTaskStatus = async (req, res) => {
       });
     }
 
-    // E. Reviewers gate completion. Admins must use the approval endpoint too.
+    // E. Non-private tasks require review approval before completion (even without explicit reviewers).
     const reviewers = await fetchTaskReviewers(id);
     const reviewerIds = reviewers.map(r => r.employee_id);
-    if (!canAssigneeSetStatus(targetStatus, reviewerIds)) {
+    const isPrivateTask = Boolean(currentTask.is_private);
+    if (!requester.isSuperAdmin && !canAssigneeSetStatus(targetStatus, reviewerIds, { isPrivate: isPrivateTask })) {
       return res.status(403).json({
         success: false,
-        message: 'Review approval required: this task can only be completed after a chosen reviewer approves it.'
+        message: 'Review approval required: send this task for review so the assigner, reviewer, or admin can approve it.'
       });
     }
 
@@ -512,18 +519,25 @@ exports.updateTaskStatus = async (req, res) => {
             if (ru.user_id) targetUserIds.add(ru.user_id);
           }
         }
-        if (reviewerIds.length === 0) {
+        if (currentTask.project_id) {
           const [taskMeta] = await db.query(
-            `SELECT p.project_leader_id, e.user_id AS leader_user_id
+            `SELECT p.project_leader_id, p.head_user_id,
+                    e.user_id AS leader_user_id, m.user_id AS manager_user_id
              FROM task t
              LEFT JOIN project p ON p.project_id = t.project_id
              LEFT JOIN EMPLOYEE e ON e.employee_id = p.project_leader_id
+             LEFT JOIN EMPLOYEE m ON m.employee_id = p.head_user_id
              WHERE t.task_id = ? LIMIT 1`,
             [id]
           );
           if (taskMeta[0]?.leader_user_id) {
             targetUserIds.add(taskMeta[0].leader_user_id);
           }
+          if (taskMeta[0]?.manager_user_id) {
+            targetUserIds.add(taskMeta[0].manager_user_id);
+          }
+        }
+        if (reviewerIds.length === 0) {
           const [adminUsers] = await db.query(
             `SELECT u.user_id FROM USER u
              JOIN ROLE r ON u.role_id = r.role_id
@@ -670,10 +684,11 @@ exports.updateTask = async (req, res) => {
     let targetStatus = existing.status;
     if (status) {
       const requestedStatus = normalizeStatus(status, existing.status);
-      if (!canAssigneeSetStatus(requestedStatus, reviewerList)) {
+      const isPrivateTask = Boolean(existing.is_private);
+      if (!requester.isSuperAdmin && !canAssigneeSetStatus(requestedStatus, reviewerList, { isPrivate: isPrivateTask })) {
         return res.status(403).json({
           success: false,
-          message: 'Review approval required: this task can only be completed after a chosen reviewer approves it.'
+          message: 'Review approval required: send this task for review so the assigner, reviewer, or admin can approve it.'
         });
       }
       targetStatus = requestedStatus;
@@ -734,7 +749,11 @@ exports.approveTask = async (req, res) => {
   try {
     const { id } = req.params;
     const [tasks] = await db.query(
-      'SELECT task_id, assigned_to, assigned_by, company_id, title, status FROM task WHERE task_id = ?',
+      `SELECT t.task_id, t.assigned_to, t.assigned_by, t.company_id, t.title, t.status, t.project_id,
+              p.project_leader_id, p.head_user_id
+       FROM task t
+       LEFT JOIN project p ON p.project_id = t.project_id
+       WHERE t.task_id = ?`,
       [id]
     );
     if (tasks.length === 0) {
@@ -749,6 +768,8 @@ exports.approveTask = async (req, res) => {
       employeeId: requester.employeeId,
       reviewerIds: reviewers.map(r => r.employee_id),
       assignedBy: task.assigned_by,
+      projectLeaderId: task.project_id ? task.project_leader_id : null,
+      projectManagerId: task.project_id ? task.head_user_id : null,
       currentStatus: task.status,
     })) {
       const status = normalizeStatus(task.status, '');
@@ -812,7 +833,11 @@ exports.rejectTaskReview = async (req, res) => {
   try {
     const { id } = req.params;
     const [tasks] = await db.query(
-      'SELECT task_id, assigned_to, assigned_by, company_id, title, status FROM task WHERE task_id = ?',
+      `SELECT t.task_id, t.assigned_to, t.assigned_by, t.company_id, t.title, t.status, t.project_id,
+              p.project_leader_id, p.head_user_id
+       FROM task t
+       LEFT JOIN project p ON p.project_id = t.project_id
+       WHERE t.task_id = ?`,
       [id]
     );
     if (tasks.length === 0) {
@@ -827,6 +852,8 @@ exports.rejectTaskReview = async (req, res) => {
       employeeId: requester.employeeId,
       reviewerIds: reviewers.map(r => r.employee_id),
       assignedBy: task.assigned_by,
+      projectLeaderId: task.project_id ? task.project_leader_id : null,
+      projectManagerId: task.project_id ? task.head_user_id : null,
       currentStatus: task.status,
     })) {
       return res.status(403).json({
@@ -857,27 +884,28 @@ exports.rejectTaskReview = async (req, res) => {
   }
 };
 
-// 5. TASK DELETE KARNA (Safely remove subtasks & task)
+// 5. TASK DEACTIVATE / REACTIVATE (replaces permanent delete)
 exports.deleteTask = async (req, res) => {
   try {
     const { id } = req.params;
+    try { await db.query('ALTER TABLE task ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
 
-    // 1. Task ke checklist subtasks delete kiye
-    await db.query('DELETE FROM task_subtask WHERE task_id = ?', [id]);
-    // Reviewer rows (older tables may not have the FK cascade)
-    try {
-      await db.query('DELETE FROM task_reviewers WHERE task_id = ?', [id]);
-    } catch (_) {}
-    // 2. Task ki timesheets unlink ki
-    await db.query('DELETE FROM project_timesheet WHERE task_id = ?', [id]);
-    // 3. Main task delete kiya
-    const [result] = await db.query('DELETE FROM task WHERE task_id = ?', [id]);
-
-    if (result.affectedRows === 0) {
+    const [rows] = await db.query('SELECT is_active FROM task WHERE task_id = ?', [id]);
+    if (rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Task not found!' });
     }
+    const currentlyActive = rows[0].is_active === undefined || rows[0].is_active === null || Number(rows[0].is_active) === 1;
+    const nextActive = (req.body && req.body.is_active !== undefined)
+      ? (req.body.is_active ? 1 : 0)
+      : (currentlyActive ? 0 : 1);
 
-    return res.status(200).json({ success: true, message: 'Task deleted successfully!' });
+    await db.query('UPDATE task SET is_active = ? WHERE task_id = ?', [nextActive, id]);
+
+    return res.status(200).json({
+      success: true,
+      is_active: nextActive,
+      message: nextActive === 1 ? 'Task reactivated successfully!' : 'Task deactivated successfully!',
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -942,6 +970,13 @@ exports.deleteTask = async (req, res) => {
   exports.deleteTaskAttachment = async (req, res) => {
     try {
       const { id, attachmentId } = req.params;
+      const [taskRows] = await db.query('SELECT status FROM task WHERE task_id = ? LIMIT 1', [id]);
+      if (taskRows.length > 0 && String(taskRows[0].status || '').toUpperCase() === 'DONE') {
+        return res.status(400).json({
+          success: false,
+          message: 'Attachments cannot be removed after the task is marked DONE.',
+        });
+      }
       await db.query('DELETE FROM task_attachments WHERE attachment_id = ? AND task_id = ?', [attachmentId, id]);
       return res.status(200).json({ success: true, message: 'Attachment deleted.' });
     } catch (error) {

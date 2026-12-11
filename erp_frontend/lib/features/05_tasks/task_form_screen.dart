@@ -314,8 +314,28 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       final List<dynamic> projectWorkers = [];
       final Set<int> addedIds = {};
 
+      final managerId = int.tryParse(details?['head_user_id']?.toString() ?? prj?['head_user_id']?.toString() ?? '');
+      if (managerId != null && managerId > 0) {
+        dynamic managerEmp;
+        for (final e in widget.employees) {
+          if ((int.tryParse(e['employee_id']?.toString() ?? '') ?? 0) == managerId) {
+            managerEmp = e;
+            break;
+          }
+        }
+        managerEmp ??= {
+          'employee_id': managerId,
+          'full_name': details?['head_name'] ?? prj?['head_name'] ?? 'Project Manager',
+          'emp_code': 'MGR',
+        };
+        final item = Map<String, dynamic>.from(managerEmp);
+        item['role_in_project'] = 'Manager';
+        projectWorkers.add(item);
+        addedIds.add(managerId);
+      }
+
       final leaderId = int.tryParse(details?['project_leader_id']?.toString() ?? prj?['project_leader_id']?.toString() ?? '');
-      if (leaderId != null && leaderId > 0) {
+      if (leaderId != null && leaderId > 0 && !addedIds.contains(leaderId)) {
         dynamic leaderEmp;
         for (final e in widget.employees) {
           if ((int.tryParse(e['employee_id']?.toString() ?? '') ?? 0) == leaderId) {
@@ -1253,7 +1273,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     final isCompact = isMobile || widget.isDrawer;
 
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFCBD5E1);
+    final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
     final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
 
