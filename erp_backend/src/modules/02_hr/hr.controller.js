@@ -1767,18 +1767,18 @@ exports.updateEmployeeStatus = async (req, res) => {
   async function ensureDepartmentActiveColumn() {
     try {
       const [cols] = await db.query("SHOW COLUMNS FROM DEPARTMENT LIKE 'is_active'");
-      if (cols && cols.length > 0) return true;
+      if (cols && cols.length > 0) return { ok: true };
       await db.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-      return true;
+      return { ok: true };
     } catch (err1) {
       try {
         const [cols2] = await db.query("SHOW COLUMNS FROM department LIKE 'is_active'");
-        if (cols2 && cols2.length > 0) return true;
+        if (cols2 && cols2.length > 0) return { ok: true };
         await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-        return true;
+        return { ok: true };
       } catch (err2) {
         console.error('ensureDepartmentActiveColumn error:', err1.message, err2.message);
-        return false;
+        return { ok: false, error: `${err1.message} | ${err2.message}` };
       }
     }
   }
@@ -1959,7 +1959,13 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.deleteDepartment = async (req, res) => {
     try {
       const { id } = req.params;
-      await ensureDepartmentActiveColumn();
+      const colStatus = await ensureDepartmentActiveColumn();
+      if (!colStatus.ok) {
+        return res.status(500).json({
+          success: false,
+          message: `Database schema error: ${colStatus.error}`,
+        });
+      }
       const [rows] = await db.query('SELECT is_active FROM DEPARTMENT WHERE department_id = ?', [id]);
       if (!rows || rows.length === 0) {
         return res.status(404).json({ success: false, message: 'Department not found.' });
