@@ -1766,11 +1766,20 @@ exports.updateEmployeeStatus = async (req, res) => {
   // ================= 9. DEPARTMENT MANAGEMENT (GET, ADD, UPDATE, DELETE) =================
   async function ensureDepartmentActiveColumn() {
     try {
+      const [cols] = await db.query("SHOW COLUMNS FROM DEPARTMENT LIKE 'is_active'");
+      if (cols && cols.length > 0) return true;
       await db.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-    } catch (_) {
+      return true;
+    } catch (err1) {
       try {
+        const [cols2] = await db.query("SHOW COLUMNS FROM department LIKE 'is_active'");
+        if (cols2 && cols2.length > 0) return true;
         await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-      } catch (_) {}
+        return true;
+      } catch (err2) {
+        console.error('ensureDepartmentActiveColumn error:', err1.message, err2.message);
+        return false;
+      }
     }
   }
 

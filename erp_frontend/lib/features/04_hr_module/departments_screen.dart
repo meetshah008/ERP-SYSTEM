@@ -578,8 +578,25 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
                     );
                     _fetchData();
                   }
+                } else {
+                  String errMsg = 'Failed to update department status (${res.statusCode})';
+                  try {
+                    final body = jsonDecode(res.body);
+                    errMsg = body['error']?.toString() ?? body['message']?.toString() ?? errMsg;
+                  } catch (_) {}
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(errMsg), backgroundColor: Colors.red.shade600),
+                    );
+                  }
                 }
-              } catch (_) {}
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red.shade600),
+                  );
+                }
+              }
             },
             child: Text(actionLabel),
           ),
