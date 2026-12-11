@@ -1766,20 +1766,26 @@ exports.updateEmployeeStatus = async (req, res) => {
   // ================= 9. DEPARTMENT MANAGEMENT (GET, ADD, UPDATE, DELETE) =================
   async function ensureDepartmentActiveColumn() {
     try {
-      const [cols] = await db.query("SHOW COLUMNS FROM DEPARTMENT LIKE 'is_active'");
-      if (cols && cols.length > 0) return { ok: true };
-      await db.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-      return { ok: true };
-    } catch (err1) {
-      try {
-        const [cols2] = await db.query("SHOW COLUMNS FROM department LIKE 'is_active'");
-        if (cols2 && cols2.length > 0) return { ok: true };
-        await db.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-        return { ok: true };
-      } catch (err2) {
-        console.error('ensureDepartmentActiveColumn error:', err1.message, err2.message);
-        return { ok: false, error: `${err1.message} | ${err2.message}` };
+      const [tblRows] = await db.query(
+        `SELECT TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('DEPARTMENT', 'department')`
+      );
+      const baseRow = (tblRows || []).find((r) => r.TABLE_TYPE === 'BASE TABLE');
+      const viewRow = (tblRows || []).find((r) => r.TABLE_TYPE === 'VIEW');
+      const baseName = baseRow ? baseRow.TABLE_NAME : 'DEPARTMENT';
+
+      const [cols] = await db.query(`SHOW COLUMNS FROM \`${baseName}\` LIKE 'is_active'`);
+      if (!cols || cols.length === 0) {
+        await db.query(`ALTER TABLE \`${baseName}\` ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1`);
       }
+
+      if (viewRow && viewRow.TABLE_NAME !== baseName) {
+        await db.query(`CREATE OR REPLACE VIEW \`${viewRow.TABLE_NAME}\` AS SELECT * FROM \`${baseName}\``);
+      }
+      return { ok: true };
+    } catch (err) {
+      console.error('ensureDepartmentActiveColumn error:', err.message);
+      return { ok: false, error: err.message };
     }
   }
 

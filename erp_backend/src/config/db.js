@@ -133,15 +133,35 @@ async function testConnection() {
       }
     }
 
-    // Refresh uppercase view EMPLOYEE if lowercase base table employee exists (Linux MySQL)
-    try {
-      const [baseCheck] = await connection.query(
-        "SELECT TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee' LIMIT 1"
-      );
-      if (baseCheck.length > 0 && baseCheck[0].TABLE_TYPE === 'BASE TABLE') {
-        await connection.query('CREATE OR REPLACE VIEW EMPLOYEE AS SELECT * FROM employee');
-      }
-    } catch (_) {}
+    // Refresh uppercase views if lowercase base tables exist (Linux MySQL)
+    for (const pair of [
+      { lower: 'employee', upper: 'EMPLOYEE' },
+      { lower: 'department', upper: 'DEPARTMENT' },
+      { lower: 'project', upper: 'PROJECT' },
+      { lower: 'leave_request', upper: 'LEAVE_REQUEST' },
+    ]) {
+      try {
+        const [tblRows] = await connection.query(
+          `SELECT TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?)`,
+          [pair.lower, pair.upper]
+        );
+        const lowerRow = tblRows.find((r) => r.TABLE_NAME === pair.lower);
+        const upperRow = tblRows.find((r) => r.TABLE_NAME === pair.upper);
+        if (lowerRow && lowerRow.TABLE_TYPE === 'BASE TABLE' && (!upperRow || upperRow.TABLE_TYPE === 'VIEW')) {
+          if (pair.lower === 'department') {
+            try {
+              await connection.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
+            } catch (_) {}
+          }
+          await connection.query(`CREATE OR REPLACE VIEW ${pair.upper} AS SELECT * FROM ${pair.lower}`);
+        } else if (upperRow && upperRow.TABLE_TYPE === 'BASE TABLE' && pair.upper === 'DEPARTMENT') {
+          try {
+            await connection.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
 
     try {
       await connection.query("ALTER TABLE task ADD COLUMN is_private TINYINT(1) DEFAULT 0");
