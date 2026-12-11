@@ -1777,36 +1777,62 @@ exports.updateEmployeeStatus = async (req, res) => {
   exports.getDepartments = async (req, res) => {
     try {
       await ensureDepartmentActiveColumn();
-      const companyId = resolveCompanyId(req);
-      const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
-      let whereClause = '';
-      const params = [];
-      if (companyId) {
-        whereClause = includeInactive
-          ? 'WHERE d.company_id = ?'
-          : 'WHERE d.company_id = ? AND COALESCE(d.is_active, 1) = 1';
-        params.push(companyId);
-      } else {
-        whereClause = 'WHERE 1 = 0';
+      let companyId = resolveCompanyId(req);
+      if (!companyId && req.user && (req.user.userId || req.user.id)) {
+        try {
+          const [uRows] = await db.query(
+            'SELECT company_id FROM USER WHERE user_id = ? LIMIT 1',
+            [req.user.userId || req.user.id]
+          );
+          if (uRows.length > 0 && uRows[0].company_id) {
+            companyId = uRows[0].company_id;
+          }
+        } catch (_) {}
       }
-      const [departments] = await db.query(`
-        SELECT
-          d.department_id,
-          d.company_id,
-          d.name,
-          COALESCE(d.is_active, 1) AS is_active,
-          COUNT(e.employee_id) as member_count
-        FROM DEPARTMENT d
-        LEFT JOIN EMPLOYEE e ON d.department_id = e.department_id AND (e.company_id = d.company_id OR e.company_id IS NULL) AND e.status = 'active'
-        ${whereClause}
-        GROUP BY d.department_id, d.company_id, d.name, d.is_active
-        ORDER BY d.department_id ASC
-      `, params);
-
-      return res.status(200).json({ success: true, data: departments });
+      const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
+      if (!companyId) {
+        return res.status(200).json({ success: true, data: [] });
+      }
+      const whereWithActive = includeInactive
+        ? 'WHERE d.company_id = ?'
+        : 'WHERE d.company_id = ? AND COALESCE(d.is_active, 1) = 1';
+      try {
+        const [departments] = await db.query(`
+          SELECT
+            d.department_id,
+            d.company_id,
+            d.name,
+            COALESCE(d.is_active, 1) AS is_active,
+            COUNT(e.employee_id) as member_count
+          FROM DEPARTMENT d
+          LEFT JOIN EMPLOYEE e ON d.department_id = e.department_id AND (e.company_id = d.company_id OR e.company_id IS NULL) AND e.status = 'active'
+          ${whereWithActive}
+          GROUP BY d.department_id, d.company_id, d.name, d.is_active
+          ORDER BY d.department_id ASC
+        `, [companyId]);
+        return res.status(200).json({ success: true, data: departments });
+      } catch (innerErr) {
+        if (innerErr && innerErr.code === 'ER_BAD_FIELD_ERROR') {
+          const [departments] = await db.query(`
+            SELECT
+              d.department_id,
+              d.company_id,
+              d.name,
+              1 AS is_active,
+              COUNT(e.employee_id) as member_count
+            FROM DEPARTMENT d
+            LEFT JOIN EMPLOYEE e ON d.department_id = e.department_id AND (e.company_id = d.company_id OR e.company_id IS NULL) AND e.status = 'active'
+            WHERE d.company_id = ?
+            GROUP BY d.department_id, d.company_id, d.name
+            ORDER BY d.department_id ASC
+          `, [companyId]);
+          return res.status(200).json({ success: true, data: departments });
+        }
+        throw innerErr;
+      }
     } catch (error) {
       console.error('Get Departments Error:', error);
-      return res.status(200).json({ success: true, data: [] });
+      return res.status(500).json({ success: false, message: 'Failed to load departments', error: error.message });
     }
   };
 
