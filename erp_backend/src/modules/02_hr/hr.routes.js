@@ -3,7 +3,7 @@ const router = express.Router();
 const hrController = require('./hr.controller');
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() }); // File memory mein rakhega
-const { authenticate, requirePermission } = require('../../utils/auth');
+const { authenticate, requirePermission, requireSelfOrPermission } = require('../../utils/auth');
 
 const canReadStaffDirectory = requirePermission(
   'hr_view_directory',
@@ -29,7 +29,7 @@ router.post('/upload-attendance', requirePermission('attendance_import_excel', '
 router.post('/preview-attendance', requirePermission('attendance_import_excel', 'hr_manage_staff'), upload.single('file'), hrController.previewBiometricSheet);
 
 // Attendance records & manual override routes
-router.get('/attendance', requirePermission('attendance_view_logs', 'attendance_import_excel', 'hr_manage_staff'), hrController.getAttendanceRecords);
+router.get('/attendance', requireSelfOrPermission((req) => req.query && req.query.employee_id, 'attendance_view_logs', 'attendance_import_excel', 'hr_manage_staff'), hrController.getAttendanceRecords);
 router.put('/attendance/:id', requirePermission('attendance_override', 'attendance_view_logs', 'hr_manage_staff'), hrController.updateAttendanceRecord);
 
 // Attendance Settings & Auto-Recalculation Routes
@@ -76,7 +76,7 @@ router.put('/departments/:id', canManageDepartments, hrController.updateDepartme
 router.delete('/departments/:id', canManageDepartments, hrController.deleteDepartment);
 
 // Employee Full Profile & Permissions Routes
-router.get('/employees/:id/full-profile', canManageStaff, hrController.getEmployeeFullProfile);
+router.get('/employees/:id/full-profile', requireSelfOrPermission((req) => req.params && req.params.id, 'hr_manage_staff', 'hr_view_lifecycle'), hrController.getEmployeeFullProfile);
 router.put('/employees/:id/permissions', canManageStaff, hrController.updateEmployeePermissions);
 router.put('/employees/:id/lifecycle', canManageStaff, hrController.updateEmployeeLifecycle);
 router.post('/employees/:id/create-login', canManageStaff, hrController.createEmployeeLoginAccount);

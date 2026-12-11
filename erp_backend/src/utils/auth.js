@@ -73,4 +73,31 @@ function requirePermission(...keys) {
   };
 }
 
-module.exports = { authenticate, requirePermission, effectivePermissions, managerModuleFromRole };
+/** Middleware factory: allow when requesting own employee record OR any given permission key is granted. */
+function requireSelfOrPermission(getTargetEmployeeId, ...keys) {
+  const permGuard = requirePermission(...keys);
+  return async (req, res, next) => {
+    try {
+      const targetId = parseInt(getTargetEmployeeId(req), 10);
+      let selfId = req.user && req.user.employeeId;
+      if (!selfId && req.user && req.user.userId && req.user.companyId) {
+        try {
+          const [rows] = await db.query(
+            'SELECT employee_id FROM EMPLOYEE WHERE user_id = ? AND company_id = ? LIMIT 1',
+            [req.user.userId, req.user.companyId]
+          );
+          if (rows && rows.length > 0) selfId = rows[0].employee_id;
+        } catch (_) {}
+      }
+      if (selfId && !isNaN(targetId) && targetId > 0 && Number(selfId) === targetId) {
+        req.permissions = await effectivePermissions(req);
+        return next();
+      }
+      return permGuard(req, res, next);
+    } catch (err) {
+      return res.status(500).json({ success: false, message: 'Permission check failed.' });
+    }
+  };
+}
+
+module.exports = { authenticate, requirePermission, requireSelfOrPermission, effectivePermissions, managerModuleFromRole };
