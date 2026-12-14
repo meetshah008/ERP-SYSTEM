@@ -366,8 +366,8 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
 
     const grossEarnings = round2(monthlyGross + otAmount + bonusAmount + arrearsAmount + manualAdjustment);
 
-       // Read statutory deductions from Admin-managed Salary Rules & Rates (statutory_settings)
-       const [[sSet]] = await conn.query('SELECT * FROM statutory_settings WHERE company_id = ? LIMIT 1', [companyId]);
+//       // Read statutory deductions from Admin-managed Salary Rules & Rates (statutory_settings)
+//       const [[sSet]] = await conn.query('SELECT * FROM statutory_settings WHERE company_id = ? LIMIT 1', [companyId]);
 
        const pfBase = Math.min(basic, num(sSet?.pf_wage_ceiling || 15000));
        const pfEmployee = (sSet?.pf_enabled && emp.pf_applicable)
@@ -863,7 +863,69 @@ exports.recordPayment = async (req, res) => {
   }
 };
 
-// 10. GET /api/payroll/processing/payslip/:runEmpId (JSON + printable HTML)
+//// 10. GET /api/payroll/processing/payslip/:runEmpId (JSON + printable HTML)
+//exports.getPayslip = async (req, res) => {
+//  const companyId = companyIdOf(req);
+//  try {
+//    const runEmpId = parseInt(req.params.runEmpId, 10);
+//    const [[row]] = await db.query(
+//      `SELECT pre.*, r.run_code, r.pay_year, r.pay_month, r.period_start, r.period_end, r.status AS run_status,
+//              e.emp_code, e.full_name, e.designation,
+//              c.name AS company_name
+//       FROM payroll_run_employees pre
+//       JOIN payroll_runs r ON r.run_id = pre.run_id
+//       JOIN EMPLOYEE e ON e.employee_id = pre.employee_id
+//       LEFT JOIN COMPANY c ON c.company_id = pre.company_id
+//       WHERE pre.run_emp_id = ? AND pre.company_id = ? LIMIT 1`,
+//      [runEmpId, companyId]
+//    );
+//    if (!row) return res.status(404).json({ success: false, message: 'Payslip not found.' });
+//    if (!['APPROVED', 'PAID', 'LOCKED'].includes(row.run_status)) {
+//      return res.status(400).json({ success: false, message: 'Payslip is available only after payroll approval.' });
+//    }
+//    return res.status(200).json({ success: true, data: row });
+//  } catch (err) {
+//    return fail(res, err, 'getPayslip');
+//  }
+//};
+
+// Converts the snapshot JSON string into clean earnings and deductions lists
+function buildPayslipLines(snapshotJson) {
+  let snap = {};
+  try { snap = JSON.parse(snapshotJson || '{}'); } catch (_) {}
+  const e = snap.earnings || {};
+  const d = snap.deductions || {};
+  const add = (list, name, amount) => {
+    const a = round2(amount);
+    if (a > 0) list.push({ name, amount: a });
+  };
+
+  const earnings = [];
+  add(earnings, 'Basic', e.basic);
+  add(earnings, 'HRA', e.hra);
+  add(earnings, 'DA', e.da);
+  add(earnings, 'Conveyance', e.conveyance);
+  (e.custom_allowances || []).forEach((c) => add(earnings, c.name || c.label || 'Allowance', c.amount));
+  add(earnings, 'Special Allowance', e.special_allowance);
+  (e.other_earnings || []).forEach((c) => add(earnings, c.name, c.amount));
+  add(earnings, 'Overtime', e.overtime_amount);
+  add(earnings, 'Bonus', e.bonus_amount);
+  add(earnings, 'Arrears', e.arrears_amount);
+  add(earnings, 'Adjustment', e.manual_adjustment);
+
+  const deductions = [];
+  add(deductions, 'Leave / Attendance deduction', d.unpaid_leave_and_attendance);
+  add(deductions, 'PF (Employee)', d.pf_employee);
+  add(deductions, 'ESI (Employee)', d.esi_employee);
+  add(deductions, 'Professional Tax', d.pt_amount);
+  add(deductions, 'TDS', d.tds_amount);
+  add(deductions, 'Advance / Loan recovery', d.loan_advance_recovery);
+  (d.other_deductions || []).forEach((c) => add(deductions, c.name, c.amount));
+
+  return { earnings, deductions };
+}
+
+// 10. GET /api/payroll/processing/payslip/:runEmpId
 exports.getPayslip = async (req, res) => {
   const companyId = companyIdOf(req);
   try {
@@ -871,6 +933,7 @@ exports.getPayslip = async (req, res) => {
     const [[row]] = await db.query(
       `SELECT pre.*, r.run_code, r.pay_year, r.pay_month, r.period_start, r.period_end, r.status AS run_status,
               e.emp_code, e.full_name, e.designation,
+              e.bank_name, e.bank_account_no, e.bank_ifsc,
               c.name AS company_name
        FROM payroll_run_employees pre
        JOIN payroll_runs r ON r.run_id = pre.run_id
@@ -883,7 +946,21 @@ exports.getPayslip = async (req, res) => {
     if (!['APPROVED', 'PAID', 'LOCKED'].includes(row.run_status)) {
       return res.status(400).json({ success: false, message: 'Payslip is available only after payroll approval.' });
     }
-    return res.status(200).json({ success: true, data: row });
+
+    const { earnings, deductions } = buildPayslipLines(row.breakup_snapshot_json);
+    const acct = String(row.bank_account_no || '');
+    const bankMasked = acct ? 'XXXX' + acct.slice(-4) : '-';
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...row,
+        bank_account_no: undefined,      // poora number bahar nahi bhejna
+        bank_account_masked: bankMasked,
+        earnings_lines: earnings,
+        deduction_lines: deductions
+      }
+    });
   } catch (err) {
     return fail(res, err, 'getPayslip');
   }

@@ -72,6 +72,9 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   final _emergencyContactController = TextEditingController();
   final _aadharController = TextEditingController();
   final _panController = TextEditingController();
+  final _bankNameController = TextEditingController();
+  final _bankAccountController = TextEditingController();
+  final _bankIfscController = TextEditingController();
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _addressController = TextEditingController();
@@ -137,24 +140,6 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     }
   }
 
-  /* HR Category disabled
-  Future<void> _fetchHrCategories() async {
-    try {
-      final res = await ApiClient.get(
-        Uri.parse('${ApiClient.apiHost}/api/hr/categories?status=ACTIVE'),
-      );
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body);
-        if (mounted) {
-          setState(() {
-            _hrCategories = (body['data'] as List?) ?? [];
-          });
-        }
-      }
-    } catch (_) {}
-  }
-  */
-
   Future<void> _fetchSalaryTemplates() async {
     setState(() => _loadingTemplates = true);
     try {
@@ -193,6 +178,9 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     _emergencyContactController.dispose();
     _aadharController.dispose();
     _panController.dispose();
+    _bankNameController.dispose();
+    _bankAccountController.dispose();
+    _bankIfscController.dispose();
     _cityController.dispose();
     _stateController.dispose();
     _addressController.dispose();
@@ -510,6 +498,9 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         'pan_number': _panController.text
             .trim()
             .isEmpty ? null : _panController.text.trim().toUpperCase(),
+        'bank_name': _bankNameController.text.trim().isEmpty ? null : _bankNameController.text.trim(),
+        'bank_account_no': _bankAccountController.text.trim().isEmpty ? null : _bankAccountController.text.trim(),
+        'bank_ifsc': _bankIfscController.text.trim().isEmpty ? null : _bankIfscController.text.trim().toUpperCase(),
         'city': _cityController.text
             .trim()
             .isEmpty ? null : _cityController.text.trim(),
@@ -1109,23 +1100,23 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         return '';
     }
   }
-
-  String _getTabTitle(int index) {
-    switch (index) {
-      case 0:
-        return 'Personal Identity & Residential Details';
-      case 1:
-        return 'Company & Department Credentials';
-      case 2:
-        return 'Leave Policy & Salary Deductions';
-      case 3:
-        return 'Salary Template & Structure';
-      case 4:
-        return 'ERP Login Account Creation';
-      default:
-        return '';
-    }
-  }
+// 
+//   String _getTabTitle(int index) {
+//     switch (index) {
+//       case 0:
+//         return 'Personal Identity & Residential Details';
+//       case 1:
+//         return 'Company & Department Credentials';
+//       case 2:
+//         return 'Leave Policy & Salary Deductions';
+//       case 3:
+//         return 'Salary Template & Structure';
+//       case 4:
+//         return 'ERP Login Account Creation';
+//       default:
+//         return '';
+//     }
+//   }
 
   // ================= 2. TOP OPTIONS BAR (4 STEPS) =================
   Widget _buildTopOptionsBar(bool isDark, bool isMobile) {
@@ -2705,6 +2696,77 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                 }
                 return null;
               },
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        // Bank Name Field
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildLabel('Bank Name', isDark),
+            TextFormField(
+              controller: _bankNameController,
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontSize: 13.5,
+              ),
+              decoration: _inputDecoration(
+                  'e.g. HDFC Bank', Icons.account_balance_outlined, isDark),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // Bank Account Number Field
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildLabel('Bank Account Number', isDark),
+            TextFormField(
+              controller: _bankAccountController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+              ],
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontSize: 13.5,
+                fontFamily: 'monospace',
+                letterSpacing: 0.5,
+              ),
+              decoration: _inputDecoration(
+                  'Enter Bank Account Number', Icons.numbers_rounded, isDark),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // IFSC Code Field
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildLabel('IFSC Code', isDark, tag: '11-CHAR'),
+            TextFormField(
+              controller: _bankIfscController,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+                LengthLimitingTextInputFormatter(11),
+                TextInputFormatter.withFunction(
+                      (oldValue, newValue) => newValue.copyWith(
+                    text: newValue.text.toUpperCase(),
+                  ),
+                ),
+              ],
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                fontSize: 13.5,
+                fontFamily: 'monospace',
+                letterSpacing: 0.5,
+              ),
+              decoration: _inputDecoration(
+                  'e.g. HDFC0001234', Icons.qr_code_rounded, isDark),
             ),
           ],
         ),

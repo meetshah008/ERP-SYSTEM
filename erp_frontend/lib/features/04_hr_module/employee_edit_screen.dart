@@ -78,9 +78,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   final _emergencyContactController = TextEditingController();
   final _aadharController = TextEditingController();
   final _panController = TextEditingController();
+  final _bankNameController = TextEditingController();
+  final _bankAccountController = TextEditingController();
+  final _bankIfscController = TextEditingController();
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _addressController = TextEditingController();
+
 
   // ================= 2. COMPANY DETAILS =================
   int? _selectedDepartmentId;
@@ -212,6 +216,9 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         emp['emergency_contact']?.toString() ?? '';
     _aadharController.text = emp['aadhar_number']?.toString() ?? '';
     _panController.text = emp['pan_number']?.toString() ?? '';
+    _bankNameController.text = emp['bank_name']?.toString() ?? '';
+    _bankAccountController.text = emp['bank_account_no']?.toString() ?? '';
+    _bankIfscController.text = emp['bank_ifsc']?.toString() ?? '';
     _addressController.text = emp['address']?.toString() ?? '';
     _cityController.text = emp['city']?.toString() ?? '';
     _stateController.text = emp['state']?.toString() ?? '';
@@ -365,6 +372,9 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     _emergencyContactController.dispose();
     _aadharController.dispose();
     _panController.dispose();
+    _bankNameController.dispose();
+    _bankAccountController.dispose();
+    _bankIfscController.dispose();
     _cityController.dispose();
     _stateController.dispose();
     _addressController.dispose();
@@ -421,6 +431,9 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'pan_number': _panController.text.trim().isEmpty
             ? null
             : _panController.text.trim(),
+        'bank_name': _bankNameController.text.trim().isEmpty ? null : _bankNameController.text.trim(),
+        'bank_account_no': _bankAccountController.text.trim().isEmpty ? null : _bankAccountController.text.trim(),
+        'bank_ifsc': _bankIfscController.text.trim().isEmpty ? null : _bankIfscController.text.trim().toUpperCase(),
         'address': _addressController.text.trim().isEmpty
             ? null
             : _addressController.text.trim(),
@@ -1422,6 +1435,39 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 hint: 'e.g. ABCDE1234F',
               ),
               isMobile: isMobile,
+            ),
+            const SizedBox(height: 14),
+            _buildResponsiveRow(
+              first: _buildTextField(
+                label: 'Bank Name',
+                controller: _bankNameController,
+                icon: Icons.account_balance_outlined,
+                isDark: isDark,
+                hint: 'e.g. HDFC Bank',
+              ),
+              second: _buildTextField(
+                label: 'Bank Account Number',
+                controller: _bankAccountController,
+                icon: Icons.numbers_rounded,
+                isDark: isDark,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                hint: 'e.g. 50100234567890',
+              ),
+              isMobile: isMobile,
+            ),
+            const SizedBox(height: 14),
+            _buildTextField(
+              label: 'IFSC Code',
+              controller: _bankIfscController,
+              icon: Icons.qr_code_rounded,
+              isDark: isDark,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(11),
+              ],
+              hint: 'e.g. HDFC0001234',
             ),
           ],
         ),

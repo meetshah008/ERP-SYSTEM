@@ -25,13 +25,12 @@ import '../05_tasks/task_review_screen.dart';
 import '../04_hr_module/employee_details_screen.dart';
 import '../04_hr_module/salary_increment_screen.dart';
 import '../04_hr_module/departments_screen.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform, debugPrint;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import '../../core/widgets/expandable_nav_bar.dart';
 import '../../core/navigation/app_navigation.dart';
 import '../../core/widgets/permission_sidebar.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../04_hr_module/attendance_settings_screen.dart';
-import '../06_finance/finance_screen.dart';
 import '../06_finance/finance_hub_screen.dart';
 import 'requests_screen.dart';
 import '../06_finance/bank_expenses/quick_bank_expense_tab.dart';
@@ -42,7 +41,7 @@ import '../06_finance/salary_payroll/payroll_processing_screen.dart';
 import '../06_finance/salary_payroll/salary_payments_screen.dart';
 import '../06_finance/salary_templates/salary_templates_screen.dart';
 import 'my_portal_screen.dart';
-// import '../04_hr_module/hr_category_master_screen.dart'; // HR Category disabled
+import '../06_finance/chart_of_accounts/chart_of_accounts_screen.dart';
 /// Dashboard cards are a company-wide overview, so they never send
 /// role/employee narrowing filters. Those filters belong to the detailed
 /// Projects/Tasks screens; sending them here made every non-admin role's
@@ -180,7 +179,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<dynamic> _employees = [];
   List<dynamic> _departments = [];
   List<dynamic> _pendingApprovals = [];
-  bool _isLoadingDepts = true;
   int _totalProjects = 0;
   int _pendingProjects = 0;
   int _completedProjects = 0;
@@ -924,15 +922,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                             _selectedMenu = isAdminUser ? 'Requests' : 'My Portal';
                                             _selectedSubMenu = '';
                                           });
-                                        } else if (type == 'TASK_REVIEW_REQUEST' || type == 'TASK_REVIEW_ASSIGNED') {
+                                        } else if (type == 'TASK_REVIEW_REQUEST' ||
+                                            type == 'TASK_REVIEW_ASSIGNED' ||
+                                            type == 'TASK_REVIEW') {
                                           _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review');
-                                        } else if (type == 'TASK_ASSIGNED') {
+                                        } else if (type == 'TASK_ASSIGNED' || type == 'TASK_APPROVED') {
                                           if (_hasPermission('tasks_view') ||
+                                              _hasPermission('tasks_view_all_general') ||
                                               _hasPermission('tasks_create_assign')) {
                                             _openWorkspaceModule('General Tasks');
                                           } else {
                                             _openWorkspaceModule('Projects & Tasks');
                                           }
+                                        } else if (type == 'PROJECT_ASSIGNED') {
+                                          _openWorkspaceModule('Projects & Tasks');
                                         }
                                       }
                                     },
@@ -1959,6 +1962,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Bank & Expenses',
                               onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Bank & Expenses'),
                             ),
+                          if (_hasPermission('finance_view_reports') ||
+                              _hasPermission('finance_manage_accounts') ||
+                              _hasPermission('finance_create_voucher'))
+                            _buildSubNavItem(
+                              Icons.account_tree_outlined,
+                              'Chart of Accounts',
+                              isSelected: _selectedMenu == 'Accounts & Finance' &&
+                                  _selectedSubMenu == 'Chart of Accounts',
+                              onTap: () => _openWorkspaceModule(
+                                'Accounts & Finance',
+                                subMenu: 'Chart of Accounts',
+                              ),
+                            ),
                           if (_hasPermission('salary_calc_view'))
                             _buildSubNavItem(
                               Icons.calculate_outlined,
@@ -2052,7 +2068,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     bool showDot = false,
   }) {
     final isExpanded = _expandedNavGroups.contains(title);
-    const isSelected = false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2072,35 +2087,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: isSelected
-                    ? EnterpriseColors.emerald
-                    : Colors.transparent,
+                color: Colors.transparent,
                 borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                border: Border.all(
-                  color: isSelected
-                      ? EnterpriseColors.emeraldDeep
-                      : Colors.transparent,
-                ),
+                border: Border.all(color: Colors.transparent),
               ),
               child: Row(
                 children: [
                   Icon(
                     icon,
                     size: 19,
-                    color: isSelected
-                        ? Colors.white
-                        : EnterpriseColors.sidebarMuted,
+                    color: EnterpriseColors.sidebarMuted,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       title,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected
-                            ? Colors.white
-                            : EnterpriseColors.sidebarMuted,
+                        fontWeight: FontWeight.w500,
+                        color: EnterpriseColors.sidebarMuted,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -2121,9 +2126,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           ? Icons.keyboard_arrow_down_rounded
                           : Icons.keyboard_arrow_right_rounded,
                       size: 18,
-                      color: isSelected
-                          ? Colors.white
-                          : EnterpriseColors.sidebarMuted,
+                      color: EnterpriseColors.sidebarMuted,
                     ),
                 ],
               ),
@@ -2371,8 +2374,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             return const SalaryTemplatesScreen();
           case 'Salary Components':
             return const SalaryComponentsScreen();
-          // case 'HR Category Master':
-          //   return const HrCategoryMasterScreen();
           default:
             if (!isDesktop) {
               return _buildMobileHrHub();
@@ -2461,6 +2462,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
               ),
             );
+          case 'Chart of Accounts':
+            return const ChartOfAccountsScreen();
           case 'Salary Calculation':
             if (!_hasPermission('salary_calc_view')) {
               return _buildAccessDeniedView('Salary Calculation');
@@ -3660,8 +3663,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           badge: _pendingTasksCount > 0
               ? (_pendingTasksCount > 99 ? '99+' : '$_pendingTasksCount')
               : null,
-          onTap: () =>
-              setState(() => _selectedMenu = 'Projects & Tasks'),
+          onTap: () => _pushInWorkspace(
+            const ProjectTasksScreen(
+              key: ValueKey('project_tasks_projects_view'),
+              initialTopView: 0,
+            ),
+          ),
         ),
       );
     }
@@ -3674,7 +3681,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           icon: Icons.list_alt_rounded,
           color: const Color(0xFF0284C7),
           isDark: isDark,
-          onTap: () => _openWorkspaceModule('General Tasks'),
+          onTap: () => _pushInWorkspace(
+            const ProjectTasksScreen(
+              key: ValueKey('project_tasks_general_view'),
+              initialTopView: 1,
+            ),
+          ),
         ),
       );
     }
@@ -3685,7 +3697,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           icon: Icons.checklist_rounded,
           color: const Color(0xFF059669),
           isDark: isDark,
-          onTap: () => _openWorkspaceModule('Personal Tasks'),
+          onTap: () => _pushInWorkspace(
+            const ProjectTasksScreen(
+              key: ValueKey('project_tasks_personal_view'),
+              initialTopView: 2,
+            ),
+          ),
         ),
       );
     }
@@ -3697,7 +3714,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           color: const Color(0xFF7C3AED),
           isDark: isDark,
           badge: _hasReviewTaskDot ? '•' : null,
-          onTap: () => _openWorkspaceModule('Projects & Tasks', subMenu: 'Task Review'),
+          onTap: () => _pushInWorkspace(
+            TaskReviewScreen(onReviewChanged: _fetchNotifications),
+          ),
         ),
       );
     }
@@ -4700,598 +4719,598 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // Add / Edit Department Sub-Dialog with Real-Time Staff Member Assignment
-  void _openAddEditDeptDialog(Map<String, dynamic>? deptToEdit, StateSetter setParentModalState) async {
-    if (!_hasPermission('hr_manage_departments')) return;
+//   void _openAddEditDeptDialog(Map<String, dynamic>? deptToEdit, StateSetter setParentModalState) async {
+//     if (!_hasPermission('hr_manage_departments')) return;
     // 1. Fetch latest employees from backend to ensure up-to-date staff list
-    try {
-      final empRes = await ApiClient.get(Uri.parse('$_apiHost/api/hr/employees'));
-      if (empRes.statusCode == 200) {
-        final empData = jsonDecode(empRes.body);
-        if (empData['success'] == true && empData['data'] is List) {
-          _employees = empData['data'];
-        }
-      }
-    } catch (_) {}
-
-    if (!mounted) return;
-
-    final isEditing = deptToEdit != null;
-    final nameCtrl = TextEditingController(text: isEditing ? (deptToEdit['name'] ?? '') : '');
-    final searchCtrl = TextEditingController();
-
-    final targetDeptId = isEditing ? int.tryParse(deptToEdit['department_id']?.toString() ?? '') : null;
-    final targetDeptName = isEditing ? (deptToEdit['name'] ?? '').toString().trim().toLowerCase() : '';
-
+//     try {
+//       final empRes = await ApiClient.get(Uri.parse('$_apiHost/api/hr/employees'));
+//       if (empRes.statusCode == 200) {
+//         final empData = jsonDecode(empRes.body);
+//         if (empData['success'] == true && empData['data'] is List) {
+//           _employees = empData['data'];
+//         }
+//       }
+//     } catch (_) {}
+// 
+//     if (!mounted) return;
+// 
+//     final isEditing = deptToEdit != null;
+//     final nameCtrl = TextEditingController(text: isEditing ? (deptToEdit['name'] ?? '') : '');
+//     final searchCtrl = TextEditingController();
+// 
+//     final targetDeptId = isEditing ? int.tryParse(deptToEdit['department_id']?.toString() ?? '') : null;
+//     final targetDeptName = isEditing ? (deptToEdit['name'] ?? '').toString().trim().toLowerCase() : '';
+// 
     // Pre-populate selected members currently assigned to this department
-    final Set<int> selectedMemberIds = {};
-    if (isEditing) {
-      for (var emp in _employees) {
-        final empId = int.tryParse(emp['employee_id']?.toString() ?? '');
-        final empDeptId = int.tryParse(emp['department_id']?.toString() ?? '');
-        final empDeptName = (emp['department_name'] ?? '').toString().trim().toLowerCase();
-
-        if (empId != null) {
-          if (targetDeptId != null && empDeptId == targetDeptId) {
-            selectedMemberIds.add(empId);
-          } else if (targetDeptName.isNotEmpty && empDeptName == targetDeptName) {
-            selectedMemberIds.add(empId);
-          }
-        }
-      }
-    }
-
-    bool isSaving = false;
-    String filterQuery = '';
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final isDark = ThemeController.isDarkMode.value;
-          final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
-          final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
-          final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-          final listBg = isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0xFFF8FAFC);
-
-          final filteredEmployees = _employees.where((emp) {
-            if (filterQuery.isEmpty) return true;
-            final q = filterQuery.toLowerCase();
-            final name = (emp['full_name'] ?? '').toString().toLowerCase();
-            final code = (emp['emp_code'] ?? '').toString().toLowerCase();
-            final desig = (emp['designation'] ?? '').toString().toLowerCase();
-            return name.contains(q) || code.contains(q) || desig.contains(q);
-          }).toList();
-
-          final allFilteredSelected = filteredEmployees.isNotEmpty &&
-              filteredEmployees.every((e) => selectedMemberIds.contains(int.tryParse(e['employee_id']?.toString() ?? '')));
-
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            child: Container(
-              width: 540,
-              constraints: const BoxConstraints(maxHeight: 680),
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: dialogBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: cardBorder, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.1),
-                    blurRadius: 26,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+//     final Set<int> selectedMemberIds = {};
+//     if (isEditing) {
+//       for (var emp in _employees) {
+//         final empId = int.tryParse(emp['employee_id']?.toString() ?? '');
+//         final empDeptId = int.tryParse(emp['department_id']?.toString() ?? '');
+//         final empDeptName = (emp['department_name'] ?? '').toString().trim().toLowerCase();
+// 
+//         if (empId != null) {
+//           if (targetDeptId != null && empDeptId == targetDeptId) {
+//             selectedMemberIds.add(empId);
+//           } else if (targetDeptName.isNotEmpty && empDeptName == targetDeptName) {
+//             selectedMemberIds.add(empId);
+//           }
+//         }
+//       }
+//     }
+// 
+//     bool isSaving = false;
+//     String filterQuery = '';
+// 
+//     showDialog(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (ctx) => StatefulBuilder(
+//         builder: (dialogCtx, setDialogState) {
+//           final isDark = ThemeController.isDarkMode.value;
+//           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+//           final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
+//           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+//           final textSub = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+//           final listBg = isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0xFFF8FAFC);
+// 
+//           final filteredEmployees = _employees.where((emp) {
+//             if (filterQuery.isEmpty) return true;
+//             final q = filterQuery.toLowerCase();
+//             final name = (emp['full_name'] ?? '').toString().toLowerCase();
+//             final code = (emp['emp_code'] ?? '').toString().toLowerCase();
+//             final desig = (emp['designation'] ?? '').toString().toLowerCase();
+//             return name.contains(q) || code.contains(q) || desig.contains(q);
+//           }).toList();
+// 
+//           final allFilteredSelected = filteredEmployees.isNotEmpty &&
+//               filteredEmployees.every((e) => selectedMemberIds.contains(int.tryParse(e['employee_id']?.toString() ?? '')));
+// 
+//           return Dialog(
+//             backgroundColor: Colors.transparent,
+//             insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+//             child: Container(
+//               width: 540,
+//               constraints: const BoxConstraints(maxHeight: 680),
+//               padding: const EdgeInsets.all(22),
+//               decoration: BoxDecoration(
+//                 color: dialogBg,
+//                 borderRadius: BorderRadius.circular(20),
+//                 border: Border.all(color: cardBorder, width: 1.2),
+//                 boxShadow: [
+//                   BoxShadow(
+//                     color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.1),
+//                     blurRadius: 26,
+//                     offset: const Offset(0, 10),
+//                   ),
+//                 ],
+//               ),
+//               child: Column(
+//                 mainAxisSize: MainAxisSize.min,
+//                 crossAxisAlignment: CrossAxisAlignment.start,
+//                 children: [
                   // Dialog Header
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF059669).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          isEditing ? Icons.edit_note_rounded : Icons.domain_add_rounded,
-                          color: const Color(0xFF059669),
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isEditing ? 'Edit Department & Staff' : 'Create New Department',
-                              style: TextStyle(color: textTitle, fontSize: 17, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isEditing
-                                  ? 'Update department name and allocate team members'
-                                  : 'Name the department and assign initial team members',
-                              style: TextStyle(color: textSub, fontSize: 11.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.close_rounded, color: textSub, size: 20),
-                        onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-
+//                   Row(
+//                     children: [
+//                       Container(
+//                         padding: const EdgeInsets.all(10),
+//                         decoration: BoxDecoration(
+//                           color: const Color(0xFF059669).withValues(alpha: 0.15),
+//                           borderRadius: BorderRadius.circular(12),
+//                         ),
+//                         child: Icon(
+//                           isEditing ? Icons.edit_note_rounded : Icons.domain_add_rounded,
+//                           color: const Color(0xFF059669),
+//                           size: 24,
+//                         ),
+//                       ),
+//                       const SizedBox(width: 14),
+//                       Expanded(
+//                         child: Column(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             Text(
+//                               isEditing ? 'Edit Department & Staff' : 'Create New Department',
+//                               style: TextStyle(color: textTitle, fontSize: 17, fontWeight: FontWeight.bold),
+//                             ),
+//                             const SizedBox(height: 2),
+//                             Text(
+//                               isEditing
+//                                   ? 'Update department name and allocate team members'
+//                                   : 'Name the department and assign initial team members',
+//                               style: TextStyle(color: textSub, fontSize: 11.5),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                       IconButton(
+//                         icon: Icon(Icons.close_rounded, color: textSub, size: 20),
+//                         onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
+//                       ),
+//                     ],
+//                   ),
+//                   const SizedBox(height: 18),
+//                   const Divider(height: 1),
+//                   const SizedBox(height: 16),
+// 
                   // Department Name Input
-                  Text(
-                    'Department Name',
-                    style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: nameCtrl,
-                    enabled: !isSaving,
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Quality Control, Finance, R&D',
-                      hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 13),
-                      prefixIcon: const Icon(Icons.apartment_rounded, color: Color(0xFF7C3AED), size: 19),
-                      filled: true,
-                      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5)),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
+//                   Text(
+//                     'Department Name',
+//                     style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
+//                   ),
+//                   const SizedBox(height: 6),
+//                   TextField(
+//                     controller: nameCtrl,
+//                     enabled: !isSaving,
+//                     decoration: InputDecoration(
+//                       hintText: 'e.g. Quality Control, Finance, R&D',
+//                       hintStyle: TextStyle(color: textSub.withValues(alpha: 0.7), fontSize: 13),
+//                       prefixIcon: const Icon(Icons.apartment_rounded, color: Color(0xFF7C3AED), size: 19),
+//                       filled: true,
+//                       fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9),
+//                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+//                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+//                       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
+//                       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5)),
+//                     ),
+//                   ),
+//                   const SizedBox(height: 16),
+// 
                   // Members Header & Quick Select
-                  Row(
-                    children: [
-                      const Icon(Icons.people_alt_rounded, color: Color(0xFF2563EB), size: 18),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Assigned Staff Members',
-                        style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${selectedMemberIds.length} Selected',
-                          style: const TextStyle(color: Color(0xFF2563EB), fontSize: 11, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const Spacer(),
-                      if (filteredEmployees.isNotEmpty)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed: isSaving
-                              ? null
-                              : () {
-                                  setDialogState(() {
-                                    if (allFilteredSelected) {
-                                      for (var e in filteredEmployees) {
-                                        final eid = int.tryParse(e['employee_id']?.toString() ?? '');
-                                        if (eid != null) selectedMemberIds.remove(eid);
-                                      }
-                                    } else {
-                                      for (var e in filteredEmployees) {
-                                        final eid = int.tryParse(e['employee_id']?.toString() ?? '');
-                                        if (eid != null) selectedMemberIds.add(eid);
-                                      }
-                                    }
-                                  });
-                                },
-                          child: Text(
-                            allFilteredSelected ? 'Clear All' : 'Select All',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-
+//                   Row(
+//                     children: [
+//                       const Icon(Icons.people_alt_rounded, color: Color(0xFF2563EB), size: 18),
+//                       const SizedBox(width: 8),
+//                       Text(
+//                         'Assigned Staff Members',
+//                         style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
+//                       ),
+//                       const SizedBox(width: 8),
+//                       Container(
+//                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+//                         decoration: BoxDecoration(
+//                           color: const Color(0xFF2563EB).withValues(alpha: 0.12),
+//                           borderRadius: BorderRadius.circular(12),
+//                         ),
+//                         child: Text(
+//                           '${selectedMemberIds.length} Selected',
+//                           style: const TextStyle(color: Color(0xFF2563EB), fontSize: 11, fontWeight: FontWeight.bold),
+//                         ),
+//                       ),
+//                       const Spacer(),
+//                       if (filteredEmployees.isNotEmpty)
+//                         TextButton(
+//                           style: TextButton.styleFrom(
+//                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+//                             minimumSize: Size.zero,
+//                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+//                           ),
+//                           onPressed: isSaving
+//                               ? null
+//                               : () {
+//                                   setDialogState(() {
+//                                     if (allFilteredSelected) {
+//                                       for (var e in filteredEmployees) {
+//                                         final eid = int.tryParse(e['employee_id']?.toString() ?? '');
+//                                         if (eid != null) selectedMemberIds.remove(eid);
+//                                       }
+//                                     } else {
+//                                       for (var e in filteredEmployees) {
+//                                         final eid = int.tryParse(e['employee_id']?.toString() ?? '');
+//                                         if (eid != null) selectedMemberIds.add(eid);
+//                                       }
+//                                     }
+//                                   });
+//                                 },
+//                           child: Text(
+//                             allFilteredSelected ? 'Clear All' : 'Select All',
+//                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+//                           ),
+//                         ),
+//                     ],
+//                   ),
+//                   const SizedBox(height: 8),
+// 
                   // Mini Search Bar for Staff
-                  TextField(
-                    controller: searchCtrl,
-                    enabled: !isSaving,
-                    onChanged: (val) => setDialogState(() => filterQuery = val.trim()),
-                    decoration: InputDecoration(
-                      hintText: 'Search staff by name, code or designation...',
-                      hintStyle: TextStyle(color: textSub.withValues(alpha: 0.6), fontSize: 12),
-                      prefixIcon: Icon(Icons.search_rounded, color: textSub, size: 18),
-                      isDense: true,
-                      filled: true,
-                      fillColor: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.2)),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
+//                   TextField(
+//                     controller: searchCtrl,
+//                     enabled: !isSaving,
+//                     onChanged: (val) => setDialogState(() => filterQuery = val.trim()),
+//                     decoration: InputDecoration(
+//                       hintText: 'Search staff by name, code or designation...',
+//                       hintStyle: TextStyle(color: textSub.withValues(alpha: 0.6), fontSize: 12),
+//                       prefixIcon: Icon(Icons.search_rounded, color: textSub, size: 18),
+//                       isDense: true,
+//                       filled: true,
+//                       fillColor: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+//                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+//                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
+//                       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cardBorder)),
+//                       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.2)),
+//                     ),
+//                   ),
+//                   const SizedBox(height: 8),
+// 
                   // Scrollable Member Checklist
-                  Flexible(
-                    child: Container(
-                      constraints: const BoxConstraints(maxHeight: 250, minHeight: 120),
-                      decoration: BoxDecoration(
-                        color: listBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: _employees.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16.0),
-                                child: Text('No active employees found in system.\nAdd employees in HR Management first.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(color: textSub, fontSize: 12)),
-                              ),
-                            )
-                          : filteredEmployees.isEmpty
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(16.0),
-                                    child: Text('No employees match "$filterQuery"',
-                                        style: TextStyle(color: textSub, fontSize: 12)),
-                                  ),
-                                )
-                              : ListView.separated(
-                                  shrinkWrap: true,
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
-                                  itemCount: filteredEmployees.length,
-                                  separatorBuilder: (_, __) => Divider(height: 1, color: cardBorder.withValues(alpha: 0.4)),
-                                  itemBuilder: (context, idx) {
-                                    final emp = filteredEmployees[idx];
-                                    final empId = int.tryParse(emp['employee_id']?.toString() ?? '') ?? 0;
-                                    final isSelected = selectedMemberIds.contains(empId);
-                                    final empDeptName = (emp['department_name'] ?? '').toString().trim();
-                                    final isCurrentlyInThisDept = isEditing &&
-                                        ((targetDeptId != null && int.tryParse(emp['department_id']?.toString() ?? '') == targetDeptId) ||
-                                            (targetDeptName.isNotEmpty && empDeptName.toLowerCase() == targetDeptName));
-
-                                    return InkWell(
-                                      borderRadius: BorderRadius.circular(8),
-                                      onTap: isSaving
-                                          ? null
-                                          : () {
-                                              setDialogState(() {
-                                                if (isSelected) {
-                                                  selectedMemberIds.remove(empId);
-                                                } else {
-                                                  selectedMemberIds.add(empId);
-                                                }
-                                              });
-                                            },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                        child: Row(
-                                          children: [
+//                   Flexible(
+//                     child: Container(
+//                       constraints: const BoxConstraints(maxHeight: 250, minHeight: 120),
+//                       decoration: BoxDecoration(
+//                         color: listBg,
+//                         borderRadius: BorderRadius.circular(12),
+//                         border: Border.all(color: cardBorder),
+//                       ),
+//                       child: _employees.isEmpty
+//                           ? Center(
+//                               child: Padding(
+//                                 padding: const EdgeInsets.all(16.0),
+//                                 child: Text('No active employees found in system.\nAdd employees in HR Management first.',
+//                                     textAlign: TextAlign.center,
+//                                     style: TextStyle(color: textSub, fontSize: 12)),
+//                               ),
+//                             )
+//                           : filteredEmployees.isEmpty
+//                               ? Center(
+//                                   child: Padding(
+//                                     padding: const EdgeInsets.all(16.0),
+//                                     child: Text('No employees match "$filterQuery"',
+//                                         style: TextStyle(color: textSub, fontSize: 12)),
+//                                   ),
+//                                 )
+//                               : ListView.separated(
+//                                   shrinkWrap: true,
+//                                   padding: const EdgeInsets.symmetric(vertical: 4),
+//                                   itemCount: filteredEmployees.length,
+//                                   separatorBuilder: (_, __) => Divider(height: 1, color: cardBorder.withValues(alpha: 0.4)),
+//                                   itemBuilder: (context, idx) {
+//                                     final emp = filteredEmployees[idx];
+//                                     final empId = int.tryParse(emp['employee_id']?.toString() ?? '') ?? 0;
+//                                     final isSelected = selectedMemberIds.contains(empId);
+//                                     final empDeptName = (emp['department_name'] ?? '').toString().trim();
+//                                     final isCurrentlyInThisDept = isEditing &&
+//                                         ((targetDeptId != null && int.tryParse(emp['department_id']?.toString() ?? '') == targetDeptId) ||
+//                                             (targetDeptName.isNotEmpty && empDeptName.toLowerCase() == targetDeptName));
+// 
+//                                     return InkWell(
+//                                       borderRadius: BorderRadius.circular(8),
+//                                       onTap: isSaving
+//                                           ? null
+//                                           : () {
+//                                               setDialogState(() {
+//                                                 if (isSelected) {
+//                                                   selectedMemberIds.remove(empId);
+//                                                 } else {
+//                                                   selectedMemberIds.add(empId);
+//                                                 }
+//                                               });
+//                                             },
+//                                       child: Padding(
+//                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+//                                         child: Row(
+//                                           children: [
                                             // Avatar
-                                            CircleAvatar(
-                                              radius: 16,
-                                              backgroundColor: isSelected
-                                                  ? const Color(0xFF059669).withValues(alpha: 0.18)
-                                                  : const Color(0xFF64748B).withValues(alpha: 0.12),
-                                              child: Text(
-                                                (emp['full_name'] != null && emp['full_name'].toString().isNotEmpty)
-                                                    ? emp['full_name'].toString()[0].toUpperCase()
-                                                    : 'E',
-                                                style: TextStyle(
-                                                  color: isSelected ? const Color(0xFF059669) : textSub,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
+//                                             CircleAvatar(
+//                                               radius: 16,
+//                                               backgroundColor: isSelected
+//                                                   ? const Color(0xFF059669).withValues(alpha: 0.18)
+//                                                   : const Color(0xFF64748B).withValues(alpha: 0.12),
+//                                               child: Text(
+//                                                 (emp['full_name'] != null && emp['full_name'].toString().isNotEmpty)
+//                                                     ? emp['full_name'].toString()[0].toUpperCase()
+//                                                     : 'E',
+//                                                 style: TextStyle(
+//                                                   color: isSelected ? const Color(0xFF059669) : textSub,
+//                                                   fontWeight: FontWeight.bold,
+//                                                   fontSize: 12,
+//                                                 ),
+//                                               ),
+//                                             ),
+//                                             const SizedBox(width: 10),
                                             // Name & designation
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    emp['full_name'] ?? 'Staff',
-                                                    style: TextStyle(
-                                                      color: textTitle,
-                                                      fontSize: 13,
-                                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  Row(
-                                                    children: [
-                                                      Text(
-                                                        '${emp['emp_code'] ?? 'EMP'} • ${emp['designation'] ?? 'Staff'}',
-                                                        style: TextStyle(color: textSub, fontSize: 11),
-                                                      ),
-                                                      if (empDeptName.isNotEmpty) ...[
-                                                        const SizedBox(width: 6),
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                                          decoration: BoxDecoration(
-                                                            color: isCurrentlyInThisDept
-                                                                ? const Color(0xFF059669).withValues(alpha: 0.12)
-                                                                : Colors.amber.withValues(alpha: 0.15),
-                                                            borderRadius: BorderRadius.circular(4),
-                                                          ),
-                                                          child: Text(
-                                                            isCurrentlyInThisDept ? 'This Dept' : empDeptName,
-                                                            style: TextStyle(
-                                                              color: isCurrentlyInThisDept ? const Color(0xFF059669) : Colors.amber.shade800,
-                                                              fontSize: 9.5,
-                                                              fontWeight: FontWeight.bold,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
+//                                             Expanded(
+//                                               child: Column(
+//                                                 crossAxisAlignment: CrossAxisAlignment.start,
+//                                                 children: [
+//                                                   Text(
+//                                                     emp['full_name'] ?? 'Staff',
+//                                                     style: TextStyle(
+//                                                       color: textTitle,
+//                                                       fontSize: 13,
+//                                                       fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+//                                                     ),
+//                                                   ),
+//                                                   const SizedBox(height: 2),
+//                                                   Row(
+//                                                     children: [
+//                                                       Text(
+//                                                         '${emp['emp_code'] ?? 'EMP'} • ${emp['designation'] ?? 'Staff'}',
+//                                                         style: TextStyle(color: textSub, fontSize: 11),
+//                                                       ),
+//                                                       if (empDeptName.isNotEmpty) ...[
+//                                                         const SizedBox(width: 6),
+//                                                         Container(
+//                                                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+//                                                           decoration: BoxDecoration(
+//                                                             color: isCurrentlyInThisDept
+//                                                                 ? const Color(0xFF059669).withValues(alpha: 0.12)
+//                                                                 : Colors.amber.withValues(alpha: 0.15),
+//                                                             borderRadius: BorderRadius.circular(4),
+//                                                           ),
+//                                                           child: Text(
+//                                                             isCurrentlyInThisDept ? 'This Dept' : empDeptName,
+//                                                             style: TextStyle(
+//                                                               color: isCurrentlyInThisDept ? const Color(0xFF059669) : Colors.amber.shade800,
+//                                                               fontSize: 9.5,
+//                                                               fontWeight: FontWeight.bold,
+//                                                             ),
+//                                                           ),
+//                                                         ),
+//                                                       ],
+//                                                     ],
+//                                                   ),
+//                                                 ],
+//                                               ),
+//                                             ),
                                             // Checkbox
-                                            Checkbox(
-                                              value: isSelected,
-                                              activeColor: const Color(0xFF059669),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                                              onChanged: isSaving
-                                                  ? null
-                                                  : (val) {
-                                                      setDialogState(() {
-                                                        if (val == true) {
-                                                          selectedMemberIds.add(empId);
-                                                        } else {
-                                                          selectedMemberIds.remove(empId);
-                                                        }
-                                                      });
-                                                    },
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
+//                                             Checkbox(
+//                                               value: isSelected,
+//                                               activeColor: const Color(0xFF059669),
+//                                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+//                                               onChanged: isSaving
+//                                                   ? null
+//                                                   : (val) {
+//                                                       setDialogState(() {
+//                                                         if (val == true) {
+//                                                           selectedMemberIds.add(empId);
+//                                                         } else {
+//                                                           selectedMemberIds.remove(empId);
+//                                                         }
+//                                                       });
+//                                                     },
+//                                             ),
+//                                           ],
+//                                         ),
+//                                       ),
+//                                     );
+//                                   },
+//                                 ),
+//                     ),
+//                   ),
+//                   const SizedBox(height: 18),
+// 
                   // Dialog Footer Buttons
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: textSub,
-                          side: BorderSide(color: cardBorder),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        ),
-                        onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF059669),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                        ),
-                        onPressed: isSaving
-                            ? null
-                            : () async {
-                                final name = nameCtrl.text.trim();
-                                if (name.isEmpty) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Please enter a department name'), backgroundColor: Colors.orangeAccent),
-                                  );
-                                  return;
-                                }
-
-                                setDialogState(() => isSaving = true);
-
-                                if (isEditing) {
-                                  final deptId = deptToEdit['department_id'];
-                                  try {
-                                    final res = await ApiClient.put(
-                                      Uri.parse('$_apiHost/api/hr/departments/$deptId'),
-                                      headers: {'Content-Type': 'application/json'},
-                                      body: jsonEncode({
-                                        'name': name,
-                                        'member_ids': selectedMemberIds.toList(),
-                                      }),
-                                    );
-
-                                    if (res.statusCode == 200) {
+//                   Row(
+//                     mainAxisAlignment: MainAxisAlignment.end,
+//                     children: [
+//                       OutlinedButton(
+//                         style: OutlinedButton.styleFrom(
+//                           foregroundColor: textSub,
+//                           side: BorderSide(color: cardBorder),
+//                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+//                         ),
+//                         onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
+//                         child: const Text('Cancel'),
+//                       ),
+//                       const SizedBox(width: 10),
+//                       ElevatedButton(
+//                         style: ElevatedButton.styleFrom(
+//                           backgroundColor: const Color(0xFF059669),
+//                           foregroundColor: Colors.white,
+//                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+//                         ),
+//                         onPressed: isSaving
+//                             ? null
+//                             : () async {
+//                                 final name = nameCtrl.text.trim();
+//                                 if (name.isEmpty) {
+//                                   ScaffoldMessenger.of(context).showSnackBar(
+//                                     const SnackBar(content: Text('Please enter a department name'), backgroundColor: Colors.orangeAccent),
+//                                   );
+//                                   return;
+//                                 }
+// 
+//                                 setDialogState(() => isSaving = true);
+// 
+//                                 if (isEditing) {
+//                                   final deptId = deptToEdit['department_id'];
+//                                   try {
+//                                     final res = await ApiClient.put(
+//                                       Uri.parse('$_apiHost/api/hr/departments/$deptId'),
+//                                       headers: {'Content-Type': 'application/json'},
+//                                       body: jsonEncode({
+//                                         'name': name,
+//                                         'member_ids': selectedMemberIds.toList(),
+//                                       }),
+//                                     );
+// 
+//                                     if (res.statusCode == 200) {
                                       // Update in-memory employee list
-                                      for (var e in _employees) {
-                                        final eid = int.tryParse(e['employee_id']?.toString() ?? '');
-                                        if (eid != null) {
-                                          if (selectedMemberIds.contains(eid)) {
-                                            e['department_id'] = deptId;
-                                            e['department_name'] = name;
-                                          } else if (e['department_id']?.toString() == deptId.toString() ||
-                                              e['department_name'] == deptToEdit['name']) {
-                                            e['department_id'] = null;
-                                            e['department_name'] = null;
-                                          }
-                                        }
-                                      }
-
-                                      deptToEdit['name'] = name;
-                                      deptToEdit['member_count'] = selectedMemberIds.length;
-                                      setParentModalState(() {});
-                                      if (mounted) setState(() {});
-
-                                      Navigator.pop(dialogCtx);
-                                      _fetchLiveStats(); // background re-sync
-
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Department "$name" and ${selectedMemberIds.length} members updated!'),
-                                          backgroundColor: const Color(0xFF059669),
-                                        ),
-                                      );
-                                    } else {
-                                      setDialogState(() => isSaving = false);
-                                      final err = jsonDecode(res.body)['message'] ?? 'Failed to update department';
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text('Database Error: $err'), backgroundColor: Colors.redAccent),
-                                      );
-                                    }
-                                  } catch (_) {
-                                    setDialogState(() => isSaving = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('⚠️ Backend Server ya MySQL band hai! Please check connection.'), backgroundColor: Colors.redAccent),
-                                    );
-                                  }
-                                } else {
+//                                       for (var e in _employees) {
+//                                         final eid = int.tryParse(e['employee_id']?.toString() ?? '');
+//                                         if (eid != null) {
+//                                           if (selectedMemberIds.contains(eid)) {
+//                                             e['department_id'] = deptId;
+//                                             e['department_name'] = name;
+//                                           } else if (e['department_id']?.toString() == deptId.toString() ||
+//                                               e['department_name'] == deptToEdit['name']) {
+//                                             e['department_id'] = null;
+//                                             e['department_name'] = null;
+//                                           }
+//                                         }
+//                                       }
+// 
+//                                       deptToEdit['name'] = name;
+//                                       deptToEdit['member_count'] = selectedMemberIds.length;
+//                                       setParentModalState(() {});
+//                                       if (mounted) setState(() {});
+// 
+//                                       Navigator.pop(dialogCtx);
+//                                       _fetchLiveStats(); // background re-sync
+// 
+//                                       ScaffoldMessenger.of(context).showSnackBar(
+//                                         SnackBar(
+//                                           content: Text('Department "$name" and ${selectedMemberIds.length} members updated!'),
+//                                           backgroundColor: const Color(0xFF059669),
+//                                         ),
+//                                       );
+//                                     } else {
+//                                       setDialogState(() => isSaving = false);
+//                                       final err = jsonDecode(res.body)['message'] ?? 'Failed to update department';
+//                                       ScaffoldMessenger.of(context).showSnackBar(
+//                                         SnackBar(content: Text('Database Error: $err'), backgroundColor: Colors.redAccent),
+//                                       );
+//                                     }
+//                                   } catch (_) {
+//                                     setDialogState(() => isSaving = false);
+//                                     ScaffoldMessenger.of(context).showSnackBar(
+//                                       const SnackBar(content: Text('⚠️ Backend Server ya MySQL band hai! Please check connection.'), backgroundColor: Colors.redAccent),
+//                                     );
+//                                   }
+//                                 } else {
                                   // Create New Department
-                                  try {
-                                    final res = await ApiClient.post(
-                                      Uri.parse('$_apiHost/api/hr/departments'),
-                                      headers: {'Content-Type': 'application/json'},
-                                      body: jsonEncode({
-                                        'name': name,
-                                        'member_ids': selectedMemberIds.toList(),
-                                      }),
-                                    );
-
-                                    if (res.statusCode == 201) {
-                                      final data = jsonDecode(res.body)['data'];
-                                      final newDeptId = data['department_id'];
-
-                                      for (var e in _employees) {
-                                        final eid = int.tryParse(e['employee_id']?.toString() ?? '');
-                                        if (eid != null && selectedMemberIds.contains(eid)) {
-                                          e['department_id'] = newDeptId;
-                                          e['department_name'] = name;
-                                        }
-                                      }
-
-                                      setParentModalState(() => _departments.add(data));
-                                      if (mounted) setState(() {});
-
-                                      Navigator.pop(dialogCtx);
-                                      _fetchLiveStats(); // background re-sync
-
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Department "$name" created with ${selectedMemberIds.length} members!'),
-                                          backgroundColor: const Color(0xFF059669),
-                                        ),
-                                      );
-                                    } else {
-                                      setDialogState(() => isSaving = false);
-                                      final err = jsonDecode(res.body)['message'] ?? 'Failed to create department';
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text('Database Error: $err'), backgroundColor: Colors.redAccent),
-                                      );
-                                    }
-                                  } catch (_) {
-                                    setDialogState(() => isSaving = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('⚠️ Backend Server ya MySQL band hai! Please check connection.'), backgroundColor: Colors.redAccent),
-                                    );
-                                  }
-                                }
-                              },
-                        child: isSaving
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : Text(isEditing ? 'Save Changes' : 'Create Department'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+//                                   try {
+//                                     final res = await ApiClient.post(
+//                                       Uri.parse('$_apiHost/api/hr/departments'),
+//                                       headers: {'Content-Type': 'application/json'},
+//                                       body: jsonEncode({
+//                                         'name': name,
+//                                         'member_ids': selectedMemberIds.toList(),
+//                                       }),
+//                                     );
+// 
+//                                     if (res.statusCode == 201) {
+//                                       final data = jsonDecode(res.body)['data'];
+//                                       final newDeptId = data['department_id'];
+// 
+//                                       for (var e in _employees) {
+//                                         final eid = int.tryParse(e['employee_id']?.toString() ?? '');
+//                                         if (eid != null && selectedMemberIds.contains(eid)) {
+//                                           e['department_id'] = newDeptId;
+//                                           e['department_name'] = name;
+//                                         }
+//                                       }
+// 
+//                                       setParentModalState(() => _departments.add(data));
+//                                       if (mounted) setState(() {});
+// 
+//                                       Navigator.pop(dialogCtx);
+//                                       _fetchLiveStats(); // background re-sync
+// 
+//                                       ScaffoldMessenger.of(context).showSnackBar(
+//                                         SnackBar(
+//                                           content: Text('Department "$name" created with ${selectedMemberIds.length} members!'),
+//                                           backgroundColor: const Color(0xFF059669),
+//                                         ),
+//                                       );
+//                                     } else {
+//                                       setDialogState(() => isSaving = false);
+//                                       final err = jsonDecode(res.body)['message'] ?? 'Failed to create department';
+//                                       ScaffoldMessenger.of(context).showSnackBar(
+//                                         SnackBar(content: Text('Database Error: $err'), backgroundColor: Colors.redAccent),
+//                                       );
+//                                     }
+//                                   } catch (_) {
+//                                     setDialogState(() => isSaving = false);
+//                                     ScaffoldMessenger.of(context).showSnackBar(
+//                                       const SnackBar(content: Text('⚠️ Backend Server ya MySQL band hai! Please check connection.'), backgroundColor: Colors.redAccent),
+//                                     );
+//                                   }
+//                                 }
+//                               },
+//                         child: isSaving
+//                             ? const SizedBox(
+//                                 width: 16,
+//                                 height: 16,
+//                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+//                               )
+//                             : Text(isEditing ? 'Save Changes' : 'Create Department'),
+//                       ),
+//                     ],
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
 
   // Deactivate / Reactivate Department Confirmation
-  void _confirmDeleteDept(Map<String, dynamic> dept, StateSetter setParentModalState) {
-    if (!_hasPermission('hr_manage_departments')) return;
-    final isActive = dept['is_active'] == null || dept['is_active'] == 1 || dept['is_active'] == true;
-    final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$actionLabel Department?'),
-        content: Text(
-          isActive
-              ? 'Deactivate "${dept['name']}"? It can be reactivated anytime.'
-              : 'Reactivate "${dept['name']}"?',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              try {
-                final res = await ApiClient.delete(Uri.parse('$_apiHost/api/hr/departments/${dept['department_id']}'));
-                if (res.statusCode == 200) {
-                  setParentModalState(() {
-                    dept['is_active'] = isActive ? 0 : 1;
-                  });
-                  if (mounted) setState(() {});
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Department "${dept['name']}" ${isActive ? 'deactivated' : 'reactivated'}.'),
-                      backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
-                    ),
-                  );
-                } else {
-                  final err = jsonDecode(res.body)['message'] ?? 'Failed to update status';
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(err), backgroundColor: Colors.orangeAccent),
-                  );
-                }
-              } catch (_) {
-                Navigator.pop(ctx);
-              }
-            },
-            child: Text(actionLabel),
-          ),
-        ],
-      ),
-    );
-  }
+//   void _confirmDeleteDept(Map<String, dynamic> dept, StateSetter setParentModalState) {
+//     if (!_hasPermission('hr_manage_departments')) return;
+//     final isActive = dept['is_active'] == null || dept['is_active'] == 1 || dept['is_active'] == true;
+//     final actionLabel = isActive ? 'Deactivate' : 'Reactivate';
+//     showDialog(
+//       context: context,
+//       builder: (ctx) => AlertDialog(
+//         title: Text('$actionLabel Department?'),
+//         content: Text(
+//           isActive
+//               ? 'Deactivate "${dept['name']}"? It can be reactivated anytime.'
+//               : 'Reactivate "${dept['name']}"?',
+//         ),
+//         actions: [
+//           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+//           ElevatedButton(
+//             style: ElevatedButton.styleFrom(
+//               backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+//               foregroundColor: Colors.white,
+//             ),
+//             onPressed: () async {
+//               try {
+//                 final res = await ApiClient.delete(Uri.parse('$_apiHost/api/hr/departments/${dept['department_id']}'));
+//                 if (res.statusCode == 200) {
+//                   setParentModalState(() {
+//                     dept['is_active'] = isActive ? 0 : 1;
+//                   });
+//                   if (mounted) setState(() {});
+//                   Navigator.pop(ctx);
+//                   ScaffoldMessenger.of(context).showSnackBar(
+//                     SnackBar(
+//                       content: Text('Department "${dept['name']}" ${isActive ? 'deactivated' : 'reactivated'}.'),
+//                       backgroundColor: isActive ? const Color(0xFFD97706) : const Color(0xFF059669),
+//                     ),
+//                   );
+//                 } else {
+//                   final err = jsonDecode(res.body)['message'] ?? 'Failed to update status';
+//                   Navigator.pop(ctx);
+//                   ScaffoldMessenger.of(context).showSnackBar(
+//                     SnackBar(content: Text(err), backgroundColor: Colors.orangeAccent),
+//                   );
+//                 }
+//               } catch (_) {
+//                 Navigator.pop(ctx);
+//               }
+//             },
+//             child: Text(actionLabel),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
 
   // 🪟 REAL FROSTED GLASS KPI CARD (Blur + Translucent)
   Widget _buildGlassKpiCard(
@@ -5717,53 +5736,53 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ),
     );
   }
-
-  Widget _buildShortcutTile({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required bool isDark,
-    required Color textTitle,
-    required Color textSub,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold)),
-                  Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5)),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: textSub, size: 18),
-          ],
-        ),
-      ),
-    );
-  }
+// 
+//   Widget _buildShortcutTile({
+//     required String title,
+//     required String subtitle,
+//     required IconData icon,
+//     required Color color,
+//     required bool isDark,
+//     required Color textTitle,
+//     required Color textSub,
+//     required VoidCallback onTap,
+//   }) {
+//     return InkWell(
+//       borderRadius: BorderRadius.circular(12),
+//       onTap: onTap,
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+//         decoration: BoxDecoration(
+//           color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
+//           borderRadius: BorderRadius.circular(12),
+//           border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06)),
+//         ),
+//         child: Row(
+//           children: [
+//             Container(
+//               padding: const EdgeInsets.all(8),
+//               decoration: BoxDecoration(
+//                 color: color.withValues(alpha: 0.15),
+//                 borderRadius: BorderRadius.circular(8),
+//               ),
+//               child: Icon(icon, color: color, size: 18),
+//             ),
+//             const SizedBox(width: 12),
+//             Expanded(
+//               child: Column(
+//                 crossAxisAlignment: CrossAxisAlignment.start,
+//                 children: [
+//                   Text(title, style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold)),
+//                   Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5)),
+//                 ],
+//               ),
+//             ),
+//             Icon(Icons.chevron_right, color: textSub, size: 18),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
 
   // ================= 5. LUXURY HR & TEAM PERFORMANCE (IMAGE 2 STYLE) =================
   // ================= 📱 MOBILE HR HUB (AURORA GLASS) =================
@@ -5876,6 +5895,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final textSub = MobilePalette.body(isDark);
 
     final tiles = <Widget>[];
+
+    if (_hasPermission('hr_manage_departments')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Departments',
+          subtitle: 'Units & hierarchy',
+          icon: Icons.account_tree_outlined,
+          color: const Color(0xFF8B5CF6),
+          onTap: () => _pushInWorkspace(const DepartmentsScreen()),
+        ),
+      );
+    }
+
+
     if (_hasPermission('hr_view_directory')) {
       tiles.add(
         _buildMobileHrTile(
@@ -5888,6 +5922,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
+
+
+
+
     if (_hasPermission('attendance_view_logs') ||
         _hasPermission('attendance_import_excel')) {
       tiles.add(
@@ -5913,18 +5951,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
-    if (_hasPermission('salary_manage_increment')) {
-      tiles.add(
-        _buildMobileHrTile(
-          isDark: isDark,
-          title: 'Salary Increment',
-          subtitle: 'Hike & appraisals',
-          icon: Icons.trending_up_rounded,
-          color: MobilePalette.violet,
-          onTap: () => _pushInWorkspace(const SalaryIncrementScreen()),
-        ),
-      );
-    }
+
     if (_hasPermission('attendance_settings_manage') || _hasPermission('attendance_override')) {
       tiles.add(
         _buildMobileHrTile(
@@ -5937,6 +5964,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
+
+    if (_hasPermission('salary_components_manage') ||
+        _hasPermission('salary_calc_edit') ||
+        _hasPermission('finance_view_reports')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Salary Components',
+          subtitle: 'Earnings & deductions',
+          icon: Icons.tune_outlined,
+          color: const Color(0xFF6366F1),
+          onTap: () => _pushInWorkspace(const SalaryComponentsScreen()),
+        ),
+      );
+    }
+
     if (_hasPermission('salary_templates_manage') ||
         _hasPermission('salary_manage_increment') ||
         _hasPermission('hr_manage_staff')) {
@@ -5951,18 +5994,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
-    if (_hasPermission('hr_manage_departments')) {
+
+
+
+    if (_hasPermission('salary_manage_increment')) {
       tiles.add(
         _buildMobileHrTile(
           isDark: isDark,
-          title: 'Departments',
-          subtitle: 'Units & hierarchy',
-          icon: Icons.account_tree_outlined,
-          color: const Color(0xFF8B5CF6),
-          onTap: () => _pushInWorkspace(const DepartmentsScreen()),
+          title: 'Salary Increment',
+          subtitle: 'Hike & appraisals',
+          icon: Icons.trending_up_rounded,
+          color: MobilePalette.violet,
+          onTap: () => _pushInWorkspace(const SalaryIncrementScreen()),
         ),
       );
     }
+
+
+
     if (_hasPermission('salary_calc_view')) {
       tiles.add(
         _buildMobileHrTile(
@@ -5999,20 +6048,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       );
     }
-    if (_hasPermission('salary_components_manage') ||
-        _hasPermission('salary_calc_edit') ||
-        _hasPermission('finance_view_reports')) {
-      tiles.add(
-        _buildMobileHrTile(
-          isDark: isDark,
-          title: 'Salary Components',
-          subtitle: 'Earnings & deductions',
-          icon: Icons.tune_outlined,
-          color: const Color(0xFF6366F1),
-          onTap: () => _pushInWorkspace(const SalaryComponentsScreen()),
-        ),
-      );
-    }
+
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -6767,217 +6803,217 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ================= 👤 EMPLOYEE PERSONAL PERFORMANCE & LIVE DATA MODAL =================
-  void _openEmployeePerformanceDialog(Map<String, dynamic> emp) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final isDark = ThemeController.isDarkMode.value;
-        final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-        final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-        final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
-        final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
-        final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
-
-        final name = emp['full_name'] ?? 'Staff Member';
-        final initial = name.isNotEmpty ? name[0].toUpperCase() : 'E';
-        final code = emp['emp_code'] ?? 'EMP';
-        final dept = emp['department_name'] ?? 'Operations';
-        final desig = emp['designation'] ?? 'Staff';
-        final branch = emp['branch_name'] ?? 'Main Plant';
-
-        return FutureBuilder<http.Response>(
+//   void _openEmployeePerformanceDialog(Map<String, dynamic> emp) {
+//     showDialog(
+//       context: context,
+//       builder: (ctx) {
+//         final isDark = ThemeController.isDarkMode.value;
+//         final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+//         final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+//         final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
+//         final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+//         final textSub = isDark ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF64748B);
+// 
+//         final name = emp['full_name'] ?? 'Staff Member';
+//         final initial = name.isNotEmpty ? name[0].toUpperCase() : 'E';
+//         final code = emp['emp_code'] ?? 'EMP';
+//         final dept = emp['department_name'] ?? 'Operations';
+//         final desig = emp['designation'] ?? 'Staff';
+//         final branch = emp['branch_name'] ?? 'Main Plant';
+// 
+//         return FutureBuilder<http.Response>(
           // 👈 Backend se is employee ka live performance data manga rahe hain
-          future: ApiClient.get(Uri.parse('$_apiHost/api/hr/employees/${emp['employee_id']}/performance')),
-          builder: (context, snapshot) {
-            Map<String, dynamic> perf = {};
-            bool isLoading = snapshot.connectionState == ConnectionState.waiting;
-
-            if (snapshot.hasData && snapshot.data!.statusCode == 200) {
-              final json = jsonDecode(snapshot.data!.body);
-              if (json['success'] == true && json['data'] != null) {
-                perf = json['data'];
-              }
-            }
-
+//           future: ApiClient.get(Uri.parse('$_apiHost/api/hr/employees/${emp['employee_id']}/performance')),
+//           builder: (context, snapshot) {
+//             Map<String, dynamic> perf = {};
+//             bool isLoading = snapshot.connectionState == ConnectionState.waiting;
+// 
+//             if (snapshot.hasData && snapshot.data!.statusCode == 200) {
+//               final json = jsonDecode(snapshot.data!.body);
+//               if (json['success'] == true && json['data'] != null) {
+//                 perf = json['data'];
+//               }
+//             }
+// 
             // Real Data Extract (With safe defaults agar load ho raha ho)
-            final ratingStars = (perf['rating_stars'] ?? '4.8').toString();
-            final grade = (perf['grade'] ?? 'Grade A+').toString();
-            final attRate = double.tryParse((perf['attendance_rate'] ?? '98.0').toString()) ?? 98.0;
-            final taskRate = double.tryParse((perf['task_rate'] ?? '100.0').toString()) ?? 100.0;
-            final completedTasks = perf['completed_tasks'] ?? 0;
-            final totalTasks = perf['total_tasks'] ?? 0;
-            final presentDays = perf['present_days'] ?? 0;
-            final totalDays = perf['total_days'] ?? 0;
-            final qualityScore = double.tryParse((perf['quality_score'] ?? '96.0').toString()) ?? 96.0;
-            final safetyScore = double.tryParse((perf['safety_score'] ?? '99.0').toString()) ?? 99.0;
-
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-              child: Container(
-                width: 520,
-                decoration: BoxDecoration(
-                  color: dialogBg,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: cardBorder),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 35, offset: const Offset(0, 15)),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+//             final ratingStars = (perf['rating_stars'] ?? '4.8').toString();
+//             final grade = (perf['grade'] ?? 'Grade A+').toString();
+//             final attRate = double.tryParse((perf['attendance_rate'] ?? '98.0').toString()) ?? 98.0;
+//             final taskRate = double.tryParse((perf['task_rate'] ?? '100.0').toString()) ?? 100.0;
+//             final completedTasks = perf['completed_tasks'] ?? 0;
+//             final totalTasks = perf['total_tasks'] ?? 0;
+//             final presentDays = perf['present_days'] ?? 0;
+//             final totalDays = perf['total_days'] ?? 0;
+//             final qualityScore = double.tryParse((perf['quality_score'] ?? '96.0').toString()) ?? 96.0;
+//             final safetyScore = double.tryParse((perf['safety_score'] ?? '99.0').toString()) ?? 99.0;
+// 
+//             return Dialog(
+//               backgroundColor: Colors.transparent,
+//               insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+//               child: Container(
+//                 width: 520,
+//                 decoration: BoxDecoration(
+//                   color: dialogBg,
+//                   borderRadius: BorderRadius.circular(24),
+//                   border: Border.all(color: cardBorder),
+//                   boxShadow: [
+//                     BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 35, offset: const Offset(0, 15)),
+//                   ],
+//                 ),
+//                 child: ClipRRect(
+//                   borderRadius: BorderRadius.circular(24),
+//                   child: SingleChildScrollView(
+//                     child: Column(
+//                       mainAxisSize: MainAxisSize.min,
+//                       children: [
                         // 1. TOP GRADIENT BANNER
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [Color(0xFF047857), Color(0xFF10B981)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 26,
-                                backgroundColor: Colors.white.withValues(alpha: 0.25),
-                                child: Text(initial, style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold)),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                                    const SizedBox(height: 2),
-                                    Text('$desig • $dept', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
-                                  ],
-                                ),
-                              ),
-                              InkWell(
-                                onTap: () => Navigator.pop(ctx),
-                                borderRadius: BorderRadius.circular(20),
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.25), shape: BoxShape.circle),
-                                  child: const Icon(Icons.close, color: Colors.white, size: 18),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
+//                         Container(
+//                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+//                           decoration: const BoxDecoration(
+//                             gradient: LinearGradient(
+//                               colors: [Color(0xFF047857), Color(0xFF10B981)],
+//                               begin: Alignment.topLeft,
+//                               end: Alignment.bottomRight,
+//                             ),
+//                           ),
+//                           child: Row(
+//                             children: [
+//                               CircleAvatar(
+//                                 radius: 26,
+//                                 backgroundColor: Colors.white.withValues(alpha: 0.25),
+//                                 child: Text(initial, style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold)),
+//                               ),
+//                               const SizedBox(width: 14),
+//                               Expanded(
+//                                 child: Column(
+//                                   crossAxisAlignment: CrossAxisAlignment.start,
+//                                   children: [
+//                                     Text(name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+//                                     const SizedBox(height: 2),
+//                                     Text('$desig • $dept', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12)),
+//                                   ],
+//                                 ),
+//                               ),
+//                               InkWell(
+//                                 onTap: () => Navigator.pop(ctx),
+//                                 borderRadius: BorderRadius.circular(20),
+//                                 child: Container(
+//                                   padding: const EdgeInsets.all(6),
+//                                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.25), shape: BoxShape.circle),
+//                                   child: const Icon(Icons.close, color: Colors.white, size: 18),
+//                                 ),
+//                               ),
+//                             ],
+//                           ),
+//                         ),
+// 
                         // 2. MODAL BODY
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (isLoading)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 20),
-                                  child: Center(child: CircularProgressIndicator(color: Color(0xFF10B981))),
-                                )
-                              else ...[
+//                         Padding(
+//                           padding: const EdgeInsets.all(20),
+//                           child: Column(
+//                             crossAxisAlignment: CrossAxisAlignment.start,
+//                             children: [
+//                               if (isLoading)
+//                                 const Padding(
+//                                   padding: EdgeInsets.symmetric(vertical: 20),
+//                                   child: Center(child: CircularProgressIndicator(color: Color(0xFF10B981))),
+//                                 )
+//                               else ...[
                                 // 3 Live Real KPI Badges
-                                Row(
-                                  children: [
-                                    _buildEmpKpiBadge('Rating', '$ratingStars ★', grade, const Color(0xFFF59E0B), cardBg, cardBorder, textTitle, textSub),
-                                    const SizedBox(width: 8),
-                                    _buildEmpKpiBadge('Attendance', '$attRate%', totalDays > 0 ? '$presentDays / $totalDays Days' : 'On-Time', const Color(0xFF10B981), cardBg, cardBorder, textTitle, textSub),
-                                    const SizedBox(width: 8),
-                                    _buildEmpKpiBadge('Tasks Done', '$taskRate%', totalTasks > 0 ? '$completedTasks / $totalTasks' : 'All Clear', const Color(0xFF0284C7), cardBg, cardBorder, textTitle, textSub),
-                                  ],
-                                ),
-                                const SizedBox(height: 18),
-
+//                                 Row(
+//                                   children: [
+//                                     _buildEmpKpiBadge('Rating', '$ratingStars ★', grade, const Color(0xFFF59E0B), cardBg, cardBorder, textTitle, textSub),
+//                                     const SizedBox(width: 8),
+//                                     _buildEmpKpiBadge('Attendance', '$attRate%', totalDays > 0 ? '$presentDays / $totalDays Days' : 'On-Time', const Color(0xFF10B981), cardBg, cardBorder, textTitle, textSub),
+//                                     const SizedBox(width: 8),
+//                                     _buildEmpKpiBadge('Tasks Done', '$taskRate%', totalTasks > 0 ? '$completedTasks / $totalTasks' : 'All Clear', const Color(0xFF0284C7), cardBg, cardBorder, textTitle, textSub),
+//                                   ],
+//                                 ),
+//                                 const SizedBox(height: 18),
+// 
                                 // Personal Performance Breakdown Bars (Real Values)
-                                Text('Personal Performance Analysis', style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 12),
-
-                                _buildEmpBarItem('Shift Punctuality', (attRate / 100).clamp(0.0, 1.0), '$attRate%', const Color(0xFF10B981), textTitle, textSub, isDark),
-                                const SizedBox(height: 10),
-                                _buildEmpBarItem('Production Tasks Done', (taskRate / 100).clamp(0.0, 1.0), '$taskRate%', const Color(0xFF0284C7), textTitle, textSub, isDark),
-                                const SizedBox(height: 10),
-                                _buildEmpBarItem('QA & Zero Defects Output', (qualityScore / 100).clamp(0.0, 1.0), '$qualityScore%', const Color(0xFFF59E0B), textTitle, textSub, isDark),
-                                const SizedBox(height: 10),
-                                _buildEmpBarItem('Safety & Machine Protocols', (safetyScore / 100).clamp(0.0, 1.0), '$safetyScore%', const Color(0xFF047857), textTitle, textSub, isDark),
-                                const SizedBox(height: 20),
-
+//                                 Text('Personal Performance Analysis', style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.bold)),
+//                                 const SizedBox(height: 12),
+// 
+//                                 _buildEmpBarItem('Shift Punctuality', (attRate / 100).clamp(0.0, 1.0), '$attRate%', const Color(0xFF10B981), textTitle, textSub, isDark),
+//                                 const SizedBox(height: 10),
+//                                 _buildEmpBarItem('Production Tasks Done', (taskRate / 100).clamp(0.0, 1.0), '$taskRate%', const Color(0xFF0284C7), textTitle, textSub, isDark),
+//                                 const SizedBox(height: 10),
+//                                 _buildEmpBarItem('QA & Zero Defects Output', (qualityScore / 100).clamp(0.0, 1.0), '$qualityScore%', const Color(0xFFF59E0B), textTitle, textSub, isDark),
+//                                 const SizedBox(height: 10),
+//                                 _buildEmpBarItem('Safety & Machine Protocols', (safetyScore / 100).clamp(0.0, 1.0), '$safetyScore%', const Color(0xFF047857), textTitle, textSub, isDark),
+//                                 const SizedBox(height: 20),
+// 
                                 // Employment Details Box (Real Database Data)
-                                Text('Workforce Records', style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 10),
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: cardBg,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: cardBorder),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      _buildEmpDetailRow('Employee Code', code, textTitle, textSub),
-                                      const Divider(height: 16),
-                                      _buildEmpDetailRow('Plant / Branch', branch, textTitle, textSub),
-                                      const Divider(height: 16),
-                                      _buildEmpDetailRow('Lifecycle Status', 'Active Staff', const Color(0xFF10B981), textSub, isStatus: true),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 22),
-                              ],
-
+//                                 Text('Workforce Records', style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.bold)),
+//                                 const SizedBox(height: 10),
+//                                 Container(
+//                                   padding: const EdgeInsets.all(14),
+//                                   decoration: BoxDecoration(
+//                                     color: cardBg,
+//                                     borderRadius: BorderRadius.circular(14),
+//                                     border: Border.all(color: cardBorder),
+//                                   ),
+//                                   child: Column(
+//                                     children: [
+//                                       _buildEmpDetailRow('Employee Code', code, textTitle, textSub),
+//                                       const Divider(height: 16),
+//                                       _buildEmpDetailRow('Plant / Branch', branch, textTitle, textSub),
+//                                       const Divider(height: 16),
+//                                       _buildEmpDetailRow('Lifecycle Status', 'Active Staff', const Color(0xFF10B981), textSub, isStatus: true),
+//                                     ],
+//                                   ),
+//                                 ),
+//                                 const SizedBox(height: 22),
+//                               ],
+// 
                               // Action Buttons
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: Text('Close', style: TextStyle(color: textTitle)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF059669),
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                        elevation: 0,
-                                      ),
-                                      onPressed: () {
-                                        Navigator.pop(ctx);
-                                        _pushInWorkspace(const EmployeeManagementScreen());
-                                      },
-                                      icon: const Icon(Icons.person_search_rounded, size: 16),
-                                      label: const Text('Full Profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+//                               Row(
+//                                 children: [
+//                                   Expanded(
+//                                     child: OutlinedButton(
+//                                       style: OutlinedButton.styleFrom(
+//                                         padding: const EdgeInsets.symmetric(vertical: 12),
+//                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                                       ),
+//                                       onPressed: () => Navigator.pop(ctx),
+//                                       child: Text('Close', style: TextStyle(color: textTitle)),
+//                                     ),
+//                                   ),
+//                                   const SizedBox(width: 10),
+//                                   Expanded(
+//                                     child: ElevatedButton.icon(
+//                                       style: ElevatedButton.styleFrom(
+//                                         backgroundColor: const Color(0xFF059669),
+//                                         foregroundColor: Colors.white,
+//                                         padding: const EdgeInsets.symmetric(vertical: 12),
+//                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                                         elevation: 0,
+//                                       ),
+//                                       onPressed: () {
+//                                         Navigator.pop(ctx);
+//                                         _pushInWorkspace(const EmployeeManagementScreen());
+//                                       },
+//                                       icon: const Icon(Icons.person_search_rounded, size: 16),
+//                                       label: const Text('Full Profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+//                                     ),
+//                                   ),
+//                                 ],
+//                               ),
+//                             ],
+//                           ),
+//                         ),
+//                       ],
+//                     ),
+//                   ),
+//                 ),
+//               ),
+//             );
+//           },
+//         );
+//       },
+//     );
+//   }
 
   // Helper: Mini KPI Badge inside modal
   Widget _buildEmpKpiBadge(String title, String value, String sub, Color color, Color bg, Color border, Color textTitle, Color textSub) {
@@ -7231,183 +7267,183 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // 🏷️ HELPER 2: ACTION CHIP FOR TOP HEADER
-  Widget _buildHrActionChip(String label, IconData icon, Color color, VoidCallback onTap, bool isDark) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
-          ],
-        ),
-      ),
-    );
-  }
+//   Widget _buildHrActionChip(String label, IconData icon, Color color, VoidCallback onTap, bool isDark) {
+//     return InkWell(
+//       onTap: onTap,
+//       borderRadius: BorderRadius.circular(8),
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+//         decoration: BoxDecoration(
+//           color: color.withValues(alpha: 0.1),
+//           borderRadius: BorderRadius.circular(8),
+//           border: Border.all(color: color.withValues(alpha: 0.3)),
+//         ),
+//         child: Row(
+//           mainAxisSize: MainAxisSize.min,
+//           children: [
+//             Icon(icon, size: 15, color: color),
+//             const SizedBox(width: 6),
+//             Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
 
   // 🍩 CARD 1: ANIMATED CIRCULAR DONUT GRAPH (Exact Reference Image Style)
-  Widget _buildPerformanceGraphCard(Color bg, Color border, Color textTitle, Color textSub) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Performance Distribution', style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF059669).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text('Overall: 94.8%', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
+//   Widget _buildPerformanceGraphCard(Color bg, Color border, Color textTitle, Color textSub) {
+//     return ClipRRect(
+//       borderRadius: BorderRadius.circular(16),
+//       child: BackdropFilter(
+//         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+//         child: Container(
+//           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+//           decoration: BoxDecoration(
+//             color: bg,
+//             borderRadius: BorderRadius.circular(16),
+//             border: Border.all(color: border),
+//           ),
+//           child: Column(
+//             children: [
+//               Row(
+//                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                 children: [
+//                   Text('Performance Distribution', style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
+//                   Container(
+//                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+//                     decoration: BoxDecoration(
+//                       color: const Color(0xFF059669).withValues(alpha: 0.15),
+//                       borderRadius: BorderRadius.circular(6),
+//                     ),
+//                     child: const Text('Overall: 94.8%', style: TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold)),
+//                   ),
+//                 ],
+//               ),
+//               const SizedBox(height: 20),
+// 
               // 🍩 ANIMATED SEGMENTED DONUT CHART
-              const AnimatedDonutChart(
-                centerTitle: '94.8%',
-                centerSubtitle: 'Appraisal Score',
-                size: 200,
-                strokeWidth: 32,
-                segments: [
-                  ChartSegment(label: 'Punctuality', value: 30, color: Color(0xFF10B981)),
-                  ChartSegment(label: 'Task Execution', value: 25, color: Color(0xFF059669)),
-                  ChartSegment(label: 'Assembly Quality', value: 20, color: Color(0xFF047857)),
-                  ChartSegment(label: 'Zero Defects', value: 15, color: Color(0xFF065F46)),
-                  ChartSegment(label: 'Machine Safety', value: 10, color: Color(0xFF064E3B)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+//               const AnimatedDonutChart(
+//                 centerTitle: '94.8%',
+//                 centerSubtitle: 'Appraisal Score',
+//                 size: 200,
+//                 strokeWidth: 32,
+//                 segments: [
+//                   ChartSegment(label: 'Punctuality', value: 30, color: Color(0xFF10B981)),
+//                   ChartSegment(label: 'Task Execution', value: 25, color: Color(0xFF059669)),
+//                   ChartSegment(label: 'Assembly Quality', value: 20, color: Color(0xFF047857)),
+//                   ChartSegment(label: 'Zero Defects', value: 15, color: Color(0xFF065F46)),
+//                   ChartSegment(label: 'Machine Safety', value: 10, color: Color(0xFF064E3B)),
+//                 ],
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
   // ⭐ CARD 2: EMPLOYEE APPRAISAL SCORECARD
-  Widget _buildAppraisalScorecard(Color bg, Color border, Color textTitle, Color textSub) {
-    final isDark = ThemeController.isDarkMode.value; // Clean isDark definition
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Appraisal Breakdown', style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
-                  Row(
-                    children: const [
-                      Icon(Icons.star_rounded, color: Color(0xFFFBBF24), size: 18),
-                      SizedBox(width: 4),
-                      Text('4.8 / 5.0', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 13, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
+//   Widget _buildAppraisalScorecard(Color bg, Color border, Color textTitle, Color textSub) {
+//     final isDark = ThemeController.isDarkMode.value; // Clean isDark definition
+// 
+//     return ClipRRect(
+//       borderRadius: BorderRadius.circular(16),
+//       child: BackdropFilter(
+//         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+//         child: Container(
+//           padding: const EdgeInsets.all(22),
+//           decoration: BoxDecoration(
+//             color: bg,
+//             borderRadius: BorderRadius.circular(16),
+//             border: Border.all(color: border),
+//           ),
+//           child: Column(
+//             crossAxisAlignment: CrossAxisAlignment.start,
+//             children: [
+//               Row(
+//                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                 children: [
+//                   Text('Appraisal Breakdown', style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
+//                   Row(
+//                     children: const [
+//                       Icon(Icons.star_rounded, color: Color(0xFFFBBF24), size: 18),
+//                       SizedBox(width: 4),
+//                       Text('4.8 / 5.0', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 13, fontWeight: FontWeight.bold)),
+//                     ],
+//                   ),
+//                 ],
+//               ),
+//               const SizedBox(height: 20),
+// 
               // Progress Bar 1: Attendance
-              _buildMetricProgressBar('Attendance Punctuality', 0.98, '98%', const Color(0xFF10B981), textTitle, textSub),
-              const SizedBox(height: 16),
-
+//               _buildMetricProgressBar('Attendance Punctuality', 0.98, '98%', const Color(0xFF10B981), textTitle, textSub),
+//               const SizedBox(height: 16),
+// 
               // Progress Bar 2: Task Completion
-              _buildMetricProgressBar('Production Tasks Done', 0.94, '94%', const Color(0xFF0284C7), textTitle, textSub),
-              const SizedBox(height: 16),
-
+//               _buildMetricProgressBar('Production Tasks Done', 0.94, '94%', const Color(0xFF0284C7), textTitle, textSub),
+//               const SizedBox(height: 16),
+// 
               // Progress Bar 3: Quality Check
-              _buildMetricProgressBar('Quality & Zero Defects', 0.96, '96%', const Color(0xFF8B5CF6), textTitle, textSub),
-              const SizedBox(height: 24),
-
+//               _buildMetricProgressBar('Quality & Zero Defects', 0.96, '96%', const Color(0xFF8B5CF6), textTitle, textSub),
+//               const SizedBox(height: 24),
+// 
               // Feedback Note
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF059669).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.verified_outlined, color: Color(0xFF10B981), size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Quarter Appraisal: Eligible for Performance Incentive',
-                        style: TextStyle(
-                          color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChartBar(String month, double heightFraction, String label, bool isPeak, Color textSub) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(label, style: TextStyle(color: isPeak ? const Color(0xFF10B981) : textSub, fontSize: 10.5, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Container(
-          width: 34,
-          height: 120 * heightFraction,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: isPeak
-                  ? const [Color(0xFF059669), Color(0xFF34D399)]
-                  : [const Color(0xFF0284C7).withValues(alpha: 0.6), const Color(0xFF38BDF8)],
-            ),
-            borderRadius: BorderRadius.circular(6),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(month, style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
+//               Container(
+//                 padding: const EdgeInsets.all(12),
+//                 decoration: BoxDecoration(
+//                   color: const Color(0xFF059669).withValues(alpha: 0.1),
+//                   borderRadius: BorderRadius.circular(10),
+//                   border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+//                 ),
+//                 child: Row(
+//                   children: [
+//                     const Icon(Icons.verified_outlined, color: Color(0xFF10B981), size: 20),
+//                     const SizedBox(width: 10),
+//                     Expanded(
+//                       child: Text(
+//                         'Quarter Appraisal: Eligible for Performance Incentive',
+//                         style: TextStyle(
+//                           color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
+//                           fontSize: 11.5,
+//                           fontWeight: FontWeight.w600,
+//                         ),
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// 
+//   Widget _buildChartBar(String month, double heightFraction, String label, bool isPeak, Color textSub) {
+//     return Column(
+//       mainAxisAlignment: MainAxisAlignment.end,
+//       children: [
+//         Text(label, style: TextStyle(color: isPeak ? const Color(0xFF10B981) : textSub, fontSize: 10.5, fontWeight: FontWeight.bold)),
+//         const SizedBox(height: 6),
+//         Container(
+//           width: 34,
+//           height: 120 * heightFraction,
+//           decoration: BoxDecoration(
+//             gradient: LinearGradient(
+//               begin: Alignment.bottomCenter,
+//               end: Alignment.topCenter,
+//               colors: isPeak
+//                   ? const [Color(0xFF059669), Color(0xFF34D399)]
+//                   : [const Color(0xFF0284C7).withValues(alpha: 0.6), const Color(0xFF38BDF8)],
+//             ),
+//             borderRadius: BorderRadius.circular(6),
+//           ),
+//         ),
+//         const SizedBox(height: 8),
+//         Text(month, style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
+//       ],
+//     );
+//   }
 
 
   Widget _buildMetricProgressBar(String title, double fraction, String percentText, Color color, Color textTitle, Color textSub) {
@@ -7435,99 +7471,99 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
   // Helper Widget: Mini Stat Card
-  Widget _buildHrMiniStat(String label, String value, IconData icon, Color color, Color bg, Color border, Color textTitle, Color textSub) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(label, style: TextStyle(color: textSub, fontSize: 11.5)),
-                    Text(value, style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+//   Widget _buildHrMiniStat(String label, String value, IconData icon, Color color, Color bg, Color border, Color textTitle, Color textSub) {
+//     return ClipRRect(
+//       borderRadius: BorderRadius.circular(14),
+//       child: BackdropFilter(
+//         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+//         child: Container(
+//           padding: const EdgeInsets.all(14),
+//           decoration: BoxDecoration(
+//             color: bg,
+//             borderRadius: BorderRadius.circular(14),
+//             border: Border.all(color: border),
+//           ),
+//           child: Row(
+//             children: [
+//               Container(
+//                 padding: const EdgeInsets.all(8),
+//                 decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+//                 child: Icon(icon, color: color, size: 20),
+//               ),
+//               const SizedBox(width: 12),
+//               Expanded(
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   mainAxisAlignment: MainAxisAlignment.center,
+//                   children: [
+//                     Text(label, style: TextStyle(color: textSub, fontSize: 11.5)),
+//                     Text(value, style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
+//                   ],
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
   // Helper Widget: Big Action Card
-  Widget _buildHrActionCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required Color cardBg,
-    required Color cardBorder,
-    required Color textTitle,
-    required Color textSub,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(10)),
-                      child: Icon(icon, color: color, size: 22),
-                    ),
-                    Icon(Icons.arrow_forward_rounded, color: textSub, size: 18),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5), maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+//   Widget _buildHrActionCard({
+//     required String title,
+//     required String subtitle,
+//     required IconData icon,
+//     required Color color,
+//     required Color cardBg,
+//     required Color cardBorder,
+//     required Color textTitle,
+//     required Color textSub,
+//     required VoidCallback onTap,
+//   }) {
+//     return InkWell(
+//       borderRadius: BorderRadius.circular(16),
+//       onTap: onTap,
+//       child: ClipRRect(
+//         borderRadius: BorderRadius.circular(16),
+//         child: BackdropFilter(
+//           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+//           child: Container(
+//             padding: const EdgeInsets.all(18),
+//             decoration: BoxDecoration(
+//               color: cardBg,
+//               borderRadius: BorderRadius.circular(16),
+//               border: Border.all(color: cardBorder),
+//             ),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//               children: [
+//                 Row(
+//                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                   children: [
+//                     Container(
+//                       padding: const EdgeInsets.all(10),
+//                       decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(10)),
+//                       child: Icon(icon, color: color, size: 22),
+//                     ),
+//                     Icon(Icons.arrow_forward_rounded, color: textSub, size: 18),
+//                   ],
+//                 ),
+//                 Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   children: [
+//                     Text(title, style: TextStyle(color: textTitle, fontSize: 15, fontWeight: FontWeight.bold)),
+//                     const SizedBox(height: 4),
+//                     Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5), maxLines: 2, overflow: TextOverflow.ellipsis),
+//                   ],
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
   Widget _buildPlaceholderView(String title, IconData icon) {
     final isDark = ThemeController.isDarkMode.value;
@@ -7635,253 +7671,253 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ⚙️ PROFILE & SETTINGS (Adaptive, mobile-first)
-  Widget _buildSettingsAndMoreView() {
-    final isDark = ThemeController.isDarkMode.value;
-    final cleanDesktop = MediaQuery.sizeOf(context).width >= 900;
-    final textTitle = cleanDesktop
-        ? (isDark ? Colors.white : EnterpriseColors.textPrimary)
-        : MobilePalette.title(isDark);
-    final textSub = cleanDesktop
-        ? (isDark
-            ? EnterpriseColors.sidebarMuted
-            : EnterpriseColors.textSecondary)
-        : MobilePalette.body(isDark);
-
-    final profile = currentEmployeeFrom(
-      _employees,
-      employeeId: _sessionEmployeeId,
-      userId: _sessionUserId,
-      email: widget.adminEmail,
-    );
-    final roleFallback = widget.role.trim().isNotEmpty ? widget.role : 'Employee';
-    final roleLabel = niceNameLabel(profile?['role_name'], roleFallback);
-    final designation = designationLabel(profile, roleLabel);
-    final displayName = _effectiveUserName;
-    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
-
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+//   Widget _buildSettingsAndMoreView() {
+//     final isDark = ThemeController.isDarkMode.value;
+//     final cleanDesktop = MediaQuery.sizeOf(context).width >= 900;
+//     final textTitle = cleanDesktop
+//         ? (isDark ? Colors.white : EnterpriseColors.textPrimary)
+//         : MobilePalette.title(isDark);
+//     final textSub = cleanDesktop
+//         ? (isDark
+//             ? EnterpriseColors.sidebarMuted
+//             : EnterpriseColors.textSecondary)
+//         : MobilePalette.body(isDark);
+// 
+//     final profile = currentEmployeeFrom(
+//       _employees,
+//       employeeId: _sessionEmployeeId,
+//       userId: _sessionUserId,
+//       email: widget.adminEmail,
+//     );
+//     final roleFallback = widget.role.trim().isNotEmpty ? widget.role : 'Employee';
+//     final roleLabel = niceNameLabel(profile?['role_name'], roleFallback);
+//     final designation = designationLabel(profile, roleLabel);
+//     final displayName = _effectiveUserName;
+//     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'A';
+// 
+//     return Align(
+//       alignment: Alignment.topCenter,
+//       child: ConstrainedBox(
+//         constraints: const BoxConstraints(maxWidth: 720),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
             // Profile hero
-            MobileGlassCard(
-              isDark: isDark,
-              gradient: MobilePalette.heroGradient(isDark),
-              radius: 20,
-              padding: const EdgeInsets.all(17),
-              border: Border.all(
-                color: MobilePalette.border(isDark),
-              ),
-              boxShadow: MobilePalette.softShadow(isDark),
-              child: Row(
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: MobilePalette.emerald,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Text(
-                            initial,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 23,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 2,
-                        right: 2,
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: MobilePalette.emerald,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF111C2E)
-                                  : Colors.white,
-                              width: 2.4,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: textTitle,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          widget.adminEmail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: textSub,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        MobileLivePill(
-                          label: designation,
-                          isDark: isDark,
-                          color: MobilePalette.violet,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-
+//             MobileGlassCard(
+//               isDark: isDark,
+//               gradient: MobilePalette.heroGradient(isDark),
+//               radius: 20,
+//               padding: const EdgeInsets.all(17),
+//               border: Border.all(
+//                 color: MobilePalette.border(isDark),
+//               ),
+//               boxShadow: MobilePalette.softShadow(isDark),
+//               child: Row(
+//                 children: [
+//                   Stack(
+//                     clipBehavior: Clip.none,
+//                     children: [
+//                       Container(
+//                         width: 60,
+//                         height: 60,
+//                         decoration: BoxDecoration(
+//                           color: MobilePalette.emerald,
+//                           shape: BoxShape.circle,
+//                         ),
+//                         child: Center(
+//                           child: Text(
+//                             initial,
+//                             style: const TextStyle(
+//                               color: Colors.white,
+//                               fontSize: 23,
+//                               fontWeight: FontWeight.w700,
+//                             ),
+//                           ),
+//                         ),
+//                       ),
+//                       Positioned(
+//                         bottom: 2,
+//                         right: 2,
+//                         child: Container(
+//                           width: 14,
+//                           height: 14,
+//                           decoration: BoxDecoration(
+//                             color: MobilePalette.emerald,
+//                             shape: BoxShape.circle,
+//                             border: Border.all(
+//                               color: isDark
+//                                   ? const Color(0xFF111C2E)
+//                                   : Colors.white,
+//                               width: 2.4,
+//                             ),
+//                           ),
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                   const SizedBox(width: 14),
+//                   Expanded(
+//                     child: Column(
+//                       crossAxisAlignment: CrossAxisAlignment.start,
+//                       children: [
+//                         Text(
+//                           displayName,
+//                           maxLines: 1,
+//                           overflow: TextOverflow.ellipsis,
+//                           style: TextStyle(
+//                             color: textTitle,
+//                             fontSize: 20,
+//                             fontWeight: FontWeight.w700,
+//                             letterSpacing: -0.5,
+//                           ),
+//                         ),
+//                         const SizedBox(height: 2),
+//                         Text(
+//                           widget.adminEmail,
+//                           maxLines: 1,
+//                           overflow: TextOverflow.ellipsis,
+//                           style: TextStyle(
+//                             color: textSub,
+//                             fontSize: 11,
+//                             fontWeight: FontWeight.w400,
+//                           ),
+//                         ),
+//                         const SizedBox(height: 7),
+//                         MobileLivePill(
+//                           label: designation,
+//                           isDark: isDark,
+//                           color: MobilePalette.violet,
+//                         ),
+//                       ],
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//             const SizedBox(height: 22),
+// 
             // Workspace
-            MobileSectionHeader(title: 'Workspace', isDark: isDark),
-            const SizedBox(height: 10),
-            MobileGlassCard(
-              isDark: isDark,
-              radius: 20,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 4,
-              ),
-              child: Column(
-                children: [
-                  _buildMobileInfoRow(
-                    icon: Icons.business_rounded,
-                    label: 'COMPANY',
-                    value: _companyLabel,
-                    isDark: isDark,
-                  ),
-                  Divider(color: MobilePalette.hairline(isDark), height: 1),
-                  _buildMobileInfoRow(
-                    icon: Icons.alternate_email_rounded,
-                    label: 'SIGNED IN AS',
-                    value: widget.adminEmail,
-                    isDark: isDark,
-                  ),
-                  Divider(color: MobilePalette.hairline(isDark), height: 1),
-                  _buildMobileInfoRow(
-                    icon: Icons.badge_outlined,
-                    label: 'DESIGNATION',
-                    value: designation,
-                    isDark: isDark,
-                  ),
-                  Divider(color: MobilePalette.hairline(isDark), height: 1),
-                  _buildMobileInfoRow(
-                    icon: Icons.shield_rounded,
-                    label: 'ACCESS ROLE',
-                    value: roleLabel,
-                    isDark: isDark,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-
+//             MobileSectionHeader(title: 'Workspace', isDark: isDark),
+//             const SizedBox(height: 10),
+//             MobileGlassCard(
+//               isDark: isDark,
+//               radius: 20,
+//               padding: const EdgeInsets.symmetric(
+//                 horizontal: 14,
+//                 vertical: 4,
+//               ),
+//               child: Column(
+//                 children: [
+//                   _buildMobileInfoRow(
+//                     icon: Icons.business_rounded,
+//                     label: 'COMPANY',
+//                     value: _companyLabel,
+//                     isDark: isDark,
+//                   ),
+//                   Divider(color: MobilePalette.hairline(isDark), height: 1),
+//                   _buildMobileInfoRow(
+//                     icon: Icons.alternate_email_rounded,
+//                     label: 'SIGNED IN AS',
+//                     value: widget.adminEmail,
+//                     isDark: isDark,
+//                   ),
+//                   Divider(color: MobilePalette.hairline(isDark), height: 1),
+//                   _buildMobileInfoRow(
+//                     icon: Icons.badge_outlined,
+//                     label: 'DESIGNATION',
+//                     value: designation,
+//                     isDark: isDark,
+//                   ),
+//                   Divider(color: MobilePalette.hairline(isDark), height: 1),
+//                   _buildMobileInfoRow(
+//                     icon: Icons.shield_rounded,
+//                     label: 'ACCESS ROLE',
+//                     value: roleLabel,
+//                     isDark: isDark,
+//                   ),
+//                 ],
+//               ),
+//             ),
+//             const SizedBox(height: 22),
+// 
             // Session
-            MobileSectionHeader(title: 'Session', isDark: isDark),
-            const SizedBox(height: 10),
-            MobileGlassCard(
-              isDark: isDark,
-              radius: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              onTap: _handleLogout,
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.redAccent.withValues(
-                        alpha: isDark ? 0.18 : 0.10,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.redAccent.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.logout_rounded,
-                      color: Colors.redAccent,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sign out',
-                          style: TextStyle(
-                            color: textTitle,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'End this session on this device',
-                          style: TextStyle(
-                            color: textSub,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: MobilePalette.faint(isDark),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Center(
-              child: Text(
-                'APEX ERP  •  MOBILE BUILD 1.0.0',
-                style: TextStyle(
-                  color: MobilePalette.faint(isDark),
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    );
-  }
+//             MobileSectionHeader(title: 'Session', isDark: isDark),
+//             const SizedBox(height: 10),
+//             MobileGlassCard(
+//               isDark: isDark,
+//               radius: 20,
+//               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+//               onTap: _handleLogout,
+//               child: Row(
+//                 children: [
+//                   Container(
+//                     width: 40,
+//                     height: 40,
+//                     decoration: BoxDecoration(
+//                       color: Colors.redAccent.withValues(
+//                         alpha: isDark ? 0.18 : 0.10,
+//                       ),
+//                       borderRadius: BorderRadius.circular(12),
+//                       border: Border.all(
+//                         color: Colors.redAccent.withValues(alpha: 0.25),
+//                       ),
+//                     ),
+//                     child: const Icon(
+//                       Icons.logout_rounded,
+//                       color: Colors.redAccent,
+//                       size: 18,
+//                     ),
+//                   ),
+//                   const SizedBox(width: 12),
+//                   Expanded(
+//                     child: Column(
+//                       crossAxisAlignment: CrossAxisAlignment.start,
+//                       children: [
+//                         Text(
+//                           'Sign out',
+//                           style: TextStyle(
+//                             color: textTitle,
+//                             fontSize: 13,
+//                             fontWeight: FontWeight.w700,
+//                           ),
+//                         ),
+//                         const SizedBox(height: 2),
+//                         Text(
+//                           'End this session on this device',
+//                           style: TextStyle(
+//                             color: textSub,
+//                             fontSize: 10,
+//                           ),
+//                         ),
+//                       ],
+//                     ),
+//                   ),
+//                   Icon(
+//                     Icons.chevron_right_rounded,
+//                     size: 18,
+//                     color: MobilePalette.faint(isDark),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//             const SizedBox(height: 18),
+//             Center(
+//               child: Text(
+//                 'APEX ERP  •  MOBILE BUILD 1.0.0',
+//                 style: TextStyle(
+//                   color: MobilePalette.faint(isDark),
+//                   fontSize: 8.5,
+//                   fontWeight: FontWeight.w800,
+//                   letterSpacing: 1.1,
+//                 ),
+//               ),
+//             ),
+//             const SizedBox(height: 12),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
 
   Widget _buildMobileInfoRow({
     required IconData icon,

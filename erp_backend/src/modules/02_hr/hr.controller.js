@@ -116,6 +116,9 @@ exports.addEmployee = async (req, res) => {
       address,
       aadhar_number,
       pan_number,
+      bank_name,
+      bank_account_no,
+      bank_ifsc,
       emergency_contact,
       leave_balance_casual,
       leave_balance_sick,
@@ -310,6 +313,9 @@ exports.addEmployee = async (req, res) => {
         address || null,
         aadhar_number || null,
         pan_number || null,
+        bank_name || null,
+        bank_account_no || null,
+        bank_ifsc ? String(bank_ifsc).trim().toUpperCase() : null,
         emergency_contact || null,
         leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual) : 12,
         leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick) : 8,
@@ -440,7 +446,6 @@ exports.getEmployees = async (req, res) => {
   try {
     await ensureAdminEmployeeRecords();
     const companyId = resolveCompanyId(req);
-    // if (companyId) await ensureHrCategoriesSetup(companyId).catch(() => {}); // HR Category disabled
     let whereClause = '';
     const params = [];
     if (companyId) {
@@ -2307,6 +2312,9 @@ exports.updateEmployeeStatus = async (req, res) => {
         address,
         aadhar_number,
         pan_number,
+        bank_name,
+        bank_account_no,
+        bank_ifsc,
         emergency_contact,
         unpaid_leave_limit,
         unpaid_leave_per_day_deduction,
@@ -2382,6 +2390,9 @@ exports.updateEmployeeStatus = async (req, res) => {
                address = COALESCE(?, address),
                aadhar_number = COALESCE(?, aadhar_number),
                pan_number = COALESCE(?, pan_number),
+               bank_name = COALESCE(?, bank_name),
+               bank_account_no = COALESCE(?, bank_account_no),
+               bank_ifsc = COALESCE(?, bank_ifsc),
                emergency_contact = COALESCE(?, emergency_contact),
                unpaid_leave_limit = COALESCE(?, unpaid_leave_limit),
                unpaid_leave_per_day_deduction = COALESCE(?, unpaid_leave_per_day_deduction),
@@ -2411,6 +2422,9 @@ exports.updateEmployeeStatus = async (req, res) => {
              address,
              aadhar_number,
              pan_number,
+             bank_name,
+             bank_account_no,
+             bank_ifsc,
              emergency_contact,
              unpaid_leave_limit,
              unpaid_leave_per_day_deduction,
@@ -3800,335 +3814,6 @@ exports.importHolidaysExcel = async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
-// ==========================================
-// HR CATEGORY MASTER (disabled)
-// ==========================================
-/*
-async function ensureHrCategoriesSetup(companyId) {
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS hr_categories (
-      category_id INT AUTO_INCREMENT PRIMARY KEY,
-      company_id INT NOT NULL,
-      category_name VARCHAR(100) NOT NULL,
-      category_code VARCHAR(30) NOT NULL,
-      description VARCHAR(255) NULL,
-      is_active TINYINT(1) NOT NULL DEFAULT 1,
-      created_by INT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uk_hrcat_company_code (company_id, category_code),
-      INDEX idx_hrcat_company_active (company_id, is_active)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `);
-  try {
-    await db.query('ALTER TABLE employee ADD COLUMN hr_category_id INT NULL');
-  } catch (_) {
-    try { await db.query('ALTER TABLE EMPLOYEE ADD COLUMN hr_category_id INT NULL'); } catch (__) {}
-  }
-
-
-    try { await db.query('ALTER TABLE hr_categories ADD COLUMN default_template_id INT NULL AFTER description'); } catch (_) {}
-    try { await db.query('ALTER TABLE hr_categories ADD COLUMN default_gross DECIMAL(15,2) NULL AFTER default_template_id'); } catch (_) {}
-
-
-  const [cnt] = await db.query('SELECT COUNT(*) AS cnt FROM hr_categories WHERE company_id = ?', [companyId]);
-  if (Number(cnt[0]?.cnt || 0) === 0) {
-    const defaults = [
-      ['Junior Developer', 'CAT-JD', 'Entry-level software developer'],
-      ['Senior Developer', 'CAT-SD', 'Experienced software developer'],
-      ['Team Leader', 'CAT-TL', 'Team leadership & delivery role'],
-      ['Senior Accountant', 'CAT-SA', 'Senior finance & accounting role'],
-      ['Finance Manager', 'CAT-FM', 'Finance department management role']
-    ];
-    for (const [name, code, desc] of defaults) {
-      await db.query(
-        `INSERT IGNORE INTO hr_categories (company_id, category_name, category_code, description, is_active)
-         VALUES (?, ?, ?, ?, 1)`,
-        [companyId, name, code, desc]
-      );
-    }
-  }
-}
-
-exports.getHrCategories = async (req, res) => {
-  try {
-    const companyId = resolveCompanyId(req) || 1;
-    await ensureHrCategoriesSetup(companyId);
-
-    const search = String(req.query.search || '').trim();
-    const status = String(req.query.status || 'ALL').trim().toUpperCase();
-
-       let sql = `
-         SELECT c.category_id, c.company_id, c.category_name, c.category_code,
-                c.description, c.default_template_id, c.default_gross,
-                MAX(t.template_name) AS default_template_name,
-                c.is_active, c.created_at, c.updated_at,
-                COUNT(e.employee_id) AS employee_count
-         FROM hr_categories c
-         LEFT JOIN salary_templates t
-           ON t.template_id = c.default_template_id AND t.company_id = c.company_id
-         LEFT JOIN EMPLOYEE e
-           ON e.hr_category_id = c.category_id
-          AND e.company_id = c.company_id
-          AND LOWER(COALESCE(e.status, 'active')) = 'active'
-         WHERE c.company_id = ?`;
-    const params = [companyId];
-
-    if (status === 'ACTIVE') {
-      sql += ' AND c.is_active = 1';
-    } else if (status === 'INACTIVE') {
-      sql += ' AND c.is_active = 0';
-    }
-    if (search) {
-      sql += ' AND (c.category_name LIKE ? OR c.category_code LIKE ?)';
-      params.push(`%${search}%`, `%${search}%`);
-    }
-
-    sql += ' GROUP BY c.category_id ORDER BY c.category_name ASC';
-    try {
-      const [rows] = await db.query(sql, params);
-      return res.status(200).json({ success: true, data: rows });
-    } catch (queryErr) {
-      if (queryErr.code !== 'ER_BAD_FIELD_ERROR') throw queryErr;
-      let fallbackSql = `
-        SELECT c.category_id, c.company_id, c.category_name, c.category_code,
-               c.description, c.default_template_id, c.default_gross,
-               MAX(t.template_name) AS default_template_name,
-               c.is_active, c.created_at, c.updated_at,
-               0 AS employee_count
-        FROM hr_categories c
-        LEFT JOIN salary_templates t
-          ON t.template_id = c.default_template_id AND t.company_id = c.company_id
-        WHERE c.company_id = ?`;
-      const fbParams = [companyId];
-      if (status === 'ACTIVE') fallbackSql += ' AND c.is_active = 1';
-      else if (status === 'INACTIVE') fallbackSql += ' AND c.is_active = 0';
-      if (search) {
-        fallbackSql += ' AND (c.category_name LIKE ? OR c.category_code LIKE ?)';
-        fbParams.push(`%${search}%`, `%${search}%`);
-      }
-      fallbackSql += ' GROUP BY c.category_id ORDER BY c.category_name ASC';
-      const [rows] = await db.query(fallbackSql, fbParams);
-      return res.status(200).json({ success: true, data: rows });
-    }
-  } catch (err) {
-    console.error('getHrCategories error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to load HR categories.', error: err.message });
-  }
-};
-
-exports.createHrCategory = async (req, res) => {
-  try {
-    const companyId = resolveCompanyId(req) || 1;
-    await ensureHrCategoriesSetup(companyId);
-
-        const {
-          category_name,
-          category_code,
-          description = '',
-          default_template_id = null,
-          default_gross = null,
-          is_active = true
-        } = req.body || {};
-        const tplId = default_template_id ? parseInt(default_template_id, 10) || null : null;
-        const defGross = (default_gross !== null && default_gross !== '' && !Number.isNaN(Number(default_gross)))
-          ? Number(default_gross)
-          : null;
-    const cleanName = String(category_name || '').trim();
-    const cleanCode = String(category_code || '').trim().toUpperCase();
-
-    if (!cleanName) {
-      return res.status(400).json({ success: false, message: 'Category Name is required.' });
-    }
-    if (!cleanCode) {
-      return res.status(400).json({ success: false, message: 'Category Code is required.' });
-    }
-
-    const [dup] = await db.query(
-      'SELECT category_id FROM hr_categories WHERE company_id = ? AND category_code = ? LIMIT 1',
-      [companyId, cleanCode]
-    );
-    if (dup.length) {
-      return res.status(409).json({ success: false, message: `Category Code "${cleanCode}" already exists.` });
-    }
-
-    const userId = req.user && req.user.userId ? req.user.userId : null;
-    const [result] = await db.query(
-         `INSERT INTO hr_categories (company_id, category_name, category_code, description, default_template_id, default_gross, is_active, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-         [companyId, cleanName, cleanCode, String(description || '').trim() || null, tplId, defGross, is_active ? 1 : 0, userId]
-     );
-    return res.status(201).json({
-      success: true,
-      message: 'HR Category created successfully!',
-      category_id: result.insertId
-    });
-  } catch (err) {
-    console.error('createHrCategory error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to create HR category.' });
-  }
-};
-
-exports.updateHrCategory = async (req, res) => {
-  try {
-    const companyId = resolveCompanyId(req) || 1;
-    const id = parseInt(req.params.id, 10);
-    const {
-        category_name,
-        category_code,
-        description = '',
-        default_template_id = null,
-        default_gross = null,
-        is_active = true
-      } = req.body || {};
-    const tplId = default_template_id ? parseInt(default_template_id, 10) || null : null;
-    const defGross = (default_gross !== null && default_gross !== '' && !Number.isNaN(Number(default_gross)))
-        ? Number(default_gross)
-        : null;
-    const cleanName = String(category_name || '').trim();
-    const cleanCode = String(category_code || '').trim().toUpperCase();
-
-    if (!cleanName) {
-      return res.status(400).json({ success: false, message: 'Category Name is required.' });
-    }
-    if (!cleanCode) {
-      return res.status(400).json({ success: false, message: 'Category Code is required.' });
-    }
-
-    const [dup] = await db.query(
-      'SELECT category_id FROM hr_categories WHERE company_id = ? AND category_code = ? AND category_id != ? LIMIT 1',
-      [companyId, cleanCode, id]
-    );
-    if (dup.length) {
-      return res.status(409).json({ success: false, message: `Category Code "${cleanCode}" already exists.` });
-    }
-
-    const [result] = await db.query(
-         `UPDATE hr_categories
-          SET category_name = ?, category_code = ?, description = ?, default_template_id = ?, default_gross = ?, is_active = ?
-          WHERE category_id = ? AND company_id = ?`,
-         [cleanName, cleanCode, String(description || '').trim() || null, tplId, defGross, is_active ? 1 : 0, id, companyId]
-    );
-    if (!result.affectedRows) {
-      return res.status(404).json({ success: false, message: 'HR Category not found.' });
-    }
-    return res.status(200).json({ success: true, message: 'HR Category updated successfully!' });
-  } catch (err) {
-    console.error('updateHrCategory error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to update HR category.' });
-  }
-};
-
-exports.deleteHrCategory = async (req, res) => {
-  try {
-    const companyId = resolveCompanyId(req) || 1;
-    const id = parseInt(req.params.id, 10);
-    const deactivateOnly = req.query.deactivate === 'true' || (req.body && req.body.deactivate === true);
-
-    const [existing] = await db.query(
-      'SELECT category_id, category_name FROM hr_categories WHERE category_id = ? AND company_id = ? LIMIT 1',
-      [id, companyId]
-    );
-    if (!existing.length) {
-      return res.status(404).json({ success: false, message: 'HR Category not found.' });
-    }
-
-    const [activeEmps] = await db.query(
-      `SELECT COUNT(*) AS cnt FROM EMPLOYEE
-       WHERE company_id = ? AND hr_category_id = ? AND LOWER(COALESCE(status, 'active')) = 'active'`,
-      [companyId, id]
-    );
-    const empCount = Number(activeEmps[0]?.cnt || 0);
-
-    if (empCount > 0) {
-      if (deactivateOnly) {
-        await db.query(
-          'UPDATE hr_categories SET is_active = 0 WHERE category_id = ? AND company_id = ?',
-          [id, companyId]
-        );
-        return res.status(200).json({
-          success: true,
-          deactivated: true,
-          message: `"${existing[0].category_name}" deactivated (${empCount} employees remain assigned).`
-        });
-      }
-      return res.status(409).json({
-        success: false,
-        canDeactivate: true,
-        employee_count: empCount,
-        message: `Cannot delete "${existing[0].category_name}" because ${empCount} active employee(s) are assigned to it. You can deactivate it instead.`
-      });
-    }
-
-    // Clear historical inactive/terminated references without deleting any employee records
-    await db.query(
-      'UPDATE EMPLOYEE SET hr_category_id = NULL WHERE company_id = ? AND hr_category_id = ?',
-      [companyId, id]
-    );
-    await db.query(
-      'DELETE FROM hr_categories WHERE category_id = ? AND company_id = ?',
-      [id, companyId]
-    );
-    return res.status(200).json({
-      success: true,
-      deactivated: false,
-      message: `"${existing[0].category_name}" deleted permanently!`
-    });
-  } catch (err) {
-    console.error('deleteHrCategory error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to delete HR category.' });
-  }
-};
-
-exports.assignCategoryMembers = async (req, res) => {
-  const conn = await db.getConnection();
-  try {
-    const companyId = resolveCompanyId(req) || 1;
-    await ensureHrCategoriesSetup(companyId);
-    const categoryId = parseInt(req.params.id, 10);
-    if (!categoryId) {
-      return res.status(400).json({ success: false, message: 'Valid category ID is required.' });
-    }
-
-    const [catRows] = await conn.query(
-      'SELECT category_id, category_name FROM hr_categories WHERE category_id = ? AND company_id = ? LIMIT 1',
-      [categoryId, companyId]
-    );
-    if (!catRows.length) {
-      return res.status(404).json({ success: false, message: 'HR Category not found.' });
-    }
-
-    const rawIds = Array.isArray(req.body?.employee_ids) ? req.body.employee_ids : [];
-    const empIds = [...new Set(rawIds.map((id) => parseInt(id, 10)).filter((id) => Number.isInteger(id) && id > 0))];
-
-    await conn.beginTransaction();
-    await conn.query(
-      'UPDATE EMPLOYEE SET hr_category_id = NULL WHERE company_id = ? AND hr_category_id = ?',
-      [companyId, categoryId]
-    );
-    if (empIds.length > 0) {
-      const placeholders = empIds.map(() => '?').join(',');
-      await conn.query(
-        `UPDATE EMPLOYEE SET hr_category_id = ? WHERE company_id = ? AND employee_id IN (${placeholders})`,
-        [categoryId, companyId, ...empIds]
-      );
-    }
-    await conn.commit();
-
-    return res.status(200).json({
-      success: true,
-      assigned_count: empIds.length,
-      message: `Assigned ${empIds.length} member(s) to "${catRows[0].category_name}"!`
-    });
-  } catch (err) {
-    await conn.rollback();
-    console.error('assignCategoryMembers error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to assign category members.' });
-  } finally {
-    conn.release();
-  }
-};
-*/
 
 exports.getIncrementOverview = async (req, res) => {
   try {

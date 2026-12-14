@@ -6166,13 +6166,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
       ),
     );
   }
-
-  Widget _buildFormSectionTitle(String title, Color color) {
-    return Text(
-      title,
-      style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold),
-    );
-  }
+// 
+//   Widget _buildFormSectionTitle(String title, Color color) {
+//     return Text(
+//       title,
+//       style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold),
+//     );
+//   }
 
   Widget _buildTextField(
     String label,

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/session_manager.dart';
+import 'payslip_screen.dart';
 
 double payrollNum(dynamic v) => double.tryParse('${v ?? 0}') ?? 0.0;
 
@@ -128,6 +129,89 @@ Future<void> showPayrollBreakupDialog(
     subParts.add(periodLabel.trim());
   }
 
+  Map<String, dynamic> snapshot = {};
+  final rawSnap = emp['breakup_snapshot_json'];
+  if (rawSnap is Map<String, dynamic>) {
+    snapshot = rawSnap;
+  } else if (rawSnap is Map) {
+    snapshot = Map<String, dynamic>.from(rawSnap);
+  } else if (rawSnap is String && rawSnap.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(rawSnap);
+      if (decoded is Map) snapshot = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+  }
+
+  final earningsMap = snapshot['earnings'] is Map
+      ? Map<String, dynamic>.from(snapshot['earnings'] as Map)
+      : <String, dynamic>{};
+  final deductionsMap = snapshot['deductions'] is Map
+      ? Map<String, dynamic>.from(snapshot['deductions'] as Map)
+      : <String, dynamic>{};
+
+  final earningRows = <({String label, double amount})>[];
+  void addEarning(String label, dynamic val) {
+    final amt = payrollNum(val);
+    if (amt.abs() > 0.005) earningRows.add((label: label, amount: amt));
+  }
+
+  addEarning('Basic', earningsMap['basic']);
+  addEarning('HRA', earningsMap['hra']);
+  addEarning('DA', earningsMap['da']);
+  addEarning('Conveyance', earningsMap['conveyance']);
+  for (final key in const ['custom_allowances', 'other_earnings']) {
+    final list = earningsMap[key];
+    if (list is List) {
+      for (final item in list) {
+        if (item is Map) {
+          addEarning('${item['name'] ?? 'Allowance'}', item['amount']);
+        }
+      }
+    }
+  }
+  addEarning('Special Allowance', earningsMap['special_allowance']);
+  addEarning('Overtime', earningsMap['overtime_amount'] ?? emp['overtime_amount']);
+  addEarning('Bonus', earningsMap['bonus_amount'] ?? emp['bonus_amount']);
+  addEarning('Arrears', earningsMap['arrears_amount'] ?? emp['arrears_amount']);
+  addEarning(
+    'Manual Adjustment',
+    earningsMap['manual_adjustment'] ?? emp['manual_adjustment'],
+  );
+
+  final deductionRows = <({String label, double amount})>[];
+  void addDeduction(String label, dynamic val) {
+    final amt = payrollNum(val);
+    if (amt > 0.005) deductionRows.add((label: label, amount: amt));
+  }
+
+  addDeduction(
+    'Attendance / LOP',
+    deductionsMap['unpaid_leave_and_attendance'] ?? emp['attendance_deduction'],
+  );
+  addDeduction('PF (Employee)', deductionsMap['pf_employee'] ?? emp['pf_employee']);
+  addDeduction('ESI (Employee)', deductionsMap['esi_employee'] ?? emp['esi_employee']);
+  addDeduction('Professional Tax', deductionsMap['pt_amount'] ?? emp['pt_amount']);
+  addDeduction('TDS', deductionsMap['tds_amount'] ?? emp['tds_amount']);
+  addDeduction(
+    'Advance Recovery',
+    deductionsMap['loan_advance_recovery'] ?? emp['advance_recovery'],
+  );
+  if (deductionsMap['other_deductions'] is List) {
+    for (final item in deductionsMap['other_deductions'] as List) {
+      if (item is Map) {
+        addDeduction('${item['name'] ?? 'Deduction'}', item['amount']);
+      }
+    }
+  }
+
+  Widget sectionTitle(String title) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 2),
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: ink),
+        ),
+      );
+
   await showDialog(
     context: context,
     builder: (ctx) => Dialog(
@@ -157,8 +241,22 @@ Future<void> showPayrollBreakupDialog(
                 kvRow('Days present', '${emp['present_days'] ?? 0} of ${emp['working_days'] ?? 0}'),
                 kvRow('Paid leave', '${emp['paid_leave_days'] ?? 0} days'),
                 kvRow('Unpaid leave', '${emp['unpaid_leave_days'] ?? 0} days'),
-                kvRow('Earnings', formatPayrollInr(payrollNum(emp['gross_earnings']))),
-                kvRow('Deductions', '− ${formatPayrollInr(payrollNum(emp['total_deductions']))}'),
+                sectionTitle('Earnings'),
+                for (final r in earningRows)
+                  kvRow(r.label, formatPayrollInr(r.amount)),
+                kvRow(
+                  'Gross',
+                  formatPayrollInr(payrollNum(emp['gross_earnings'])),
+                  bold: true,
+                ),
+                sectionTitle('Deductions'),
+                for (final r in deductionRows)
+                  kvRow(r.label, '− ${formatPayrollInr(r.amount)}'),
+                kvRow(
+                  'Total',
+                  formatPayrollInr(payrollNum(emp['total_deductions'])),
+                  bold: true,
+                ),
                 kvRow(
                   'Net payable',
                   formatPayrollInr(payrollNum(emp['net_payable'])),
@@ -188,51 +286,61 @@ Future<void> showPayrollBreakupDialog(
   );
 }
 
+// Future<void> openPayrollPayslipDialog(BuildContext context, dynamic emp) async {
+//   final res = await ApiClient.get(
+//     Uri.parse('${ApiClient.apiHost}/api/payroll/processing/payslip/${emp['run_emp_id']}'),
+//   );
+//   final body = jsonDecode(res.body);
+//   if (res.statusCode != 200 || body['success'] != true) {
+//     if (context.mounted) {
+//       showPayrollSnack(context, body['message'] ?? 'Payslip unavailable', isError: true);
+//     }
+//     return;
+//   }
+//   final d = body['data'];
+//   if (!context.mounted) return;
+//   await showDialog(
+//     context: context,
+//     builder: (ctx) => AlertDialog(
+//       backgroundColor: Colors.white,
+//       surfaceTintColor: Colors.white,
+//       title: Text('${d['company_name'] ?? 'Company'} — Payslip'),
+//       content: SizedBox(
+//         width: 440,
+//         child: Column(
+//           mainAxisSize: MainAxisSize.min,
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             Text('Employee: ${d['full_name']} (${d['emp_code']})', style: const TextStyle(fontWeight: FontWeight.bold)),
+//             Text('Department: ${d['department_name'] ?? '-'} | Period: ${d['pay_month']}/${d['pay_year']}'),
+//             Text('Run Code: ${d['run_code']} | Status: ${d['payment_status']}'),
+//             const Divider(height: 18),
+//             Text('Gross Earnings: ₹${payrollNum(d['gross_earnings']).toStringAsFixed(2)}'),
+//             Text('Total Deductions: ₹${payrollNum(d['total_deductions']).toStringAsFixed(2)}'),
+//             const SizedBox(height: 6),
+//             Text(
+//               'Net Salary Paid: ₹${payrollNum(d['net_payable']).toStringAsFixed(2)}',
+//               style: const TextStyle(
+//                 fontWeight: FontWeight.bold,
+//                 fontSize: 17,
+//                 color: Color(0xFF0F766E),
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+//     ),
+//   );
+// }
 Future<void> openPayrollPayslipDialog(BuildContext context, dynamic emp) async {
-  final res = await ApiClient.get(
-    Uri.parse('${ApiClient.apiHost}/api/payroll/processing/payslip/${emp['run_emp_id']}'),
-  );
-  final body = jsonDecode(res.body);
-  if (res.statusCode != 200 || body['success'] != true) {
-    if (context.mounted) {
-      showPayrollSnack(context, body['message'] ?? 'Payslip unavailable', isError: true);
-    }
+  final id = int.tryParse('${emp['run_emp_id']}');
+  if (id == null) {
+    showPayrollSnack(context, 'Payslip unavailable', isError: true);
     return;
   }
-  final d = body['data'];
-  if (!context.mounted) return;
-  await showDialog(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      title: Text('${d['company_name'] ?? 'Company'} — Payslip'),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Employee: ${d['full_name']} (${d['emp_code']})', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('Department: ${d['department_name'] ?? '-'} | Period: ${d['pay_month']}/${d['pay_year']}'),
-            Text('Run Code: ${d['run_code']} | Status: ${d['payment_status']}'),
-            const Divider(height: 18),
-            Text('Gross Earnings: ₹${payrollNum(d['gross_earnings']).toStringAsFixed(2)}'),
-            Text('Total Deductions: ₹${payrollNum(d['total_deductions']).toStringAsFixed(2)}'),
-            const SizedBox(height: 6),
-            Text(
-              'Net Salary Paid: ₹${payrollNum(d['net_payable']).toStringAsFixed(2)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
-                color: Color(0xFF0F766E),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-    ),
+  await Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => PayslipScreen(runEmpId: id)),
   );
 }
 

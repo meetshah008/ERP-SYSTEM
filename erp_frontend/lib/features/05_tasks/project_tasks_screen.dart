@@ -871,35 +871,35 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // 6. SUBTASK STATUS TICK / UNTICK
-  Future<void> _toggleSubtask(int subtaskId, bool isCompleted) async {
-    try {
-      final res = await ApiClient.put(
-        Uri.parse('$_apiHost/api/projects/subtasks/$subtaskId'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'is_completed': isCompleted}),
-      );
-      if (res.statusCode == 200) {
-        _fetchAllTasks();
-        if (_selectedProject != null) {
-          _fetchProjectDetails(_selectedProject!['project_id']);
-        }
-      } else if (res.statusCode == 403) {
-        final err = jsonDecode(res.body);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(err['message'] ?? 'Access Denied: Only assigned employee or admin can update checklist items!'),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-        if (_selectedProject != null) {
-          _fetchProjectDetails(_selectedProject!['project_id']);
-        }
-      }
-    } catch (_) {}
-  }
+//   Future<void> _toggleSubtask(int subtaskId, bool isCompleted) async {
+//     try {
+//       final res = await ApiClient.put(
+//         Uri.parse('$_apiHost/api/projects/subtasks/$subtaskId'),
+//         headers: {'Content-Type': 'application/json'},
+//         body: jsonEncode({'is_completed': isCompleted}),
+//       );
+//       if (res.statusCode == 200) {
+//         _fetchAllTasks();
+//         if (_selectedProject != null) {
+//           _fetchProjectDetails(_selectedProject!['project_id']);
+//         }
+//       } else if (res.statusCode == 403) {
+//         final err = jsonDecode(res.body);
+//         if (mounted) {
+//           ScaffoldMessenger.of(context).showSnackBar(
+//             SnackBar(
+//               content: Text(err['message'] ?? 'Access Denied: Only assigned employee or admin can update checklist items!'),
+//               backgroundColor: Colors.redAccent,
+//               behavior: SnackBarBehavior.floating,
+//             ),
+//           );
+//         }
+//         if (_selectedProject != null) {
+//           _fetchProjectDetails(_selectedProject!['project_id']);
+//         }
+//       }
+//     } catch (_) {}
+//   }
 
   // ================= 🗑️ MAST ULTRA-CLEAN DELETE PROJECT MODAL =================
   void _confirmDeleteProject(Map<String, dynamic> prj) {
@@ -1587,24 +1587,24 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
 
   // ================= 🔍 FULL TASK DETAILS & CHECKLIST (SIDE DRAWER) =================
   
-  void _openAddSubtaskDialog(dynamic taskId, String? taskTitle) {
-    _openSideDrawer(
-      TaskDetailsScreen(
-        taskId: taskId,
-        projectId: _selectedProject?['project_id'],
-        employees: _employees,
-        canEdit: _canEditTask,
-        canDelete: _canDeleteTask,
-        onTaskUpdated: () {
-          _refreshAll();
-          if (_selectedProject != null) {
-            _fetchProjectDetails(_selectedProject!['project_id']);
-          }
-        },
-      ),
-      width: 560,
-    );
-  }
+//   void _openAddSubtaskDialog(dynamic taskId, String? taskTitle) {
+//     _openSideDrawer(
+//       TaskDetailsScreen(
+//         taskId: taskId,
+//         projectId: _selectedProject?['project_id'],
+//         employees: _employees,
+//         canEdit: _canEditTask,
+//         canDelete: _canDeleteTask,
+//         onTaskUpdated: () {
+//           _refreshAll();
+//           if (_selectedProject != null) {
+//             _fetchProjectDetails(_selectedProject!['project_id']);
+//           }
+//         },
+//       ),
+//       width: 560,
+//     );
+//   }
 
   void _openTaskDetailsDialog(dynamic task) {
     final Map<String, dynamic> taskMap = task is Map ? Map<String, dynamic>.from(task) : <String, dynamic>{};
@@ -1720,7 +1720,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     // AGAR KOI PROJECT KHULA HAI (card click se) TOH USKA WORKSPACE DIKHAO
     if (_selectedProject != null && _selectedProjectFilterId == null) {
       final workspace = _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark);
-      if (!cleanDesktop && Navigator.canPop(context)) {
+      if (!cleanDesktop) {
         return Scaffold(
           backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
           body: SafeArea(
@@ -1736,7 +1736,6 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     }
 
     final isMobileScreen = !cleanDesktop;
-    final canPopMobile = isMobileScreen && Navigator.canPop(context);
 
     // MAIN SCREEN: TOP SWITCHER (Desktop) / SEPARATE MOBILE HEADER
     final mainContent = Column(
@@ -1967,14 +1966,14 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       ],
     );
 
-    if (canPopMobile) {
+    if (isMobileScreen) {
       return Scaffold(
         backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
         body: SafeArea(
           bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-            child: SingleChildScrollView(child: mainContent),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 88),
+            child: mainContent,
           ),
         ),
       );
@@ -1983,398 +1982,398 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     return mainContent;
   }
 
-  Widget _buildViewTabButton(int index, String label, IconData icon, Color textColor) {
-    final isSelected = _activeTopView == index;
-    return InkWell(
-      onTap: () => setState(() => _activeTopView = index),
-      borderRadius: BorderRadius.circular(EnterpriseRadius.sm),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? EnterpriseColors.emerald : Colors.transparent,
-          borderRadius: BorderRadius.circular(EnterpriseRadius.sm),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: isSelected ? Colors.white : textColor.withValues(alpha: 0.7)),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: isSelected ? Colors.white : textColor, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500, fontSize: 13)),
-          ],
-        ),
-      ),
-    );
-  }
+//   Widget _buildViewTabButton(int index, String label, IconData icon, Color textColor) {
+//     final isSelected = _activeTopView == index;
+//     return InkWell(
+//       onTap: () => setState(() => _activeTopView = index),
+//       borderRadius: BorderRadius.circular(EnterpriseRadius.sm),
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+//         decoration: BoxDecoration(
+//           color: isSelected ? EnterpriseColors.emerald : Colors.transparent,
+//           borderRadius: BorderRadius.circular(EnterpriseRadius.sm),
+//         ),
+//         child: Row(
+//           children: [
+//             Icon(icon, size: 16, color: isSelected ? Colors.white : textColor.withValues(alpha: 0.7)),
+//             const SizedBox(width: 6),
+//             Text(label, style: TextStyle(color: isSelected ? Colors.white : textColor, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500, fontSize: 13)),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
 
-  Future<void> _openSearchableProjectFilterPicker(
-    bool isDark,
-    Color cardBg,
-    Color textTitle,
-    Color textSub,
-  ) async {
-    final searchCtrl = TextEditingController();
-    String query = '';
+//   Future<void> _openSearchableProjectFilterPicker(
+//     bool isDark,
+//     Color cardBg,
+//     Color textTitle,
+//     Color textSub,
+//   ) async {
+//     final searchCtrl = TextEditingController();
+//     String query = '';
+// 
+//     final picked = await showDialog<int?>(
+//       context: context,
+//       builder: (ctx) => StatefulBuilder(
+//         builder: (ctx, setDialogState) {
+//           final q = query.trim().toLowerCase();
+//           final filtered = q.isEmpty
+//               ? _projects
+//               : _projects.where((p) {
+//                   final code = (p['project_code'] ?? '').toString().toLowerCase();
+//                   final name = (p['project_name'] ?? '').toString().toLowerCase();
+//                   return code.contains(q) || name.contains(q);
+//                 }).toList();
+// 
+//           return Dialog(
+//             backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+//             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+//             child: ConstrainedBox(
+//               constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
+//               child: Padding(
+//                 padding: const EdgeInsets.all(16),
+//                 child: Column(
+//                   mainAxisSize: MainAxisSize.min,
+//                   children: [
+//                     Row(
+//                       children: [
+//                         Expanded(
+//                           child: Text(
+//                             'Select Project',
+//                             style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+//                           ),
+//                         ),
+//                         IconButton(
+//                           icon: Icon(Icons.close_rounded, color: textSub),
+//                           onPressed: () => Navigator.pop(ctx, -1),
+//                         ),
+//                       ],
+//                     ),
+//                     const SizedBox(height: 8),
+//                     TextField(
+//                       controller: searchCtrl,
+//                       autofocus: true,
+//                       onChanged: (v) => setDialogState(() => query = v),
+//                       style: TextStyle(color: textTitle, fontSize: 13.5),
+//                       decoration: InputDecoration(
+//                         hintText: 'Search project by code or name...',
+//                         hintStyle: TextStyle(color: textSub, fontSize: 13),
+//                         prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
+//                         isDense: true,
+//                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+//                         focusedBorder: OutlineInputBorder(
+//                           borderRadius: BorderRadius.circular(10),
+//                           borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
+//                         ),
+//                       ),
+//                     ),
+//                     const SizedBox(height: 10),
+//                     Flexible(
+//                       child: ListView(
+//                         shrinkWrap: true,
+//                         children: [
+//                           if (_selectedProjectFilterId != null)
+//                             ListTile(
+//                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                               leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
+//                               title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
+//                               onTap: () => Navigator.pop(ctx, null),
+//                             ),
+//                           if (filtered.isEmpty)
+//                             Padding(
+//                               padding: const EdgeInsets.symmetric(vertical: 24),
+//                               child: Center(
+//                                 child: Text('No projects found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+//                               ),
+//                             )
+//                           else
+//                             ...filtered.map((p) {
+//                               final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
+//                               final code = (p['project_code'] ?? '').toString().trim();
+//                               final name = (p['project_name'] ?? 'Project').toString().trim();
+//                               final label = code.isNotEmpty ? '$code · $name' : name;
+//                               final isSelected = _selectedProjectFilterId == id;
+//                               return ListTile(
+//                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                                 selected: isSelected,
+//                                 selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
+//                                 title: Text(
+//                                   label,
+//                                   style: TextStyle(
+//                                     color: textTitle,
+//                                     fontSize: 13,
+//                                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+//                                   ),
+//                                 ),
+//                                 trailing: isSelected
+//                                     ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
+//                                     : null,
+//                                 onTap: () => Navigator.pop(ctx, id),
+//                               );
+//                             }),
+//                         ],
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ),
+//           );
+//         },
+//       ),
+//     );
+// 
+//     searchCtrl.dispose();
+//     if (picked != -1 && mounted) {
+//       setState(() => _selectedProjectFilterId = picked);
+//     }
+//   }
 
-    final picked = await showDialog<int?>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final q = query.trim().toLowerCase();
-          final filtered = q.isEmpty
-              ? _projects
-              : _projects.where((p) {
-                  final code = (p['project_code'] ?? '').toString().toLowerCase();
-                  final name = (p['project_name'] ?? '').toString().toLowerCase();
-                  return code.contains(q) || name.contains(q);
-                }).toList();
-
-          return Dialog(
-            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Select Project',
-                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded, color: textSub),
-                          onPressed: () => Navigator.pop(ctx, -1),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: searchCtrl,
-                      autofocus: true,
-                      onChanged: (v) => setDialogState(() => query = v),
-                      style: TextStyle(color: textTitle, fontSize: 13.5),
-                      decoration: InputDecoration(
-                        hintText: 'Search project by code or name...',
-                        hintStyle: TextStyle(color: textSub, fontSize: 13),
-                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          if (_selectedProjectFilterId != null)
-                            ListTile(
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
-                              title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
-                              onTap: () => Navigator.pop(ctx, null),
-                            ),
-                          if (filtered.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: Center(
-                                child: Text('No projects found.', style: TextStyle(color: textSub, fontSize: 12.5)),
-                              ),
-                            )
-                          else
-                            ...filtered.map((p) {
-                              final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
-                              final code = (p['project_code'] ?? '').toString().trim();
-                              final name = (p['project_name'] ?? 'Project').toString().trim();
-                              final label = code.isNotEmpty ? '$code · $name' : name;
-                              final isSelected = _selectedProjectFilterId == id;
-                              return ListTile(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                selected: isSelected,
-                                selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
-                                title: Text(
-                                  label,
-                                  style: TextStyle(
-                                    color: textTitle,
-                                    fontSize: 13,
-                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                  ),
-                                ),
-                                trailing: isSelected
-                                    ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
-                                    : null,
-                                onTap: () => Navigator.pop(ctx, id),
-                              );
-                            }),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    searchCtrl.dispose();
-    if (picked != -1 && mounted) {
-      setState(() => _selectedProjectFilterId = picked);
-    }
-  }
-
-  Future<void> _openSearchableMemberFilterPicker({
-    required int? selectedId,
-    required ValueChanged<int?> onSelected,
-    required bool isDark,
-    required Color textTitle,
-    required Color textSub,
-  }) async {
-    final searchCtrl = TextEditingController();
-    String query = '';
-
-    final picked = await showDialog<int?>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final q = query.trim().toLowerCase();
-          final filtered = q.isEmpty
-              ? _employees
-              : _employees.where((e) {
-                  final name = (e['full_name'] ?? '').toString().toLowerCase();
-                  final code = (e['emp_code'] ?? '').toString().toLowerCase();
-                  final dept = (e['department_name'] ?? '').toString().toLowerCase();
-                  return name.contains(q) || code.contains(q) || dept.contains(q);
-                }).toList();
-
-          return Dialog(
-            backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Select Member',
-                            style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded, color: textSub),
-                          onPressed: () => Navigator.pop(ctx, -1),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: searchCtrl,
-                      autofocus: true,
-                      onChanged: (v) => setDialogState(() => query = v),
-                      style: TextStyle(color: textTitle, fontSize: 13.5),
-                      decoration: InputDecoration(
-                        hintText: 'Search member by name, code or department...',
-                        hintStyle: TextStyle(color: textSub, fontSize: 13),
-                        prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          if (selectedId != null)
-                            ListTile(
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
-                              title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
-                              onTap: () => Navigator.pop(ctx, null),
-                            ),
-                          if (filtered.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 24),
-                              child: Center(
-                                child: Text('No members found.', style: TextStyle(color: textSub, fontSize: 12.5)),
-                              ),
-                            )
-                          else
-                            ...filtered.map((e) {
-                              final id = int.tryParse(e['employee_id']?.toString() ?? '') ?? 0;
-                              final name = (e['full_name'] ?? 'Member').toString().trim();
-                              final code = (e['emp_code'] ?? '').toString().trim();
-                              final dept = (e['department_name'] ?? '').toString().trim();
-                              final subtitle = [
-                                if (code.isNotEmpty) code,
-                                if (dept.isNotEmpty) dept,
-                              ].join(' · ');
-                              final isSelected = selectedId == id;
-                              return ListTile(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                selected: isSelected,
-                                selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
-                                title: Text(
-                                  name,
-                                  style: TextStyle(
-                                    color: textTitle,
-                                    fontSize: 13,
-                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                  ),
-                                ),
-                                subtitle: subtitle.isNotEmpty
-                                    ? Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5))
-                                    : null,
-                                trailing: isSelected
-                                    ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
-                                    : null,
-                                onTap: () => Navigator.pop(ctx, id),
-                              );
-                            }),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-
-    searchCtrl.dispose();
-    if (picked != -1 && mounted) {
-      onSelected(picked);
-    }
-  }
+//   Future<void> _openSearchableMemberFilterPicker({
+//     required int? selectedId,
+//     required ValueChanged<int?> onSelected,
+//     required bool isDark,
+//     required Color textTitle,
+//     required Color textSub,
+//   }) async {
+//     final searchCtrl = TextEditingController();
+//     String query = '';
+// 
+//     final picked = await showDialog<int?>(
+//       context: context,
+//       builder: (ctx) => StatefulBuilder(
+//         builder: (ctx, setDialogState) {
+//           final q = query.trim().toLowerCase();
+//           final filtered = q.isEmpty
+//               ? _employees
+//               : _employees.where((e) {
+//                   final name = (e['full_name'] ?? '').toString().toLowerCase();
+//                   final code = (e['emp_code'] ?? '').toString().toLowerCase();
+//                   final dept = (e['department_name'] ?? '').toString().toLowerCase();
+//                   return name.contains(q) || code.contains(q) || dept.contains(q);
+//                 }).toList();
+// 
+//           return Dialog(
+//             backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+//             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+//             child: ConstrainedBox(
+//               constraints: const BoxConstraints(maxWidth: 420, maxHeight: 460),
+//               child: Padding(
+//                 padding: const EdgeInsets.all(16),
+//                 child: Column(
+//                   mainAxisSize: MainAxisSize.min,
+//                   children: [
+//                     Row(
+//                       children: [
+//                         Expanded(
+//                           child: Text(
+//                             'Select Member',
+//                             style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.w700),
+//                           ),
+//                         ),
+//                         IconButton(
+//                           icon: Icon(Icons.close_rounded, color: textSub),
+//                           onPressed: () => Navigator.pop(ctx, -1),
+//                         ),
+//                       ],
+//                     ),
+//                     const SizedBox(height: 8),
+//                     TextField(
+//                       controller: searchCtrl,
+//                       autofocus: true,
+//                       onChanged: (v) => setDialogState(() => query = v),
+//                       style: TextStyle(color: textTitle, fontSize: 13.5),
+//                       decoration: InputDecoration(
+//                         hintText: 'Search member by name, code or department...',
+//                         hintStyle: TextStyle(color: textSub, fontSize: 13),
+//                         prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSub),
+//                         isDense: true,
+//                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+//                         focusedBorder: OutlineInputBorder(
+//                           borderRadius: BorderRadius.circular(10),
+//                           borderSide: const BorderSide(color: Color(0xFF059669), width: 1.4),
+//                         ),
+//                       ),
+//                     ),
+//                     const SizedBox(height: 10),
+//                     Flexible(
+//                       child: ListView(
+//                         shrinkWrap: true,
+//                         children: [
+//                           if (selectedId != null)
+//                             ListTile(
+//                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                               leading: Icon(Icons.clear_rounded, size: 18, color: textSub),
+//                               title: Text('Clear selection', style: TextStyle(color: textSub, fontSize: 13)),
+//                               onTap: () => Navigator.pop(ctx, null),
+//                             ),
+//                           if (filtered.isEmpty)
+//                             Padding(
+//                               padding: const EdgeInsets.symmetric(vertical: 24),
+//                               child: Center(
+//                                 child: Text('No members found.', style: TextStyle(color: textSub, fontSize: 12.5)),
+//                               ),
+//                             )
+//                           else
+//                             ...filtered.map((e) {
+//                               final id = int.tryParse(e['employee_id']?.toString() ?? '') ?? 0;
+//                               final name = (e['full_name'] ?? 'Member').toString().trim();
+//                               final code = (e['emp_code'] ?? '').toString().trim();
+//                               final dept = (e['department_name'] ?? '').toString().trim();
+//                               final subtitle = [
+//                                 if (code.isNotEmpty) code,
+//                                 if (dept.isNotEmpty) dept,
+//                               ].join(' · ');
+//                               final isSelected = selectedId == id;
+//                               return ListTile(
+//                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                                 selected: isSelected,
+//                                 selectedTileColor: const Color(0xFF059669).withValues(alpha: 0.1),
+//                                 title: Text(
+//                                   name,
+//                                   style: TextStyle(
+//                                     color: textTitle,
+//                                     fontSize: 13,
+//                                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+//                                   ),
+//                                 ),
+//                                 subtitle: subtitle.isNotEmpty
+//                                     ? Text(subtitle, style: TextStyle(color: textSub, fontSize: 11.5))
+//                                     : null,
+//                                 trailing: isSelected
+//                                     ? const Icon(Icons.check_rounded, color: Color(0xFF059669), size: 18)
+//                                     : null,
+//                                 onTap: () => Navigator.pop(ctx, id),
+//                               );
+//                             }),
+//                         ],
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ),
+//           );
+//         },
+//       ),
+//     );
+// 
+//     searchCtrl.dispose();
+//     if (picked != -1 && mounted) {
+//       onSelected(picked);
+//     }
+//   }
 
   // ================= 🔍 PROJECT & MEMBER FILTER + SEARCH BAR =================
-  Widget _buildProjectFilterAndSearchBar(
-    Color cardBg,
-    Color cardBorder,
-    Color textTitle,
-    Color textSub,
-    bool isDark,
-  ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 750;
-        final fill = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white;
-
-        final projectDropdown = _SearchableOverlayDropdown<int>(
-          hint: 'Select project',
-          height: 40,
-          maxLabelWidth: 180,
-          dropdownWidth: 280,
-          selectedValue: _projects.any((p) => p['project_id'] == _selectedProjectFilterId)
-              ? _selectedProjectFilterId
-              : null,
-          items: _projects.map((p) {
-            final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
-            final code = (p['project_code'] ?? '').toString().trim();
-            final name = (p['project_name'] ?? 'Project').toString().trim();
-            return _DropdownSearchItem<int>(
-              value: id,
-              label: code.isNotEmpty ? '$code · $name' : name,
-              searchText: '$code $name',
-            );
-          }).toList(),
-          onSelected: (val) {
-            final prj = val == null
-                ? null
-                : _projects.cast<Map<String, dynamic>?>().firstWhere(
-                    (p) => p?['project_id'] == val,
-                    orElse: () => null,
-                  );
-            setState(() {
-              _selectedProjectFilterId = val;
-              _selectedProject = prj;
-              if (val == null) _projectDetails = null;
-            });
-            if (val != null) {
-              _fetchProjectDetails(val);
-            }
-          },
-          isDark: isDark,
-          fillColor: fill,
-          borderColor: cardBorder,
-          textTitle: textTitle,
-          textSub: textSub,
-        );
-
-
-
-        final hasFilter = _selectedProjectFilterId != null ||
-            _selectedMemberFilterId != null ||
-            _projectSearchQuery.trim().isNotEmpty;
-
-        final resetBtn = hasFilter
-            ? SizedBox(
-                height: 40,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _selectedProjectFilterId = null;
-                      _selectedProject = null;
-                      _projectDetails = null;
-                      _selectedMemberFilterId = null;
-                      _projectSearchController.clear();
-                      _projectSearchQuery = '';
-                    });
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textSub,
-                    side: BorderSide(color: cardBorder),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 16),
-                  label: const Text('Reset', style: TextStyle(fontSize: 12.5)),
-                ),
-              )
-            : null;
-
-        if (isCompact) {
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              projectDropdown,
-              if (resetBtn != null) resetBtn,
-            ],
-          );
-        }
-
-        return Row(
-          children: [
-            projectDropdown,
-            if (resetBtn != null) ...[
-              const SizedBox(width: 10),
-              resetBtn,
-            ],
-          ],
-        );
-      },
-    );
-  }
+//   Widget _buildProjectFilterAndSearchBar(
+//     Color cardBg,
+//     Color cardBorder,
+//     Color textTitle,
+//     Color textSub,
+//     bool isDark,
+//   ) {
+//     return LayoutBuilder(
+//       builder: (context, constraints) {
+//         final isCompact = constraints.maxWidth < 750;
+//         final fill = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white;
+// 
+//         final projectDropdown = _SearchableOverlayDropdown<int>(
+//           hint: 'Select project',
+//           height: 40,
+//           maxLabelWidth: 180,
+//           dropdownWidth: 280,
+//           selectedValue: _projects.any((p) => p['project_id'] == _selectedProjectFilterId)
+//               ? _selectedProjectFilterId
+//               : null,
+//           items: _projects.map((p) {
+//             final id = int.tryParse(p['project_id']?.toString() ?? '') ?? 0;
+//             final code = (p['project_code'] ?? '').toString().trim();
+//             final name = (p['project_name'] ?? 'Project').toString().trim();
+//             return _DropdownSearchItem<int>(
+//               value: id,
+//               label: code.isNotEmpty ? '$code · $name' : name,
+//               searchText: '$code $name',
+//             );
+//           }).toList(),
+//           onSelected: (val) {
+//             final prj = val == null
+//                 ? null
+//                 : _projects.cast<Map<String, dynamic>?>().firstWhere(
+//                     (p) => p?['project_id'] == val,
+//                     orElse: () => null,
+//                   );
+//             setState(() {
+//               _selectedProjectFilterId = val;
+//               _selectedProject = prj;
+//               if (val == null) _projectDetails = null;
+//             });
+//             if (val != null) {
+//               _fetchProjectDetails(val);
+//             }
+//           },
+//           isDark: isDark,
+//           fillColor: fill,
+//           borderColor: cardBorder,
+//           textTitle: textTitle,
+//           textSub: textSub,
+//         );
+// 
+// 
+// 
+//         final hasFilter = _selectedProjectFilterId != null ||
+//             _selectedMemberFilterId != null ||
+//             _projectSearchQuery.trim().isNotEmpty;
+// 
+//         final resetBtn = hasFilter
+//             ? SizedBox(
+//                 height: 40,
+//                 child: OutlinedButton.icon(
+//                   onPressed: () {
+//                     setState(() {
+//                       _selectedProjectFilterId = null;
+//                       _selectedProject = null;
+//                       _projectDetails = null;
+//                       _selectedMemberFilterId = null;
+//                       _projectSearchController.clear();
+//                       _projectSearchQuery = '';
+//                     });
+//                   },
+//                   style: OutlinedButton.styleFrom(
+//                     foregroundColor: textSub,
+//                     side: BorderSide(color: cardBorder),
+//                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                     padding: const EdgeInsets.symmetric(horizontal: 12),
+//                   ),
+//                   icon: const Icon(Icons.close_rounded, size: 16),
+//                   label: const Text('Reset', style: TextStyle(fontSize: 12.5)),
+//                 ),
+//               )
+//             : null;
+// 
+//         if (isCompact) {
+//           return Wrap(
+//             spacing: 8,
+//             runSpacing: 8,
+//             children: [
+//               projectDropdown,
+//               if (resetBtn != null) resetBtn,
+//             ],
+//           );
+//         }
+// 
+//         return Row(
+//           children: [
+//             projectDropdown,
+//             if (resetBtn != null) ...[
+//               const SizedBox(width: 10),
+//               resetBtn,
+//             ],
+//           ],
+//         );
+//       },
+//     );
+//   }
 
   // ================= 📂 VIEW A: SIMPLIFIED PROJECTS + TASKS BOARD =================
   void _openSideDrawer(Widget child, {double width = 440}) {
@@ -2719,55 +2718,55 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  Widget _buildGeneralTaskStatPill(
-      String label,
-      String value,
-      IconData icon,
-      Color color,
-      bool isDark,
-      Color cardBorder,
-      Color textTitle,
-      Color textSub, {
-        bool selected = false,
-        VoidCallback? onTap,
-      }) {
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
-      decoration: BoxDecoration(
-        color: selected
-            ? color.withValues(alpha: isDark ? 0.22 : 0.08)
-            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: selected ? color.withValues(alpha: 0.55) : cardBorder,
-          width: selected ? 1.2 : 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w500),
-          ),
-        ],
-      ),
-    );
-
-    if (onTap == null) return pill;
-    return Tooltip(
-      message: selected ? 'Show all tasks' : 'Show overdue tasks only',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(onTap: onTap, child: pill),
-      ),
-    );
-  }
+//   Widget _buildGeneralTaskStatPill(
+//       String label,
+//       String value,
+//       IconData icon,
+//       Color color,
+//       bool isDark,
+//       Color cardBorder,
+//       Color textTitle,
+//       Color textSub, {
+//         bool selected = false,
+//         VoidCallback? onTap,
+//       }) {
+//     final pill = Container(
+//       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
+//       decoration: BoxDecoration(
+//         color: selected
+//             ? color.withValues(alpha: isDark ? 0.22 : 0.08)
+//             : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+//         borderRadius: BorderRadius.circular(20),
+//         border: Border.all(
+//           color: selected ? color.withValues(alpha: 0.55) : cardBorder,
+//           width: selected ? 1.2 : 1,
+//         ),
+//       ),
+//       child: Row(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           Text(
+//             value,
+//             style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700),
+//           ),
+//           const SizedBox(width: 5),
+//           Text(
+//             label,
+//             style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w500),
+//           ),
+//         ],
+//       ),
+//     );
+// 
+//     if (onTap == null) return pill;
+//     return Tooltip(
+//       message: selected ? 'Show all tasks' : 'Show overdue tasks only',
+//       child: MouseRegion(
+//         cursor: SystemMouseCursors.click,
+//         child: GestureDetector(onTap: onTap, child: pill),
+//       ),
+//     );
+//   }
 
   // ---------- 🔍 GENERAL TASKS: TOOLBAR WITH BOARD/LIST TOGGLE ----------
   Widget _buildGeneralTasksToolbar(
@@ -3112,179 +3111,179 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  Widget _buildGeneralAssigneeMenu(Color cardBorder, Color textTitle, Color textSub, bool isDark, {bool isMobile = false}) {
-    final assignees = _generalTaskAssignees;
-    final isActive = _genAssigneeFilter != 'ALL';
-    final label = isActive ? _genAssigneeFilter : (isMobile ? 'Assignee' : 'All assignees');
-    final options = <String>['ALL', ...assignees];
+//   Widget _buildGeneralAssigneeMenu(Color cardBorder, Color textTitle, Color textSub, bool isDark, {bool isMobile = false}) {
+//     final assignees = _generalTaskAssignees;
+//     final isActive = _genAssigneeFilter != 'ALL';
+//     final label = isActive ? _genAssigneeFilter : (isMobile ? 'Assignee' : 'All assignees');
+//     final options = <String>['ALL', ...assignees];
+// 
+//     return Padding(
+//       padding: const EdgeInsets.only(right: 8),
+//       child: Theme(
+//         data: Theme.of(context).copyWith(cardColor: isDark ? const Color(0xFF0F172A) : Colors.white),
+//         child: PopupMenuButton<String>(
+//           tooltip: 'Filter by assignee',
+//           initialValue: _genAssigneeFilter,
+//           position: PopupMenuPosition.under,
+//           shape: RoundedRectangleBorder(
+//             borderRadius: BorderRadius.circular(12),
+//             side: BorderSide(color: cardBorder),
+//           ),
+//           onSelected: (value) => setState(() => _genAssigneeFilter = value),
+//           itemBuilder: (ctx) => options.map((name) {
+//             final isSelected = _genAssigneeFilter == name;
+//             return PopupMenuItem<String>(
+//               value: name,
+//               height: 40,
+//               child: Row(
+//                 children: [
+//                   Icon(
+//                     name == 'ALL' ? Icons.groups_rounded : Icons.person_rounded,
+//                     size: 15,
+//                     color: name == 'ALL' ? textSub : const Color(0xFF3B82F6),
+//                   ),
+//                   const SizedBox(width: 9),
+//                   Expanded(
+//                     child: Text(
+//                       name == 'ALL' ? 'All assignees' : name,
+//                       style: TextStyle(
+//                         color: textTitle,
+//                         fontSize: 12.5,
+//                         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+//                       ),
+//                       overflow: TextOverflow.ellipsis,
+//                     ),
+//                   ),
+//                   if (isSelected)
+//                     const Icon(Icons.check_rounded, size: 15, color: Color(0xFF10B981)),
+//                 ],
+//               ),
+//             );
+//           }).toList(),
+//           child: Container(
+//             height: 36,
+//             constraints: const BoxConstraints(maxWidth: 170),
+//             padding: const EdgeInsets.symmetric(horizontal: 11),
+//             decoration: _generalToolbarDecoration(isActive, isDark, cardBorder, isMobile: isMobile),
+//             child: Row(
+//               mainAxisSize: MainAxisSize.min,
+//               children: [
+//                 Icon(
+//                   Icons.person_outline_rounded,
+//                   size: 14,
+//                   color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textSub,
+//                 ),
+//                 const SizedBox(width: 6),
+//                 Flexible(
+//                   child: Text(
+//                     label,
+//                     maxLines: 1,
+//                     overflow: TextOverflow.ellipsis,
+//                     style: TextStyle(
+//                       color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textTitle,
+//                       fontSize: 12,
+//                       fontWeight: FontWeight.w600,
+//                     ),
+//                   ),
+//                 ),
+//                 const SizedBox(width: 3),
+//                 Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSub),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Theme(
-        data: Theme.of(context).copyWith(cardColor: isDark ? const Color(0xFF0F172A) : Colors.white),
-        child: PopupMenuButton<String>(
-          tooltip: 'Filter by assignee',
-          initialValue: _genAssigneeFilter,
-          position: PopupMenuPosition.under,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: cardBorder),
-          ),
-          onSelected: (value) => setState(() => _genAssigneeFilter = value),
-          itemBuilder: (ctx) => options.map((name) {
-            final isSelected = _genAssigneeFilter == name;
-            return PopupMenuItem<String>(
-              value: name,
-              height: 40,
-              child: Row(
-                children: [
-                  Icon(
-                    name == 'ALL' ? Icons.groups_rounded : Icons.person_rounded,
-                    size: 15,
-                    color: name == 'ALL' ? textSub : const Color(0xFF3B82F6),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      name == 'ALL' ? 'All assignees' : name,
-                      style: TextStyle(
-                        color: textTitle,
-                        fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (isSelected)
-                    const Icon(Icons.check_rounded, size: 15, color: Color(0xFF10B981)),
-                ],
-              ),
-            );
-          }).toList(),
-          child: Container(
-            height: 36,
-            constraints: const BoxConstraints(maxWidth: 170),
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: _generalToolbarDecoration(isActive, isDark, cardBorder, isMobile: isMobile),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.person_outline_rounded,
-                  size: 14,
-                  color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textSub,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textTitle,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSub),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGeneralSortMenu(Color cardBorder, Color textTitle, Color textSub, bool isDark, {bool isMobile = false}) {
-    const options = <String, String>{
-      'SMART': 'Smart order',
-      'DUE_DATE': 'Due date',
-      'PRIORITY': 'Priority',
-      'NEWEST': 'Newest first',
-    };
-    final isActive = _genSortOption != 'SMART';
-    final label = options[_genSortOption] ?? 'Smart order';
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Theme(
-        data: Theme.of(context).copyWith(cardColor: isDark ? const Color(0xFF0F172A) : Colors.white),
-        child: PopupMenuButton<String>(
-          tooltip: 'Sort tasks',
-          initialValue: _genSortOption,
-          position: PopupMenuPosition.under,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: cardBorder),
-          ),
-          onSelected: (value) => setState(() => _genSortOption = value),
-          itemBuilder: (ctx) => options.entries.map((entry) {
-            final isSelected = _genSortOption == entry.key;
-            return PopupMenuItem<String>(
-              value: entry.key,
-              height: 40,
-              child: Row(
-                children: [
-                  Icon(
-                    entry.key == 'SMART'
-                        ? Icons.auto_awesome_rounded
-                        : entry.key == 'DUE_DATE'
-                        ? Icons.event_rounded
-                        : entry.key == 'PRIORITY'
-                        ? Icons.flag_rounded
-                        : Icons.schedule_rounded,
-                    size: 15,
-                    color: isSelected ? const Color(0xFF10B981) : textSub,
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      entry.value,
-                      style: TextStyle(
-                        color: textTitle,
-                        fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (isSelected)
-                    const Icon(Icons.check_rounded, size: 15, color: Color(0xFF10B981)),
-                ],
-              ),
-            );
-          }).toList(),
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: _generalToolbarDecoration(isActive, isDark, cardBorder, isMobile: isMobile),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.sort_rounded,
-                  size: 15,
-                  color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textSub,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textTitle,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSub),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+//   Widget _buildGeneralSortMenu(Color cardBorder, Color textTitle, Color textSub, bool isDark, {bool isMobile = false}) {
+//     const options = <String, String>{
+//       'SMART': 'Smart order',
+//       'DUE_DATE': 'Due date',
+//       'PRIORITY': 'Priority',
+//       'NEWEST': 'Newest first',
+//     };
+//     final isActive = _genSortOption != 'SMART';
+//     final label = options[_genSortOption] ?? 'Smart order';
+// 
+//     return Padding(
+//       padding: const EdgeInsets.only(right: 8),
+//       child: Theme(
+//         data: Theme.of(context).copyWith(cardColor: isDark ? const Color(0xFF0F172A) : Colors.white),
+//         child: PopupMenuButton<String>(
+//           tooltip: 'Sort tasks',
+//           initialValue: _genSortOption,
+//           position: PopupMenuPosition.under,
+//           shape: RoundedRectangleBorder(
+//             borderRadius: BorderRadius.circular(12),
+//             side: BorderSide(color: cardBorder),
+//           ),
+//           onSelected: (value) => setState(() => _genSortOption = value),
+//           itemBuilder: (ctx) => options.entries.map((entry) {
+//             final isSelected = _genSortOption == entry.key;
+//             return PopupMenuItem<String>(
+//               value: entry.key,
+//               height: 40,
+//               child: Row(
+//                 children: [
+//                   Icon(
+//                     entry.key == 'SMART'
+//                         ? Icons.auto_awesome_rounded
+//                         : entry.key == 'DUE_DATE'
+//                         ? Icons.event_rounded
+//                         : entry.key == 'PRIORITY'
+//                         ? Icons.flag_rounded
+//                         : Icons.schedule_rounded,
+//                     size: 15,
+//                     color: isSelected ? const Color(0xFF10B981) : textSub,
+//                   ),
+//                   const SizedBox(width: 9),
+//                   Expanded(
+//                     child: Text(
+//                       entry.value,
+//                       style: TextStyle(
+//                         color: textTitle,
+//                         fontSize: 12.5,
+//                         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+//                       ),
+//                     ),
+//                   ),
+//                   if (isSelected)
+//                     const Icon(Icons.check_rounded, size: 15, color: Color(0xFF10B981)),
+//                 ],
+//               ),
+//             );
+//           }).toList(),
+//           child: Container(
+//             height: 36,
+//             padding: const EdgeInsets.symmetric(horizontal: 11),
+//             decoration: _generalToolbarDecoration(isActive, isDark, cardBorder, isMobile: isMobile),
+//             child: Row(
+//               mainAxisSize: MainAxisSize.min,
+//               children: [
+//                 Icon(
+//                   Icons.sort_rounded,
+//                   size: 15,
+//                   color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textSub,
+//                 ),
+//                 const SizedBox(width: 6),
+//                 Text(
+//                   label,
+//                   style: TextStyle(
+//                     color: isActive ? (isDark ? Colors.white : const Color(0xFF09090B)) : textTitle,
+//                     fontSize: 12,
+//                     fontWeight: FontWeight.w600,
+//                   ),
+//                 ),
+//                 const SizedBox(width: 3),
+//                 Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: textSub),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
   Widget _buildGeneralResetButton(Color cardBorder, bool isDark) {
     return Padding(
@@ -3989,134 +3988,134 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // ================= 📱 MOBILE PROJECT CARD HEADER =================
-  Widget _buildMobileProjectHeader(
-    Map<String, dynamic> prj,
-    Color textTitle,
-    Color textSub,
-    bool isDark,
-  ) {
-    final softBank = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC);
-    final softBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
-    final statusText = (prj['status'] ?? 'Active').toString();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+//   Widget _buildMobileProjectHeader(
+//     Map<String, dynamic> prj,
+//     Color textTitle,
+//     Color textSub,
+//     bool isDark,
+//   ) {
+//     final softBank = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFF8FAFC);
+//     final softBorder = isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFCBD5E1);
+//     final statusText = (prj['status'] ?? 'Active').toString();
+// 
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
         // Top controls: back + project code + status + options
-        Row(
-          children: [
-            InkWell(
-              onTap: () => setState(() {
-                _selectedProject = null;
-                _selectedProjectFilterId = null;
-                _projectDetails = null;
-              }),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: softBank,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: softBorder),
-                ),
-                child: Icon(Icons.arrow_back_rounded, color: textTitle, size: 19),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFF4F4F5),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.15) : const Color(0xFFE4E4E7)),
-              ),
-              child: Text(
-                prj['project_code'] ?? 'PRJ',
-                style: TextStyle(color: isDark ? Colors.white : const Color(0xFF18181B), fontSize: 11, fontWeight: FontWeight.bold),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFFAFAFA),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE4E4E7)),
-                ),
-                child: Text(
-                  statusText,
-                  style: TextStyle(color: isDark ? Colors.white70 : const Color(0xFF52525B), fontSize: 10.5, fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const Spacer(),
-            if (_canEditProject || _canDeleteProject)
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: softBank,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: softBorder),
-                ),
-                child: PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert_rounded, size: 19, color: textSub),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Project options',
-                  onSelected: (val) {
-                    if (val == 'edit') _openEditProjectDialog(prj);
-                    if (val == 'delete') _confirmDeleteProject(prj);
-                  },
-                  itemBuilder: (ctx) => [
-                    if (_canEditProject)
-                      const PopupMenuItem(
-                        value: 'edit',
-                        child: Row(children: [Icon(Icons.edit_outlined, size: 16, color: Color(0xFF10B981)), SizedBox(width: 8), Text('Edit Project')]),
-                      ),
-                    if (_canDeleteProject)
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(children: [Icon(Icons.pause_circle_outline_rounded, size: 16, color: Color(0xFFD97706)), SizedBox(width: 8), Text('Deactivate Project', style: TextStyle(color: Color(0xFFD97706)))]),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
+//         Row(
+//           children: [
+//             InkWell(
+//               onTap: () => setState(() {
+//                 _selectedProject = null;
+//                 _selectedProjectFilterId = null;
+//                 _projectDetails = null;
+//               }),
+//               borderRadius: BorderRadius.circular(10),
+//               child: Container(
+//                 width: 36,
+//                 height: 36,
+//                 decoration: BoxDecoration(
+//                   color: softBank,
+//                   borderRadius: BorderRadius.circular(10),
+//                   border: Border.all(color: softBorder),
+//                 ),
+//                 child: Icon(Icons.arrow_back_rounded, color: textTitle, size: 19),
+//               ),
+//             ),
+//             const SizedBox(width: 8),
+//             Container(
+//               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+//               decoration: BoxDecoration(
+//                 color: isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFFF4F4F5),
+//                 borderRadius: BorderRadius.circular(6),
+//                 border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.15) : const Color(0xFFE4E4E7)),
+//               ),
+//               child: Text(
+//                 prj['project_code'] ?? 'PRJ',
+//                 style: TextStyle(color: isDark ? Colors.white : const Color(0xFF18181B), fontSize: 11, fontWeight: FontWeight.bold),
+//               ),
+//             ),
+//             const SizedBox(width: 6),
+//             Flexible(
+//               child: Container(
+//                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+//                 decoration: BoxDecoration(
+//                   color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFFAFAFA),
+//                   borderRadius: BorderRadius.circular(6),
+//                   border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE4E4E7)),
+//                 ),
+//                 child: Text(
+//                   statusText,
+//                   style: TextStyle(color: isDark ? Colors.white70 : const Color(0xFF52525B), fontSize: 10.5, fontWeight: FontWeight.bold),
+//                   maxLines: 1,
+//                   overflow: TextOverflow.ellipsis,
+//                 ),
+//               ),
+//             ),
+//             const Spacer(),
+//             if (_canEditProject || _canDeleteProject)
+//               Container(
+//                 width: 36,
+//                 height: 36,
+//                 decoration: BoxDecoration(
+//                   color: softBank,
+//                   borderRadius: BorderRadius.circular(10),
+//                   border: Border.all(color: softBorder),
+//                 ),
+//                 child: PopupMenuButton<String>(
+//                   icon: Icon(Icons.more_vert_rounded, size: 19, color: textSub),
+//                   padding: EdgeInsets.zero,
+//                   tooltip: 'Project options',
+//                   onSelected: (val) {
+//                     if (val == 'edit') _openEditProjectDialog(prj);
+//                     if (val == 'delete') _confirmDeleteProject(prj);
+//                   },
+//                   itemBuilder: (ctx) => [
+//                     if (_canEditProject)
+//                       const PopupMenuItem(
+//                         value: 'edit',
+//                         child: Row(children: [Icon(Icons.edit_outlined, size: 16, color: Color(0xFF10B981)), SizedBox(width: 8), Text('Edit Project')]),
+//                       ),
+//                     if (_canDeleteProject)
+//                       const PopupMenuItem(
+//                         value: 'delete',
+//                         child: Row(children: [Icon(Icons.pause_circle_outline_rounded, size: 16, color: Color(0xFFD97706)), SizedBox(width: 8), Text('Deactivate Project', style: TextStyle(color: Color(0xFFD97706)))]),
+//                       ),
+//                   ],
+//                 ),
+//               ),
+//           ],
+//         ),
+//         const SizedBox(height: 10),
+// 
         // Project name gets its own full-width line on mobile.
-        Text(
-          prj['project_name'] ?? 'Untitled Project',
-          style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold, height: 1.2),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 12),
-
+//         Text(
+//           prj['project_name'] ?? 'Untitled Project',
+//           style: TextStyle(color: textTitle, fontSize: 18, fontWeight: FontWeight.bold, height: 1.2),
+//           maxLines: 2,
+//           overflow: TextOverflow.ellipsis,
+//         ),
+//         const SizedBox(height: 12),
+// 
         // Full-width touch-friendly primary action (Permission Controlled)
-        if (_canViewAllGeneralTasks)
-          SizedBox(
-            width: double.infinity,
-            height: 38,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('New Task', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
-            ),
-          ),
-      ],
-    );
-  }
+//         if (_canViewAllGeneralTasks)
+//           SizedBox(
+//             width: double.infinity,
+//             height: 38,
+//             child: ElevatedButton.icon(
+//               style: ElevatedButton.styleFrom(
+//                 elevation: 0,
+//                 padding: const EdgeInsets.symmetric(horizontal: 14),
+//                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//               ),
+//               onPressed: () => _openCreateTaskDialog(preselectedProjectId: prj['project_id'], preselectedProject: prj),
+//               icon: const Icon(Icons.add_rounded, size: 17),
+//               label: const Text('New Task', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+//             ),
+//           ),
+//       ],
+//     );
+//   }
 
   // ================= 🏗️ SAGE/WHITE PROJECT WORKSPACE (MATCHES PROJECTS BOARD) =================
   Widget _buildProjectWorkspaceView(Color cardBg, Color cardBorder, Color textTitle, Color textSub, bool isDark) {
@@ -4352,46 +4351,46 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
     );
   }
 
-  Widget _buildWorkspacePillTab(int index, String label, IconData icon, Color textSub, bool isDark) {
-    final active = _tabController.index == index;
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: () => setState(() => _tabController.index = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: active
-              ? (isDark ? const Color(0xFF059669).withValues(alpha: 0.22) : const Color(0xFFDFF3EA))
-              : (isDark ? const Color(0xFF101915) : Colors.white),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active
-                ? const Color(0xFF059669).withValues(alpha: 0.4)
-                : (isDark ? const Color(0xFF23302A) : const Color(0xFFDCE5DD)),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 15,
-              color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+//   Widget _buildWorkspacePillTab(int index, String label, IconData icon, Color textSub, bool isDark) {
+//     final active = _tabController.index == index;
+//     return InkWell(
+//       borderRadius: BorderRadius.circular(999),
+//       onTap: () => setState(() => _tabController.index = index),
+//       child: Container(
+//         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+//         decoration: BoxDecoration(
+//           color: active
+//               ? (isDark ? const Color(0xFF059669).withValues(alpha: 0.22) : const Color(0xFFDFF3EA))
+//               : (isDark ? const Color(0xFF101915) : Colors.white),
+//           borderRadius: BorderRadius.circular(999),
+//           border: Border.all(
+//             color: active
+//                 ? const Color(0xFF059669).withValues(alpha: 0.4)
+//                 : (isDark ? const Color(0xFF23302A) : const Color(0xFFDCE5DD)),
+//           ),
+//         ),
+//         child: Row(
+//           mainAxisSize: MainAxisSize.min,
+//           children: [
+//             Icon(
+//               icon,
+//               size: 15,
+//               color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
+//             ),
+//             const SizedBox(width: 6),
+//             Text(
+//               label,
+//               style: TextStyle(
+//                 color: active ? (isDark ? const Color(0xFF34D399) : const Color(0xFF15803D)) : textSub,
+//                 fontSize: 12.5,
+//                 fontWeight: FontWeight.w700,
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
   // ================= 📋 MOBILE + DESKTOP RESPONSIVE TASK VIEW =================
   Widget _buildProjectTasksTab(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
     final allTasks = (_projectDetails?['tasks'] as List<dynamic>?) ?? [];
@@ -4535,64 +4534,64 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       );
   }
 
-  List<Widget> _buildGroupedWorkspaceTaskSections(
-    List<dynamic> tasks,
-    Color cardBg,
-    Color border,
-    Color textTitle,
-    Color textSub,
-    bool isDark,
-  ) {
-    const groups = [
-      ('TODO', 'To do', Color(0xFF3B82F6)),
-      ('IN_PROGRESS', 'In progress', Color(0xFFF59E0B)),
-      ('REVIEW', 'For review', Color(0xFF8B5CF6)),
-      ('DONE', 'Done', Color(0xFF059669)),
-    ];
-
-    final widgets = <Widget>[];
-    for (final g in groups) {
-      final list = tasks.where((t) => _taskStatus(t) == g.$1).toList();
-      if (list.isEmpty) continue;
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: g.$3, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 7),
-              Text(
-                '${g.$2} ${list.length}',
-                style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
-        ),
-      );
-      widgets.add(
-        Column(
-          children: [
-            for (final t in list) ...[
-              _buildWorkspaceTaskRow(
-                t as Map<String, dynamic>,
-                cardBg,
-                border,
-                textTitle,
-                textSub,
-                isDark,
-              ),
-              const SizedBox(height: 8),
-            ],
-          ],
-        ),
-      );
-    }
-    return widgets;
-  }
+//   List<Widget> _buildGroupedWorkspaceTaskSections(
+//     List<dynamic> tasks,
+//     Color cardBg,
+//     Color border,
+//     Color textTitle,
+//     Color textSub,
+//     bool isDark,
+//   ) {
+//     const groups = [
+//       ('TODO', 'To do', Color(0xFF3B82F6)),
+//       ('IN_PROGRESS', 'In progress', Color(0xFFF59E0B)),
+//       ('REVIEW', 'For review', Color(0xFF8B5CF6)),
+//       ('DONE', 'Done', Color(0xFF059669)),
+//     ];
+// 
+//     final widgets = <Widget>[];
+//     for (final g in groups) {
+//       final list = tasks.where((t) => _taskStatus(t) == g.$1).toList();
+//       if (list.isEmpty) continue;
+//       widgets.add(
+//         Padding(
+//           padding: const EdgeInsets.only(top: 10, bottom: 8),
+//           child: Row(
+//             children: [
+//               Container(
+//                 width: 7,
+//                 height: 7,
+//                 decoration: BoxDecoration(color: g.$3, shape: BoxShape.circle),
+//               ),
+//               const SizedBox(width: 7),
+//               Text(
+//                 '${g.$2} ${list.length}',
+//                 style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w800),
+//               ),
+//             ],
+//           ),
+//         ),
+//       );
+//       widgets.add(
+//         Column(
+//           children: [
+//             for (final t in list) ...[
+//               _buildWorkspaceTaskRow(
+//                 t as Map<String, dynamic>,
+//                 cardBg,
+//                 border,
+//                 textTitle,
+//                 textSub,
+//                 isDark,
+//               ),
+//               const SizedBox(height: 8),
+//             ],
+//           ],
+//         ),
+//       );
+//     }
+//     return widgets;
+//   }
 
   Widget _buildWorkspaceTaskRow(
     Map<String, dynamic> task,
@@ -4822,202 +4821,202 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
   }
 
   // TAB 2: Team
-  Widget _buildProjectTeamTab(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
-    final members = (_projectDetails?['members'] as List<dynamic>?) ?? [];
-    final isDark = ThemeController.isDarkMode.value;
-    final itemBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-
-    return members.isEmpty
-        ? Center(child: Text('No team members assigned yet.', style: TextStyle(color: textSub)))
-        : GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 320, mainAxisExtent: 76, crossAxisSpacing: 14, mainAxisSpacing: 14),
-      itemCount: members.length,
-      itemBuilder: (context, idx) {
-        final m = members[idx];
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: itemBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: cardBorder),
-            boxShadow: const [],
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
-                child: Text(
-                  m['full_name'] != null && m['full_name'].toString().isNotEmpty ? m['full_name'][0].toUpperCase() : 'M',
-                  style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(m['full_name'] ?? 'Unnamed', style: TextStyle(color: textTitle, fontWeight: FontWeight.bold, fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text(m['role_in_project'] ?? 'Member', style: TextStyle(color: textSub, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+//   Widget _buildProjectTeamTab(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
+//     final members = (_projectDetails?['members'] as List<dynamic>?) ?? [];
+//     final isDark = ThemeController.isDarkMode.value;
+//     final itemBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+// 
+//     return members.isEmpty
+//         ? Center(child: Text('No team members assigned yet.', style: TextStyle(color: textSub)))
+//         : GridView.builder(
+//       shrinkWrap: true,
+//       physics: const NeverScrollableScrollPhysics(),
+//       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 320, mainAxisExtent: 76, crossAxisSpacing: 14, mainAxisSpacing: 14),
+//       itemCount: members.length,
+//       itemBuilder: (context, idx) {
+//         final m = members[idx];
+//         return Container(
+//           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+//           decoration: BoxDecoration(
+//             color: itemBg,
+//             borderRadius: BorderRadius.circular(12),
+//             border: Border.all(color: cardBorder),
+//             boxShadow: const [],
+//           ),
+//           child: Row(
+//             children: [
+//               CircleAvatar(
+//                 backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.15),
+//                 child: Text(
+//                   m['full_name'] != null && m['full_name'].toString().isNotEmpty ? m['full_name'][0].toUpperCase() : 'M',
+//                   style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold),
+//                 ),
+//               ),
+//               const SizedBox(width: 12),
+//               Expanded(
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   mainAxisAlignment: MainAxisAlignment.center,
+//                   children: [
+//                     Text(m['full_name'] ?? 'Unnamed', style: TextStyle(color: textTitle, fontWeight: FontWeight.bold, fontSize: 13.5)),
+//                     const SizedBox(height: 2),
+//                     Text(m['role_in_project'] ?? 'Member', style: TextStyle(color: textSub, fontSize: 11.5)),
+//                   ],
+//                 ),
+//               ),
+//             ],
+//           ),
+//         );
+//       },
+//     );
+//   }
 
   // TAB 4: Components / Materials
-  Widget _buildProjectComponentsTab(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
-    final prj = _selectedProject!;
-    final materials = (_projectDetails?['materials'] as List<dynamic>?) ?? [];
-    final isDark = ThemeController.isDarkMode.value;
-    final itemBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+//   Widget _buildProjectComponentsTab(Color cardBg, Color cardBorder, Color textTitle, Color textSub) {
+//     final prj = _selectedProject!;
+//     final materials = (_projectDetails?['materials'] as List<dynamic>?) ?? [];
+//     final isDark = ThemeController.isDarkMode.value;
+//     final itemBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+// 
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
           // Top Toolbar: Header + Add Component Button
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Components & Parts (${materials.length})',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 34),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                  elevation: 0,
-                ),
-                onPressed: () => _openAddComponentDialog(prj['project_id']),
-                icon: const Icon(Icons.add_rounded, size: 15),
-                label: const Text('Add Component', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          if (materials.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Column(
-                  children: [
-                    Icon(Icons.inventory_2_outlined, size: 38, color: textSub.withValues(alpha: 0.5)),
-                    const SizedBox(height: 10),
-                    Text('No components or parts assigned yet.', style: TextStyle(color: textSub, fontSize: 13)),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF2563EB),
-                        side: const BorderSide(color: Color(0xFF2563EB)),
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: () => _openAddComponentDialog(prj['project_id']),
-                      icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text('Add Component Now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: materials.length,
-              itemBuilder: (context, idx) {
-                final m = materials[idx];
-                final status = (m['status'] ?? 'Required').toString();
-
-                Color statusColor = const Color(0xFF2563EB); // Blue for Issued
-                if (status == 'Required') statusColor = const Color(0xFFF59E0B);
-                if (status == 'Consumed') statusColor = const Color(0xFF10B981);
-                if (status == 'Returned') statusColor = Colors.grey;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: itemBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: cardBorder),
-                    boxShadow: const [],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.memory_rounded, color: Color(0xFF2563EB), size: 18),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              m['material_name'] ?? 'Unnamed Component',
-                              style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Required: ${m['quantity_required']} ${m['unit'] ?? 'PCS'}',
-                              style: TextStyle(color: textSub, fontSize: 11.5),
-                            ),
-                          ],
-                        ),
-                      ),
+//           Row(
+//             children: [
+//               Expanded(
+//                 child: Text(
+//                   'Components & Parts (${materials.length})',
+//                   maxLines: 1,
+//                   overflow: TextOverflow.ellipsis,
+//                   style: TextStyle(color: textTitle, fontSize: 14.5, fontWeight: FontWeight.bold),
+//                 ),
+//               ),
+//               const SizedBox(width: 8),
+//               ElevatedButton.icon(
+//                 style: ElevatedButton.styleFrom(
+//                   backgroundColor: const Color(0xFF2563EB),
+//                   foregroundColor: Colors.white,
+//                   minimumSize: const Size(0, 34),
+//                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+//                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+//                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+//                   elevation: 0,
+//                 ),
+//                 onPressed: () => _openAddComponentDialog(prj['project_id']),
+//                 icon: const Icon(Icons.add_rounded, size: 15),
+//                 label: const Text('Add Component', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+//               ),
+//             ],
+//           ),
+//           const SizedBox(height: 14),
+// 
+//           if (materials.isEmpty)
+//             Center(
+//               child: Padding(
+//                 padding: const EdgeInsets.symmetric(vertical: 32),
+//                 child: Column(
+//                   children: [
+//                     Icon(Icons.inventory_2_outlined, size: 38, color: textSub.withValues(alpha: 0.5)),
+//                     const SizedBox(height: 10),
+//                     Text('No components or parts assigned yet.', style: TextStyle(color: textSub, fontSize: 13)),
+//                     const SizedBox(height: 12),
+//                     OutlinedButton.icon(
+//                       style: OutlinedButton.styleFrom(
+//                         foregroundColor: const Color(0xFF2563EB),
+//                         side: const BorderSide(color: Color(0xFF2563EB)),
+//                         minimumSize: const Size(0, 36),
+//                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+//                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+//                       ),
+//                       onPressed: () => _openAddComponentDialog(prj['project_id']),
+//                       icon: const Icon(Icons.add_rounded, size: 16),
+//                       label: const Text('Add Component Now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             )
+//           else
+//             ListView.builder(
+//               shrinkWrap: true,
+//               physics: const NeverScrollableScrollPhysics(),
+//               itemCount: materials.length,
+//               itemBuilder: (context, idx) {
+//                 final m = materials[idx];
+//                 final status = (m['status'] ?? 'Required').toString();
+// 
+//                 Color statusColor = const Color(0xFF2563EB); // Blue for Issued
+//                 if (status == 'Required') statusColor = const Color(0xFFF59E0B);
+//                 if (status == 'Consumed') statusColor = const Color(0xFF10B981);
+//                 if (status == 'Returned') statusColor = Colors.grey;
+// 
+//                 return Container(
+//                   margin: const EdgeInsets.only(bottom: 12),
+//                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+//                   decoration: BoxDecoration(
+//                     color: itemBg,
+//                     borderRadius: BorderRadius.circular(12),
+//                     border: Border.all(color: cardBorder),
+//                     boxShadow: const [],
+//                   ),
+//                   child: Row(
+//                     children: [
+//                       Container(
+//                         padding: const EdgeInsets.all(8),
+//                         decoration: BoxDecoration(
+//                           color: const Color(0xFF2563EB).withValues(alpha: 0.12),
+//                           borderRadius: BorderRadius.circular(10),
+//                         ),
+//                         child: const Icon(Icons.memory_rounded, color: Color(0xFF2563EB), size: 18),
+//                       ),
+//                       const SizedBox(width: 14),
+//                       Expanded(
+//                         child: Column(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             Text(
+//                               m['material_name'] ?? 'Unnamed Component',
+//                               style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.bold),
+//                             ),
+//                             const SizedBox(height: 3),
+//                             Text(
+//                               'Required: ${m['quantity_required']} ${m['unit'] ?? 'PCS'}',
+//                               style: TextStyle(color: textSub, fontSize: 11.5),
+//                             ),
+//                           ],
+//                         ),
+//                       ),
                       // Status Badge
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+//                       Container(
+//                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+//                         decoration: BoxDecoration(
+//                           color: statusColor.withValues(alpha: 0.12),
+//                           borderRadius: BorderRadius.circular(6),
+//                         ),
+//                         child: Text(
+//                           status,
+//                           style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
+//                         ),
+//                       ),
+//                       const SizedBox(width: 8),
                       // 🗑️ Delete Component Button
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 17, color: Colors.redAccent),
-                        tooltip: 'Remove Component',
-                        splashRadius: 16,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        onPressed: () => _confirmDeleteComponent(m),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      );
-  }
+//                       IconButton(
+//                         icon: const Icon(Icons.delete_outline, size: 17, color: Colors.redAccent),
+//                         tooltip: 'Remove Component',
+//                         splashRadius: 16,
+//                         padding: EdgeInsets.zero,
+//                         constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+//                         onPressed: () => _confirmDeleteComponent(m),
+//                       ),
+//                     ],
+//                   ),
+//                 );
+//               },
+//             ),
+//         ],
+//       );
+//   }
 }
 
 // =========================================================================

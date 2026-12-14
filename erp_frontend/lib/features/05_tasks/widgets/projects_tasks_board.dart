@@ -70,20 +70,9 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
   bool _isProjectActive(dynamic p) =>
       p['is_active'] == null || p['is_active'] == 1 || p['is_active'] == true;
 
-  static const _taskStatuses = [
-    ('ALL', 'All'),
-    ('TODO', 'To do'),
-    ('IN_PROGRESS', 'In progress'),
-    ('REVIEW', 'Review'),
-    ('DONE', 'Done'),
-  ];
-
-  bool _isTaskActive(dynamic t) =>
-      t['is_active'] == null || t['is_active'] == 1 || t['is_active'] == true;
-
   String _projectStatusFilter = 'All';
   int? _selectedProjectId;
-  String _taskStatusFilter = 'ALL';
+  final String _taskStatusFilter = 'ALL';
 
   @override
   void didUpdateWidget(covariant ProjectsTasksBoard oldWidget) {
@@ -128,32 +117,6 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
     if (s == 'IN_REVIEW' || s == 'REVIEW') return 'REVIEW';
     if (s == 'COMPLETED' || s == 'DONE') return 'DONE';
     return 'TODO';
-  }
-
-  String _taskStatusLabel(String s) {
-    switch (s) {
-      case 'IN_PROGRESS':
-        return 'In progress';
-      case 'REVIEW':
-        return 'Review';
-      case 'DONE':
-        return 'Done';
-      default:
-        return 'To do';
-    }
-  }
-
-  String _nextTaskStatus(String s) {
-    switch (s) {
-      case 'TODO':
-        return 'IN_PROGRESS';
-      case 'IN_PROGRESS':
-        return 'REVIEW';
-      case 'REVIEW':
-        return 'DONE';
-      default:
-        return 'TODO';
-    }
   }
 
   Future<void> _updateProjectStatus(
@@ -332,30 +295,23 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
         ),
         const SizedBox(height: 20),
 
-        // Project Cards (Horizontal on mobile, responsive Grid on desktop)
+        // Project Cards (Vertical list on mobile, responsive Grid on desktop)
         if (isMobile)
-          SizedBox(
-            height: 176,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount:
-                  filteredProjects.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, index) {
-                final prj =
-                    Map<String, dynamic>.from(filteredProjects[index] as Map);
-                return SizedBox(
-                  width: 256,
-                  child: _buildProjectCard(
-                    prj,
-                    cardBg,
-                    border,
-                    textTitle,
-                    textSub,
-                    isDark,
-                  ),
-                );
-              },
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: filteredProjects.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) => SizedBox(
+              height: 174,
+              child: _buildProjectCard(
+                Map<String, dynamic>.from(filteredProjects[index] as Map),
+                cardBg,
+                border,
+                textTitle,
+                textSub,
+                isDark,
+              ),
             ),
           )
         else
@@ -369,20 +325,15 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
             ),
-            itemCount:
-                     filteredProjects.length,
-            itemBuilder: (context, index) {
-              final prj =
-                  Map<String, dynamic>.from(filteredProjects[index] as Map);
-              return _buildProjectCard(
-                prj,
-                cardBg,
-                border,
-                textTitle,
-                textSub,
-                isDark,
-              );
-            },
+            itemCount: filteredProjects.length,
+            itemBuilder: (context, index) => _buildProjectCard(
+              Map<String, dynamic>.from(filteredProjects[index] as Map),
+              cardBg,
+              border,
+              textTitle,
+              textSub,
+              isDark,
+            ),
           ),
       ],
     );
@@ -600,257 +551,6 @@ class _ProjectsTasksBoardState extends State<ProjectsTasksBoard> {
         child: Text(
           current,
           style: TextStyle(color: fg, fontSize: 11.5, fontWeight: FontWeight.w700),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTaskRow(
-    Map<String, dynamic> task,
-    Color cardBg,
-    Color border,
-    Color textTitle,
-    Color textSub,
-    bool isDark,
-    double screenW,
-  ) {
-    final status = _normTaskStatus(task['status']);
-    final isDone = status == 'DONE';
-    final title = (task['title'] ?? 'Untitled task').toString();
-    final desc = (task['description'] ?? '').toString().trim();
-    final assignee = (task['assigned_worker'] ??
-            task['assignee_name'] ??
-            task['full_name'] ??
-            'Staff')
-        .toString()
-        .trim();
-    final initial = assignee.isNotEmpty ? assignee[0].toUpperCase() : 'S';
-    final priority = (task['priority'] ?? 'Medium').toString();
-    final priorityCap = priority.isEmpty
-        ? 'Medium'
-        : '${priority[0].toUpperCase()}${priority.substring(1).toLowerCase()}';
-
-    Color prBg = const Color(0xFFFDF0D6);
-    Color prFg = const Color(0xFFB87100);
-    if (priorityCap == 'High') {
-      prBg = const Color(0xFFFDEBE8);
-      prFg = const Color(0xFFE5483B);
-    } else if (priorityCap == 'Low') {
-      prBg = const Color(0xFFE8EFFD);
-      prFg = const Color(0xFF2F5BD8);
-    }
-
-    Color stBg = isDark ? Colors.white10 : const Color(0xFFF3F6F3);
-    Color stFg = textSub;
-    if (status == 'IN_PROGRESS') {
-      stBg = const Color(0xFFE8EFFD);
-      stFg = const Color(0xFF2F5BD8);
-    } else if (status == 'REVIEW') {
-      stBg = const Color(0xFFEFEBFD);
-      stFg = const Color(0xFF6D4FD6);
-    } else if (status == 'DONE') {
-      stBg = const Color(0xFFDFF3EA);
-      stFg = const Color(0xFF15803D);
-    }
-
-    final showName = screenW >= 620;
-    final showPriority = screenW >= 540;
-    final isTaskActive = _isTaskActive(task);
-    final rowBg = !isTaskActive
-        ? (isDark ? const Color(0xFF2D1E0F) : const Color(0xFFFFF7ED))
-        : cardBg;
-    final rowBorder = !isTaskActive
-        ? const Color(0xFFD97706).withValues(alpha: 0.45)
-        : border;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => widget.onOpenTaskDrawer(task),
-      child: Opacity(
-        opacity: !isTaskActive ? 0.85 : (isDone ? 0.78 : 1.0),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          decoration: BoxDecoration(
-            color: rowBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: rowBorder, width: 1.0),
-            boxShadow: isDark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x100F172A),
-                      blurRadius: 12,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-          ),
-          child: Row(
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(7),
-                onTap: () => widget.onToggleTaskStatus(
-                  task,
-                  isDone ? 'TODO' : 'DONE',
-                ),
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: isDone ? const Color(0xFF059669) : Colors.white,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: isDone
-                          ? const Color(0xFF059669)
-                          : const Color(0xFF0F172A),
-                      width: 1.6,
-                    ),
-                  ),
-                  child: isDone
-                      ? const Icon(Icons.check_rounded,
-                          size: 15, color: Colors.white)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isDone ? textSub : textTitle,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        decoration: isDone ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    if (desc.isNotEmpty)
-                      Text(
-                        desc,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: textSub, fontSize: 12),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: const Color(0xFF059669),
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (showName) ...[
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 100),
-                  child: Text(
-                    assignee,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: textTitle,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-              if (!isTaskActive) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD97706).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Inactive',
-                    style: TextStyle(
-                      color: Color(0xFFD97706),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-              if (showPriority) ...[
-                const SizedBox(width: 10),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: prBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    priorityCap,
-                    style: TextStyle(
-                      color: prFg,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () => widget.onToggleTaskStatus(
-                  task,
-                  _nextTaskStatus(status),
-                ),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: stBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _taskStatusLabel(status),
-                    style: TextStyle(
-                      color: stFg,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.canDeleteTask) ...[
-                const SizedBox(width: 6),
-                Tooltip(
-                  message: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true) ? 'Deactivate task' : 'Reactivate task',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => widget.onDeleteTask(task),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
-                            ? Icons.pause_circle_outline_rounded
-                            : Icons.check_circle_outline_rounded,
-                        size: 17,
-                        color: (task['is_active'] == null || task['is_active'] == 1 || task['is_active'] == true)
-                            ? const Color(0xFFD97706)
-                            : const Color(0xFF059669),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
         ),
       ),
     );
@@ -1143,7 +843,6 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                     const SizedBox(height: 16),
                     Builder(
                       builder: (context) {
-                        const isDark = false;
                         const border = Color(0xFFCBD5E1);
                         const textTitle = Color(0xFF0F172A);
                         const textSub = Color(0xFF64748B);
@@ -1179,9 +878,7 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                                         vertical: 11,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: isDark
-                                            ? Colors.white.withValues(alpha: 0.04)
-                                            : Colors.white,
+                                        color: Colors.white,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
                                           color: _dropdownOpen
@@ -1244,9 +941,7 @@ class _ProjectMembersSideDrawerState extends State<ProjectMembersSideDrawer> {
                               const SizedBox(height: 8),
                               Container(
                                 decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F172A)
-                                      : Colors.white,
+                                  color: Colors.white,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: border),
                                   boxShadow: [

@@ -194,6 +194,26 @@ async function nextDocNo(conn, companyId, docType, docDate, explicit, userId) {
   return docNumber(prefix, docDate, seq);
 }
 
+
+// Payroll se bane vouchers ko Bank & Expenses se cancel nahi hone dena
+async function payrollVoucherLock(q, companyId, voucherId) {
+  const [[pay]] = await q.query(
+    'SELECT salary_payment_id FROM salary_payments WHERE company_id = ? AND voucher_id = ? LIMIT 1',
+    [companyId, voucherId]
+  );
+  if (pay) {
+    return 'This entry was created from Salary Payment and cannot be cancelled here.';
+  }
+  const [[run]] = await q.query(
+    'SELECT run_code FROM payroll_runs WHERE company_id = ? AND approval_voucher_id = ? LIMIT 1',
+    [companyId, voucherId]
+  );
+  if (run) {
+    return `This entry was created from Payroll Run ${run.run_code} approval and cannot be cancelled here.`;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- Accounts
 
 exports.getAccounts = async (req, res) => {
@@ -565,6 +585,11 @@ exports.cancelVoucher = async (req, res) => {
     if (vouchers[0].status === 'CANCELLED') {
       return res.status(400).json({ success: false, message: 'Voucher is already cancelled.' });
     }
+    const lockMsg = await payrollVoucherLock(conn, companyId, id);
+     if (lockMsg) {
+       return res.status(400).json({ success: false, message: lockMsg });
+     }
+
     const fy = await activeFinancialYear(companyId, vouchers[0].voucher_date);
     if (!fy) {
       return res.status(400).json({ success: false, message: 'The financial year for this voucher is closed.' });
@@ -615,7 +640,7 @@ exports.cancelVoucher = async (req, res) => {
 exports.getGeneralLedger = async (req, res) => {
   const companyId = companyIdOf(req);
   try {
-    const { account_id } = req.query || {};
+    const { account_id, from } = req.query || {};
     if (!account_id) return res.status(400).json({ success: false, message: 'account_id is required.' });
     const [accounts] = await db.query(
       'SELECT * FROM finance_account WHERE account_id = ? AND company_id = ?',
@@ -623,6 +648,24 @@ exports.getGeneralLedger = async (req, res) => {
     );
     if (!accounts.length) return res.status(404).json({ success: false, message: 'Account not found.' });
     const account = accounts[0];
+    const isDebitNormal = account.account_type === 'Asset' || account.account_type === 'Expense';
+
+    // Poora hisaab "debit +, credit -" mein chalta hai
+    let running = isDebitNormal ? num(account.opening_balance) : -num(account.opening_balance);
+
+    // Agar from date hai toh usse pehle ki entries bhi opening mein jodo
+    if (from) {
+      const [[prior]] = await db.query(
+        `SELECT COALESCE(SUM(i.debit_amount), 0) AS d, COALESCE(SUM(i.credit_amount), 0) AS c
+         FROM finance_voucher_item i
+         JOIN finance_voucher v ON i.voucher_id = v.voucher_id
+         WHERE i.account_id = ? AND v.company_id = ? AND v.status = 'POSTED' AND v.voucher_date < ?`,
+        [account_id, companyId, from]
+      );
+      running += num(prior.d) - num(prior.c);
+    }
+    const openingSigned = running;
+    const sideOf = (v) => (v >= 0 ? 'Dr' : 'Cr');
 
     const params = [account_id, companyId];
     let sql =
@@ -638,21 +681,18 @@ exports.getGeneralLedger = async (req, res) => {
     sql += ' ORDER BY v.voucher_date ASC, v.voucher_id ASC';
     const [entries] = await db.query(sql, params);
 
-    let running = num(account.opening_balance);
-    const isDebitNormal = account.account_type === 'Asset' || account.account_type === 'Expense';
     const rows = entries.map((entry) => {
       running += num(entry.debit_amount) - num(entry.credit_amount);
-      return {
-        ...entry,
-        running_balance: Math.abs(running),
-        running_side: running >= 0 ? (isDebitNormal ? 'Dr' : 'Cr') : (isDebitNormal ? 'Cr' : 'Dr')
-      };
+      return { ...entry, running_balance: Math.abs(running), running_side: sideOf(running) };
     });
+
     return res.status(200).json({
       success: true,
       account,
-      opening_balance: num(account.opening_balance),
-      closing_balance: rows.length ? rows[rows.length - 1].running_balance : num(account.opening_balance),
+      opening_balance: Math.abs(openingSigned),
+      opening_side: sideOf(openingSigned),
+      closing_balance: Math.abs(running),
+      closing_side: sideOf(running),
       entries: rows
     });
   } catch (err) {

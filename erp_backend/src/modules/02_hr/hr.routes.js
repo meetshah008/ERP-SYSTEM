@@ -96,13 +96,4 @@ router.get('/pending-approvals', hrController.getPendingApprovals);
 router.put('/access-requests/:id/status', hrController.updateAccessRequestStatus);
 
 
-/* HR Category Master Routes (disabled)
-router.get('/categories', authenticate, requirePermission('hr_view_directory', 'hr_manage_staff'), hrController.getHrCategories);
-router.post('/categories', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.createHrCategory);
-router.put('/categories/:id', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.updateHrCategory);
-router.delete('/categories/:id', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.deleteHrCategory);
-router.post('/categories/:id/assign-members', authenticate, requirePermission('hr_manage_staff', 'hr_manage_departments'), hrController.assignCategoryMembers);
-*/
-
-
 module.exports = router;

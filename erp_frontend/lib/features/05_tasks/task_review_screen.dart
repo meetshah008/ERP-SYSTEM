@@ -550,14 +550,18 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        isMobile ? 16 : 28,
-        isMobile ? 12 : 24,
-        isMobile ? 16 : 28,
-        32,
+    return SafeArea(
+      top: isMobile,
+      bottom: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          isMobile ? 16 : 28,
+          isMobile ? 12 : 24,
+          isMobile ? 16 : 28,
+          isMobile ? 88 : 32,
+        ),
+        child: content,
       ),
-      child: content,
     );
   }
 }

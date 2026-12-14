@@ -782,36 +782,6 @@ async function testConnection() {
                } catch (_) {}
              }
 
-              /* HR Category Master table & EMPLOYEE link (disabled)
-              await connection.query(`
-                CREATE TABLE IF NOT EXISTS hr_categories (
-                  category_id INT AUTO_INCREMENT PRIMARY KEY,
-                  company_id INT NOT NULL,
-                  category_name VARCHAR(100) NOT NULL,
-                  category_code VARCHAR(30) NOT NULL,
-                  description VARCHAR(255) NULL,
-                  is_active TINYINT(1) NOT NULL DEFAULT 1,
-                  created_by INT NULL,
-                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                  UNIQUE KEY uk_hrcat_company_code (company_id, category_code),
-                  INDEX idx_hrcat_company_active (company_id, is_active)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-              `);
-              try {
-                await connection.query(`ALTER TABLE employee ADD COLUMN hr_category_id INT NULL`);
-              } catch (e) {
-                if (e.code !== 'ER_DUP_FIELDNAME') {
-                  try {
-                    await connection.query(`ALTER TABLE EMPLOYEE ADD COLUMN hr_category_id INT NULL`);
-                  } catch (e2) {
-                    if (e2.code !== 'ER_DUP_FIELDNAME') {
-                      console.error('hr_category_id migration warning:', e2.message);
-                    }
-                  }
-                }
-              }
-              */
 
                 await connection.query(`
                   CREATE TABLE IF NOT EXISTS salary_template_items (
@@ -826,14 +796,6 @@ async function testConnection() {
                     INDEX idx_sti_tpl (template_id)
                   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 `);
-                /* HR Category columns (disabled)
-                try {
-                  await connection.query('ALTER TABLE hr_categories ADD COLUMN default_template_id INT NULL AFTER description');
-                } catch (_) {}
-                try {
-                  await connection.query('ALTER TABLE hr_categories ADD COLUMN default_gross DECIMAL(15,2) NULL AFTER default_template_id');
-                } catch (_) {}
-                */
 
     // Ensure project.project_code is unique per company (not globally across tenants)
     try {

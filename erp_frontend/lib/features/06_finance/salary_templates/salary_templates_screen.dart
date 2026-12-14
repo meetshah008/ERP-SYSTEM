@@ -409,6 +409,7 @@ class _SalaryTemplatesScreenState extends State<SalaryTemplatesScreen> {
             content: SizedBox(
               width: 470,
               child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 8),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

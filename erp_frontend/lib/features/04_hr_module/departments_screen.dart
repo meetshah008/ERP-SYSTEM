@@ -1070,78 +1070,78 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
       } catch (_) {}
     }
   }
-
-  Widget _buildDepartmentSelectorBar({
-    required Map<String, dynamic>? selectedDept,
-    required Color cardBorder,
-    required Color textTitle,
-    required Color textSub,
-  }) {
-    final isSelected = selectedDept != null;
-    final label = isSelected
-        ? 'UNIT ${selectedDept['department_id']} · ${selectedDept['name'] ?? 'Department'}'
-        : 'Select department';
-
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        InkWell(
-          key: _deptDropdownKey,
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _openDepartmentPicker(textTitle, textSub, cardBorder),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isSelected ? const Color(0xFF059669) : cardBorder,
-                width: isSelected ? 1.3 : 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: isSelected ? textTitle : textSub,
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: textSub),
-              ],
-            ),
-          ),
-        ),
-        if (isSelected)
-          OutlinedButton.icon(
-            onPressed: () {
-              setState(() {
-                _selectedDepartmentId = null;
-                _searchQuery = '';
-                _searchCtrl.clear();
-              });
-            },
-            icon: Icon(Icons.close_rounded, size: 15, color: textSub),
-            label: Text(
-              'Reset',
-              style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.white,
-              side: BorderSide(color: cardBorder),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-      ],
-    );
-  }
+// 
+//   Widget _buildDepartmentSelectorBar({
+//     required Map<String, dynamic>? selectedDept,
+//     required Color cardBorder,
+//     required Color textTitle,
+//     required Color textSub,
+//   }) {
+//     final isSelected = selectedDept != null;
+//     final label = isSelected
+//         ? 'UNIT ${selectedDept['department_id']} · ${selectedDept['name'] ?? 'Department'}'
+//         : 'Select department';
+// 
+//     return Wrap(
+//       spacing: 10,
+//       runSpacing: 8,
+//       crossAxisAlignment: WrapCrossAlignment.center,
+//       children: [
+//         InkWell(
+//           key: _deptDropdownKey,
+//           borderRadius: BorderRadius.circular(12),
+//           onTap: () => _openDepartmentPicker(textTitle, textSub, cardBorder),
+//           child: Container(
+//             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+//             decoration: BoxDecoration(
+//               color: Colors.white,
+//               borderRadius: BorderRadius.circular(12),
+//               border: Border.all(
+//                 color: isSelected ? const Color(0xFF059669) : cardBorder,
+//                 width: isSelected ? 1.3 : 1,
+//               ),
+//             ),
+//             child: Row(
+//               mainAxisSize: MainAxisSize.min,
+//               children: [
+//                 Text(
+//                   label,
+//                   style: TextStyle(
+//                     color: isSelected ? textTitle : textSub,
+//                     fontSize: 13,
+//                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+//                   ),
+//                 ),
+//                 const SizedBox(width: 8),
+//                 Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: textSub),
+//               ],
+//             ),
+//           ),
+//         ),
+//         if (isSelected)
+//           OutlinedButton.icon(
+//             onPressed: () {
+//               setState(() {
+//                 _selectedDepartmentId = null;
+//                 _searchQuery = '';
+//                 _searchCtrl.clear();
+//               });
+//             },
+//             icon: Icon(Icons.close_rounded, size: 15, color: textSub),
+//             label: Text(
+//               'Reset',
+//               style: TextStyle(color: textSub, fontSize: 12.5, fontWeight: FontWeight.w600),
+//             ),
+//             style: OutlinedButton.styleFrom(
+//               backgroundColor: Colors.white,
+//               side: BorderSide(color: cardBorder),
+//               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+//               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+//             ),
+//           ),
+//       ],
+//     );
+//   }
 
   Widget _buildSelectedDepartmentDetails({
     required Map<String, dynamic> dept,
@@ -2102,100 +2102,100 @@ class _DepartmentsScreenState extends State<DepartmentsScreen> {
   }
 
   // ================= EMPTY STATE =================
-  Widget _buildEmptyState({
-    required bool isDark,
-    required Color textTitle,
-    required Color textSub,
-  }) {
-    final searching = _searchQuery.trim().isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 470),
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 34),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.03)
-                : Colors.white.withValues(alpha: 0.8),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF059669).withValues(alpha: 0.18),
-                      const Color(0xFF10B981).withValues(alpha: 0.06),
-                    ],
-                  ),
-                ),
-                child: Icon(
-                  searching
-                      ? Icons.search_off_rounded
-                      : Icons.account_tree_rounded,
-                  color: const Color(0xFF059669),
-                  size: 34,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                searching ? 'No units match your search' : 'No departments yet',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: textTitle,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                searching
-                    ? 'Try a different unit name or staff member.'
-                    : 'Create your first department to start organising teams and staff allocations.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: textSub, fontSize: 12.5, height: 1.45),
-              ),
-              if (!searching && _canManageDepartments) ...[
-                const SizedBox(height: 20),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF059669),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text(
-                    'Create First Department',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                  ),
-                  onPressed: () => _openAddEditDeptDialog(null),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+//   Widget _buildEmptyState({
+//     required bool isDark,
+//     required Color textTitle,
+//     required Color textSub,
+//   }) {
+//     final searching = _searchQuery.trim().isNotEmpty;
+//     return Padding(
+//       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+//       child: Center(
+//         child: Container(
+//           constraints: const BoxConstraints(maxWidth: 470),
+//           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 34),
+//           decoration: BoxDecoration(
+//             color: isDark
+//                 ? Colors.white.withValues(alpha: 0.03)
+//                 : Colors.white.withValues(alpha: 0.8),
+//             borderRadius: BorderRadius.circular(22),
+//             border: Border.all(
+//               color: isDark
+//                   ? Colors.white.withValues(alpha: 0.08)
+//                   : const Color(0xFFE2E8F0),
+//             ),
+//           ),
+//           child: Column(
+//             mainAxisSize: MainAxisSize.min,
+//             children: [
+//               Container(
+//                 width: 76,
+//                 height: 76,
+//                 decoration: BoxDecoration(
+//                   shape: BoxShape.circle,
+//                   gradient: LinearGradient(
+//                     begin: Alignment.topLeft,
+//                     end: Alignment.bottomRight,
+//                     colors: [
+//                       const Color(0xFF059669).withValues(alpha: 0.18),
+//                       const Color(0xFF10B981).withValues(alpha: 0.06),
+//                     ],
+//                   ),
+//                 ),
+//                 child: Icon(
+//                   searching
+//                       ? Icons.search_off_rounded
+//                       : Icons.account_tree_rounded,
+//                   color: const Color(0xFF059669),
+//                   size: 34,
+//                 ),
+//               ),
+//               const SizedBox(height: 18),
+//               Text(
+//                 searching ? 'No units match your search' : 'No departments yet',
+//                 textAlign: TextAlign.center,
+//                 style: TextStyle(
+//                   color: textTitle,
+//                   fontSize: 17,
+//                   fontWeight: FontWeight.w800,
+//                 ),
+//               ),
+//               const SizedBox(height: 6),
+//               Text(
+//                 searching
+//                     ? 'Try a different unit name or staff member.'
+//                     : 'Create your first department to start organising teams and staff allocations.',
+//                 textAlign: TextAlign.center,
+//                 style: TextStyle(color: textSub, fontSize: 12.5, height: 1.45),
+//               ),
+//               if (!searching && _canManageDepartments) ...[
+//                 const SizedBox(height: 20),
+//                 ElevatedButton.icon(
+//                   style: ElevatedButton.styleFrom(
+//                     backgroundColor: const Color(0xFF059669),
+//                     foregroundColor: Colors.white,
+//                     elevation: 0,
+//                     padding: const EdgeInsets.symmetric(
+//                         horizontal: 18, vertical: 13),
+//                     shape: RoundedRectangleBorder(
+//                       borderRadius: BorderRadius.circular(12),
+//                     ),
+//                   ),
+//                   icon: const Icon(Icons.add_rounded, size: 18),
+//                   label: const Text(
+//                     'Create First Department',
+//                     style:
+//                         TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+//                   ),
+//                   onPressed: () => _openAddEditDeptDialog(null),
+//                 ),
+//               ],
+//             ],
+//           ),
+//         ),
+//       ),
+//     );
+//   }
 
   Widget _buildDepartmentCard({
     required Map<String, dynamic> dept,

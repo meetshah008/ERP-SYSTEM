@@ -488,202 +488,202 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   // 2. 📤 UPLOAD BIOMETRIC EXCEL DUMP MODAL
-  void _openUploadDialog() {
-    String? pickedFileName;
-    Uint8List? pickedFileBytes;
-    bool isUploading = false;
-    String? statusMsg;
-    bool isError = false;
-
-    showDialog(
-      context: context,
-      barrierDismissible: !isUploading,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final isDark = ThemeController.isDarkMode.value;
-          final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
-          final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
-          final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
-          final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
-
-          return Dialog(
-            backgroundColor: dialogBg,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            child: Container(
-              width: 480,
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF059669).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.upload_file_rounded, color: Color(0xFF10B981), size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Import Biometric Attendance', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
-                            Text('Upload .xlsx or .csv face/fingerprint machine dump', style: TextStyle(color: textSub, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: isUploading ? null : () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
+//   void _openUploadDialog() {
+//     String? pickedFileName;
+//     Uint8List? pickedFileBytes;
+//     bool isUploading = false;
+//     String? statusMsg;
+//     bool isError = false;
+// 
+//     showDialog(
+//       context: context,
+//       barrierDismissible: !isUploading,
+//       builder: (ctx) => StatefulBuilder(
+//         builder: (context, setDialogState) {
+//           final isDark = ThemeController.isDarkMode.value;
+//           final dialogBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+//           final textTitle = isDark ? Colors.white : const Color(0xFF0F172A);
+//           final textSub = isDark ? Colors.white60 : const Color(0xFF64748B);
+//           final cardBorder = isDark ? Colors.white.withValues(alpha: 0.1) : const Color(0xFF94A3B8);
+// 
+//           return Dialog(
+//             backgroundColor: dialogBg,
+//             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+//             child: Container(
+//               width: 480,
+//               padding: const EdgeInsets.all(24),
+//               child: Column(
+//                 mainAxisSize: MainAxisSize.min,
+//                 children: [
+//                   Row(
+//                     children: [
+//                       Container(
+//                         padding: const EdgeInsets.all(8),
+//                         decoration: BoxDecoration(
+//                           color: const Color(0xFF059669).withValues(alpha: 0.15),
+//                           borderRadius: BorderRadius.circular(10),
+//                         ),
+//                         child: const Icon(Icons.upload_file_rounded, color: Color(0xFF10B981), size: 22),
+//                       ),
+//                       const SizedBox(width: 12),
+//                       Expanded(
+//                         child: Column(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             Text('Import Biometric Attendance', style: TextStyle(color: textTitle, fontSize: 16, fontWeight: FontWeight.bold)),
+//                             Text('Upload .xlsx or .csv face/fingerprint machine dump', style: TextStyle(color: textSub, fontSize: 11)),
+//                           ],
+//                         ),
+//                       ),
+//                       IconButton(
+//                         icon: const Icon(Icons.close_rounded),
+//                         onPressed: isUploading ? null : () => Navigator.pop(ctx),
+//                       ),
+//                     ],
+//                   ),
+//                   const SizedBox(height: 20),
+// 
                   // File Picker Container
-                  InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: isUploading ? null : () async {
-                      final result = await FilePicker.platform.pickFiles(
-                        type: FileType.custom,
-                        allowedExtensions: ['xlsx', 'xls', 'csv'],
-                        withData: true,
-                      );
-                      if (result != null && result.files.isNotEmpty) {
-                        setDialogState(() {
-                          pickedFileName = result.files.first.name;
-                          pickedFileBytes = result.files.first.bytes;
-                          statusMsg = null;
-                        });
-                      }
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: cardBorder),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            pickedFileName != null ? Icons.check_circle_rounded : Icons.cloud_upload_outlined,
-                            color: pickedFileName != null ? const Color(0xFF10B981) : const Color(0xFF059669),
-                            size: 42,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            pickedFileName ?? 'Click to browse Excel / CSV file',
-                            style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 4),
-                          Text('Supports UserID, ProcessDate, Punch1, Punch2', style: TextStyle(color: textSub, fontSize: 11)),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  if (statusMsg != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: isError ? Colors.redAccent.withValues(alpha: 0.12) : const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        statusMsg!,
-                        style: TextStyle(fontSize: 12, color: isError ? Colors.redAccent : const Color(0xFF10B981)),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF059669),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(double.infinity, 46),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      elevation: 0,
-                    ),
-                    onPressed: (pickedFileBytes == null || isUploading)
-                        ? null
-                        : () async {
-                            setDialogState(() {
-                              isUploading = true;
-                              statusMsg = null;
-                            });
-                            try {
-                              final uri = Uri.parse('${ApiClient.apiHost}/api/hr/upload-attendance');
-                              final request = http.MultipartRequest('POST', uri)
-                                ..headers.addAll(await ApiClient.getMultipartHeaders());
-
-                              request.files.add(
-                                http.MultipartFile.fromBytes(
-                                  'file',
-                                  pickedFileBytes!,
-                                  filename: pickedFileName,
-                                ),
-                              );
-
-                              final streamRes = await request.send();
-                              final res = await http.Response.fromStream(streamRes);
-                              final json = jsonDecode(res.body);
-
-                              if (res.statusCode == 200 && json['success'] == true) {
-                                Navigator.pop(ctx);
-                                final impMonth = json['importedMonth'];
-                                final impYear = json['importedYear'];
-                                if (impMonth != null && impYear != null) {
-                                  setState(() {
-                                    _selectedMonth = impMonth;
-                                    _selectedYear = impYear;
-                                    _customDateRange = null;
-                                  });
-                                }
-                                _fetchAttendance(); // Refresh table!
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(json['message'] ?? 'Attendance synced successfully!'),
-                                    backgroundColor: const Color(0xFF059669),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              } else {
-                                setDialogState(() {
-                                  isUploading = false;
-                                  isError = true;
-                                  statusMsg = json['message'] ?? 'Upload failed.';
-                                });
-                              }
-                            } catch (e) {
-                              setDialogState(() {
-                                isUploading = false;
-                                isError = true;
-                                statusMsg = 'Network error: $e';
-                              });
-                            }
-                          },
-                    icon: isUploading
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Icon(Icons.sync_rounded),
-                    label: Text(isUploading ? 'Processing Machine Dump...' : 'Process & Sync Attendance'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+//                   InkWell(
+//                     borderRadius: BorderRadius.circular(14),
+//                     onTap: isUploading ? null : () async {
+//                       final result = await FilePicker.platform.pickFiles(
+//                         type: FileType.custom,
+//                         allowedExtensions: ['xlsx', 'xls', 'csv'],
+//                         withData: true,
+//                       );
+//                       if (result != null && result.files.isNotEmpty) {
+//                         setDialogState(() {
+//                           pickedFileName = result.files.first.name;
+//                           pickedFileBytes = result.files.first.bytes;
+//                           statusMsg = null;
+//                         });
+//                       }
+//                     },
+//                     child: Container(
+//                       width: double.infinity,
+//                       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+//                       decoration: BoxDecoration(
+//                         color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
+//                         borderRadius: BorderRadius.circular(14),
+//                         border: Border.all(color: cardBorder),
+//                       ),
+//                       child: Column(
+//                         children: [
+//                           Icon(
+//                             pickedFileName != null ? Icons.check_circle_rounded : Icons.cloud_upload_outlined,
+//                             color: pickedFileName != null ? const Color(0xFF10B981) : const Color(0xFF059669),
+//                             size: 42,
+//                           ),
+//                           const SizedBox(height: 10),
+//                           Text(
+//                             pickedFileName ?? 'Click to browse Excel / CSV file',
+//                             style: TextStyle(color: textTitle, fontSize: 13, fontWeight: FontWeight.w600),
+//                             textAlign: TextAlign.center,
+//                           ),
+//                           const SizedBox(height: 4),
+//                           Text('Supports UserID, ProcessDate, Punch1, Punch2', style: TextStyle(color: textSub, fontSize: 11)),
+//                         ],
+//                       ),
+//                     ),
+//                   ),
+// 
+//                   if (statusMsg != null) ...[
+//                     const SizedBox(height: 12),
+//                     Container(
+//                       padding: const EdgeInsets.all(10),
+//                       decoration: BoxDecoration(
+//                         color: isError ? Colors.redAccent.withValues(alpha: 0.12) : const Color(0xFF10B981).withValues(alpha: 0.12),
+//                         borderRadius: BorderRadius.circular(8),
+//                       ),
+//                       child: Text(
+//                         statusMsg!,
+//                         style: TextStyle(fontSize: 12, color: isError ? Colors.redAccent : const Color(0xFF10B981)),
+//                         textAlign: TextAlign.center,
+//                       ),
+//                     ),
+//                   ],
+// 
+//                   const SizedBox(height: 20),
+//                   ElevatedButton.icon(
+//                     style: ElevatedButton.styleFrom(
+//                       backgroundColor: const Color(0xFF059669),
+//                       foregroundColor: Colors.white,
+//                       minimumSize: const Size(double.infinity, 46),
+//                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+//                       elevation: 0,
+//                     ),
+//                     onPressed: (pickedFileBytes == null || isUploading)
+//                         ? null
+//                         : () async {
+//                             setDialogState(() {
+//                               isUploading = true;
+//                               statusMsg = null;
+//                             });
+//                             try {
+//                               final uri = Uri.parse('${ApiClient.apiHost}/api/hr/upload-attendance');
+//                               final request = http.MultipartRequest('POST', uri)
+//                                 ..headers.addAll(await ApiClient.getMultipartHeaders());
+// 
+//                               request.files.add(
+//                                 http.MultipartFile.fromBytes(
+//                                   'file',
+//                                   pickedFileBytes!,
+//                                   filename: pickedFileName,
+//                                 ),
+//                               );
+// 
+//                               final streamRes = await request.send();
+//                               final res = await http.Response.fromStream(streamRes);
+//                               final json = jsonDecode(res.body);
+// 
+//                               if (res.statusCode == 200 && json['success'] == true) {
+//                                 Navigator.pop(ctx);
+//                                 final impMonth = json['importedMonth'];
+//                                 final impYear = json['importedYear'];
+//                                 if (impMonth != null && impYear != null) {
+//                                   setState(() {
+//                                     _selectedMonth = impMonth;
+//                                     _selectedYear = impYear;
+//                                     _customDateRange = null;
+//                                   });
+//                                 }
+//                                 _fetchAttendance(); // Refresh table!
+//                                 ScaffoldMessenger.of(context).showSnackBar(
+//                                   SnackBar(
+//                                     content: Text(json['message'] ?? 'Attendance synced successfully!'),
+//                                     backgroundColor: const Color(0xFF059669),
+//                                     behavior: SnackBarBehavior.floating,
+//                                   ),
+//                                 );
+//                               } else {
+//                                 setDialogState(() {
+//                                   isUploading = false;
+//                                   isError = true;
+//                                   statusMsg = json['message'] ?? 'Upload failed.';
+//                                 });
+//                               }
+//                             } catch (e) {
+//                               setDialogState(() {
+//                                 isUploading = false;
+//                                 isError = true;
+//                                 statusMsg = 'Network error: $e';
+//                               });
+//                             }
+//                           },
+//                     icon: isUploading
+//                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+//                         : const Icon(Icons.sync_rounded),
+//                     label: Text(isUploading ? 'Processing Machine Dump...' : 'Process & Sync Attendance'),
+//                   ),
+//                 ],
+//               ),
+//             ),
+//           );
+//         },
+//       ),
+//     );
+//   }
 
   // 3. ✏️ MANUAL ATTENDANCE OVERRIDE DIALOG
   void _openEditAttendanceDialog(dynamic row) {
@@ -1349,20 +1349,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 
   // Mini helper badge for modal top bar
-  Widget _buildMiniStatBadge(String label, int count, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        '$label: $count',
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
-      ),
-    );
-  }
+//   Widget _buildMiniStatBadge(String label, int count, Color color) {
+//     return Container(
+//       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+//       decoration: BoxDecoration(
+//         color: color.withValues(alpha: 0.12),
+//         borderRadius: BorderRadius.circular(6),
+//         border: Border.all(color: color.withValues(alpha: 0.3)),
+//       ),
+//       child: Text(
+//         '$label: $count',
+//         style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+//       ),
+//     );
+//   }
 
   @override
   Widget build(BuildContext context) {
