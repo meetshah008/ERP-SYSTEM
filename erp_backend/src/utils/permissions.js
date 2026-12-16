@@ -61,7 +61,11 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       salary_payment_edit: true,
       salary_payment_delete: true,
       payslip_view_self: true,
-      system_audit_logs: true
+      system_audit_logs: true,
+      expense_claim_create: true,
+      expense_claim_approve: true,
+      expense_claim_approve_all: true,
+      expense_claim_view_all: true,
     };
   }
 
@@ -146,6 +150,11 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       salary_payment_edit: isFinance,
       salary_payment_delete: false, // Super Admin only
       payslip_view_self: true,
+            // Expense claims
+      expense_claim_create: true,
+      expense_claim_approve: true,          // can approve claims of own team (reporting manager)
+      expense_claim_approve_all: isHR,      // only the HR module manager can approve every claim
+      expense_claim_view_all: isFinance,
 
       // System Security
       system_audit_logs: false
@@ -204,6 +213,10 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     salary_payment_edit: false,
     salary_payment_delete: false,
     payslip_view_self: true,
+    expense_claim_create: true,
+    expense_claim_approve: false,
+    expense_claim_approve_all: false,
+    expense_claim_view_all: false,
     system_audit_logs: false
   };
 }

@@ -46,6 +46,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'UP', message: 'Manufacturing ERP Backend Server is running smoothly!' });
 });
 
+app.use('/api/expense-claims', require('./modules/04_finance/salary_payroll/expenseClaims.routes'));
 
 // Start Server
 app.listen(PORT, () => {

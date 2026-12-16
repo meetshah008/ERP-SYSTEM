@@ -521,25 +521,34 @@ async function testConnection() {
                } catch (_) {}
              }
 
-                         // Upgrade EMPLOYEE with bank & statutory details for Payroll
-                         const payrollEmpColumns = [
-                           `ALTER TABLE EMPLOYEE ADD COLUMN bank_name VARCHAR(120) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN bank_account_no VARCHAR(60) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN bank_ifsc VARCHAR(20) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN pan_no VARCHAR(20) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN pf_uan VARCHAR(30) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN esi_no VARCHAR(30) NULL`,
-                           `ALTER TABLE EMPLOYEE ADD COLUMN exit_date DATE NULL`
-                         ];
-                         for (const alterSql of payrollEmpColumns) {
-                           try {
-                             await connection.query(alterSql);
-                           } catch (e) {
-                             if (e.code !== 'ER_DUP_FIELDNAME') {
-                               console.error('EMPLOYEE alter warning:', e.message);
-                             }
-                           }
-                         }
+                // Upgrade EMPLOYEE with bank & statutory details for Payroll
+                const [empBase] = await connection.query(
+                  "SHOW FULL TABLES LIKE 'EMPLOYEE'"
+                );
+                const isEmpView = empBase[0] && empBase[0].Table_type === 'VIEW';
+                const empTable = isEmpView ? 'employee' : 'EMPLOYEE';
+
+                const payrollEmpColumns = [
+                  `ALTER TABLE ${empTable} ADD COLUMN bank_name VARCHAR(120) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN bank_account_no VARCHAR(60) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN bank_ifsc VARCHAR(20) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN pan_no VARCHAR(20) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN pf_uan VARCHAR(30) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN esi_no VARCHAR(30) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN exit_date DATE NULL`
+                ];
+                for (const alterSql of payrollEmpColumns) {
+                  try {
+                    await connection.query(alterSql);
+                  } catch (e) {
+                    if (e.code !== 'ER_DUP_FIELDNAME') {
+                      console.error('EMPLOYEE alter warning:', e.message);
+                    }
+                  }
+                }
+                if (isEmpView) {
+                  await connection.query('CREATE OR REPLACE VIEW EMPLOYEE AS SELECT * FROM employee');
+                }
 
                          // Payroll & Salary Module Tables (DECIMAL(15,2) only, never FLOAT)
                          const payrollDdls = [

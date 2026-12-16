@@ -177,6 +177,10 @@ Future<void> showPayrollBreakupDialog(
     'Manual Adjustment',
     earningsMap['manual_adjustment'] ?? emp['manual_adjustment'],
   );
+  addEarning(
+    'Expense Reimbursement',
+    earningsMap['reimbursement_amount'] ?? emp['reimbursement_amount'],
+  );
 
   final deductionRows = <({String label, double amount})>[];
   void addDeduction(String label, dynamic val) {

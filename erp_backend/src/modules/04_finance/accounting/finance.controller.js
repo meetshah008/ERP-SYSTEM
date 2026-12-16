@@ -8,6 +8,12 @@ function companyIdOf(req) {
 }
 
 function fail(res, err, context) {
+  if (err && err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+    return res.status(err.statusCode).json({
+      success: false,
+      message: err.message || 'Invalid request.'
+    });
+  }
   console.error(`[finance] ${context || 'request'}:`, err && err.message ? err.message : err);
   return res.status(500).json({
     success: false,
@@ -18,6 +24,16 @@ function fail(res, err, context) {
 function balanceDelta(accountType, debit, credit) {
   // Assets & Expenses increase with Debit; Liabilities, Equity & Income with Credit.
   return accountType === 'Asset' || accountType === 'Expense' ? debit - credit : credit - debit;
+}
+function assertEnoughBankBalance(account, delta) {
+  // Cash & Bank me se paisa nikal raha ho (delta < 0) toh balance negative nahi hona chahiye
+  if (account.sub_group === 'Cash & Bank' && delta < 0 && num(account.current_balance) + delta < -0.009) {
+    const err = new Error(
+      `Insufficient balance in "${account.account_name}". Available: ₹${num(account.current_balance).toFixed(2)}, Required: ₹${Math.abs(delta).toFixed(2)}.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
 }
 
 function dateFilter(column, req) {
@@ -457,7 +473,7 @@ exports.createVoucher = async (req, res) => {
 
     for (const item of normalized) {
       const [accounts] = await conn.query(
-        'SELECT account_type, is_active FROM finance_account WHERE account_id = ? AND company_id = ? LIMIT 1',
+        'SELECT account_type, is_active, account_name, sub_group, current_balance FROM finance_account WHERE account_id = ? AND company_id = ? LIMIT 1',
         [item.account_id, companyId]
       );
       if (!accounts.length || !accounts[0].is_active) {
@@ -478,10 +494,12 @@ exports.createVoucher = async (req, res) => {
           item.project_id || null
         ]
       );
-      await conn.query(
-        'UPDATE finance_account SET current_balance = current_balance + ? WHERE account_id = ?',
-        [balanceDelta(accounts[0].account_type, item.debit, item.credit), item.account_id]
-      );
+           const delta = balanceDelta(accounts[0].account_type, item.debit, item.credit);
+           assertEnoughBankBalance(accounts[0], delta);
+           await conn.query(
+             'UPDATE finance_account SET current_balance = current_balance + ? WHERE account_id = ?',
+             [delta, item.account_id]
+           );
     }
     await writeAudit(conn, companyId, {
       entity: 'VOUCHER',
@@ -1320,7 +1338,7 @@ async function postVoucher(conn, companyId, payload) {
   if (!voucherId) throw new Error('Could not allocate a unique voucher number.');
   for (const item of items) {
     const [accounts] = await conn.query(
-      'SELECT account_type FROM finance_account WHERE account_id = ? AND company_id = ? LIMIT 1',
+      'SELECT account_type, account_name, sub_group, current_balance FROM finance_account WHERE account_id = ? AND company_id = ? LIMIT 1',
       [item.account_id, companyId]
     );
     if (!accounts.length) throw new Error(`Account #${item.account_id} not found.`);
@@ -1330,9 +1348,11 @@ async function postVoucher(conn, companyId, payload) {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [companyId, voucherId, item.account_id, num(item.debit_amount), num(item.credit_amount), item.description || '']
     );
+    const delta = balanceDelta(accounts[0].account_type, num(item.debit_amount), num(item.credit_amount));
+    assertEnoughBankBalance(accounts[0], delta);
     await conn.query(
       'UPDATE finance_account SET current_balance = current_balance + ? WHERE account_id = ? AND company_id = ?',
-      [balanceDelta(accounts[0].account_type, num(item.debit_amount), num(item.credit_amount)), item.account_id, companyId]
+      [delta, item.account_id, companyId]
     );
   }
   return { voucherId, voucherNo };

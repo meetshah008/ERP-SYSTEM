@@ -179,6 +179,24 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 ],
               ),
               pw.SizedBox(height: 18),
+              if (payrollNum(d['reimbursement_amount']) > 0) ...[
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  margin: const pw.EdgeInsets.only(bottom: 10),
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border.all(color: PdfColors.grey300),
+                    borderRadius: pw.BorderRadius.circular(6),
+                  ),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text('Expense Reimbursement', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                      pw.Text('+ ${formatPayrollInr(payrollNum(d['reimbursement_amount']))}',
+                          style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ],
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: pw.BoxDecoration(color: PdfColors.grey200, borderRadius: pw.BorderRadius.circular(6)),
@@ -416,6 +434,29 @@ class _PayslipScreenState extends State<PayslipScreen> {
             return Column(children: [earn, const SizedBox(height: 16), ded]);
           }),
           const SizedBox(height: 18),
+          if (payrollNum(d['reimbursement_amount']) > 0) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Expense Reimbursement',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _ink)),
+                  ),
+                  Text('+ ${formatPayrollInr(payrollNum(d['reimbursement_amount']))}',
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF15803D))),
+                ],
+              ),
+            ),
+          ],
 
           // Net Pay: amount upar, status badge uske neeche (overflow nahi hoga)
           Container(

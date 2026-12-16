@@ -40,6 +40,8 @@ import '../06_finance/salary_payroll/payroll_approval_screen.dart';
 import '../06_finance/salary_payroll/payroll_processing_screen.dart';
 import '../06_finance/salary_payroll/salary_payments_screen.dart';
 import '../06_finance/salary_templates/salary_templates_screen.dart';
+import '../06_finance/expense_claims/my_expense_claims_screen.dart';
+import '../06_finance/expense_claims/expense_claims_history_screen.dart';
 import 'my_portal_screen.dart';
 import '../06_finance/chart_of_accounts/chart_of_accounts_screen.dart';
 /// Dashboard cards are a company-wide overview, so they never send
@@ -936,6 +938,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                           }
                                         } else if (type == 'PROJECT_ASSIGNED') {
                                           _openWorkspaceModule('Projects & Tasks');
+                                        } else if (type == 'EXPENSE_CLAIM_REQUEST') {
+                                          setState(() {
+                                            _workspaceCustomScreen = null;
+                                            _selectedMenu = 'Requests';
+                                            _selectedSubMenu = '';
+                                          });
+                                        } else if (type == 'EXPENSE_CLAIM_STATUS') {
+                                          setState(() {
+                                            _workspaceCustomScreen = null;
+                                            _selectedMenu = 'My Expense Claims';
+                                            _selectedSubMenu = '';
+                                          });
                                         }
                                       }
                                     },
@@ -1172,6 +1186,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       case 'Personal Tasks':
       case 'Task Review':
         return 2;
+      case 'My Expense Claims':
+        return _hasAnyHrAccess ? 3 : 1;
       case 'My Portal':
       default:
         return 3;
@@ -1644,6 +1660,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         return 'HR & Team';
       case 'Projects & Tasks':
         return 'Projects & Tasks';
+      case 'My Expense Claims':
+        return 'My Expense Claims';
       case 'My Portal':
         return 'Profile & Settings';
       default:
@@ -1659,6 +1677,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       case 'General Tasks':
       case 'Personal Tasks':
         return Icons.assignment_rounded;
+      case 'My Expense Claims':
+        return Icons.receipt_outlined;
       case 'My Portal':
         return Icons.person_rounded;
       case 'Inventory & Stock':
@@ -2003,8 +2023,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Salary Rules & Rates',
                               onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Salary Rules & Rates'),
                             ),
+                          if (_hasPermission('expense_claim_view_all'))
+                            _buildSubNavItem(
+                              Icons.receipt_long_outlined,
+                              'Expense Claims History',
+                              isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Expense Claims History',
+                              onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Expense Claims History'),
+                            ),
                         ],
                       ),
+                    if (_hasPermission('expense_claim_create'))
+                      _buildNavItem(Icons.receipt_outlined, 'My Expense Claims'),
                     _buildNavItem(Icons.person_outline_rounded, 'My Portal'),
                   ],
                 ),
@@ -2306,6 +2335,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (_selectedMenu == 'Accounts & Finance' ||
         _selectedMenu == 'Requests' ||
         _selectedMenu == 'Task Review' ||
+        _selectedMenu == 'My Expense Claims' ||
         (_selectedMenu == 'Projects & Tasks' && _selectedSubMenu == 'Task Review') ||
         (_selectedMenu == 'HR & Employees' && _selectedSubMenu != null)) {
       return _buildSelectedTabContent(isDesktop);
@@ -2448,7 +2478,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             !_hasPermission('salary_calc_view') &&
             !_hasPermission('payroll_approval_view') &&
             !_hasPermission('salary_payment_view') &&
-            !_hasPermission('salary_rules_view')) {
+            !_hasPermission('salary_rules_view') &&
+            !_hasPermission('expense_claim_view_all')) {
           return _buildAccessDeniedView('Accounts & Finance');
         }
         switch (_selectedSubMenu) {
@@ -2485,6 +2516,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             return const SalaryComponentsScreen();
           case 'Salary Rules & Rates':
             return const SalaryRulesScreen();
+          case 'Expense Claims History':
+            return const ExpenseClaimsHistoryScreen();
           default:
             if (!isDesktop) {
               return const FinanceHubScreen();
@@ -2507,6 +2540,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             _fetchNotifications();
           },
         );
+      case 'My Expense Claims':
+        return const MyExpenseClaimsScreen();
       case 'My Portal':
         return _buildMyPortalView();
       default:

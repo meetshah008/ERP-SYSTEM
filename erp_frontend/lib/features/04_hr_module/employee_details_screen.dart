@@ -3500,6 +3500,41 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               textSub,
             ),
 
+            const Divider(height: 16),
+            _buildPermissionCategory('🧾 Expense Claims', textTitle),
+            _buildPermissionSwitch(
+              'expense_claim_create',
+              'Submit Expense Claims',
+              'Submit own claims and view own claim history',
+              textTitle,
+              textSub,
+              defaultValue: false,
+            ),
+            _buildPermissionSwitch(
+              'expense_claim_approve',
+              'Approve Team Expense Claims',
+              'Approve or reject claims of employees who report to this person',
+              textTitle,
+              textSub,
+              defaultValue: false,
+            ),
+            _buildPermissionSwitch(
+              'expense_claim_approve_all',
+              'Approve All Expense Claims',
+              'Approve or reject claims of every employee (HR and Admin)',
+              textTitle,
+              textSub,
+              defaultValue: false,
+            ),
+            _buildPermissionSwitch(
+              'expense_claim_view_all',
+              'View Expense Claim History',
+              'See the complete claim history in Accounts',
+              textTitle,
+              textSub,
+              defaultValue: false,
+            ),
+
             const Divider(height: 24),
             _buildPermissionCategory('🔒 System & Logs', textTitle),
             _buildPermissionSwitch(
@@ -5402,17 +5437,18 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   }
 
   Widget _buildPermissionSwitch(
-    String key,
-    String title,
-    String subtitle,
-    Color textTitle,
-    Color textSub, {
-    List<String>? syncedKeys,
-  }) {
+      String key,
+      String title,
+      String subtitle,
+      Color textTitle,
+      Color textSub, {
+        List<String>? syncedKeys,
+        bool defaultValue = true,
+      }) {
     final keysToToggle = syncedKeys ?? [key];
     final isAllowed = syncedKeys != null
         ? keysToToggle.any((k) => _permissions[k] ?? false)
-        : (_permissions[key] ?? true);
+        : (_permissions[key] ?? defaultValue);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),

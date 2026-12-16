@@ -59,6 +59,11 @@ async function ensurePayrollSetup(companyId) {
      VALUES (?, 1, 12.00, 12.00, 15000.00, 1, 0.75, 3.25, 21000.00, 1, ?)`,
     [companyId, defaultSlabs]
   );
+    try {
+      await db.query(
+        'ALTER TABLE payroll_run_employees ADD COLUMN reimbursement_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER manual_adjustment'
+      );
+    } catch (_) {}
 }
 
 function calcPtFromSlabs(gross, slabsJson) {
@@ -363,6 +368,15 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
     const arrearsAmount = round2(prev.arrears_amount || 0);
     const advanceRecovery = round2(prev.advance_recovery || 0);
     const manualAdjustment = round2(prev.manual_adjustment || 0);
+        const [[claimRow]] = await conn.query(
+          `SELECT COALESCE(SUM(amount), 0) AS total
+           FROM expense_claims
+           WHERE company_id = ? AND employee_id = ?
+             AND status = 'APPROVED' AND payroll_run_id IS NULL
+             AND expense_date <= ?`,
+          [companyId, emp.employee_id, endStr]
+        ).catch(() => [[{ total: 0 }]]);
+        const reimbursementAmount = round2(claimRow?.total || 0);
 
     const grossEarnings = round2(monthlyGross + otAmount + bonusAmount + arrearsAmount + manualAdjustment);
 
@@ -386,6 +400,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
          ? round2((grossEarnings * num(sSet.esi_employer_rate ?? 3.25)) / 100)
          : 0;
 
+
        const ptAmount = (sSet?.pt_enabled && emp.pt_applicable)
          ? calcPtFromSlabs(grossEarnings, sSet.pt_slabs_json)
          : 0;
@@ -398,7 +413,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
            const totalDeductions = round2(
              attendanceDeduction + pfEmployee + esiEmployee + ptAmount + tdsAmount + advanceRecovery + otherDedSum
            );
-           const netPayable = round2(Math.max(0, grossEarnings - totalDeductions));
+          const netPayable = round2(Math.max(0, grossEarnings - totalDeductions + reimbursementAmount));
 
            const snapshot = JSON.stringify({
              calculated_at: new Date().toISOString(),
@@ -414,7 +429,8 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
                overtime_amount: otAmount,
                bonus_amount: bonusAmount,
                arrears_amount: arrearsAmount,
-               manual_adjustment: manualAdjustment
+               manual_adjustment: manualAdjustment,
+               reimbursement_amount: reimbursementAmount,
              },
              deductions: {
                unpaid_leave_and_attendance: attendanceDeduction,
@@ -442,11 +458,11 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
                (company_id, run_id, employee_id, structure_id, department_name, category_name, template_name,
                 salary_type, monthly_gross, total_days, working_days, present_days, absent_days, half_days,
                 paid_leave_days, unpaid_leave_days, weekly_off_days, holiday_days, late_marks, late_penalty_days,
-                payable_days, overtime_hours, overtime_amount, bonus_amount, arrears_amount, manual_adjustment,
+                payable_days, overtime_hours, overtime_amount, bonus_amount, arrears_amount, manual_adjustment,reimbursement_amount,
                 adjustment_note, breakup_snapshot_json, gross_earnings, pf_employee, pf_employer,
                 esi_employee, esi_employer, pt_amount, tds_amount, advance_recovery, attendance_deduction,
                 total_deductions, net_payable, payment_status, hold_reason, created_by)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON DUPLICATE KEY UPDATE
                 structure_id = VALUES(structure_id),
                 department_name = VALUES(department_name),
@@ -474,6 +490,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
                 tds_amount = VALUES(tds_amount),
                 attendance_deduction = VALUES(attendance_deduction),
                 total_deductions = VALUES(total_deductions),
+                reimbursement_amount = VALUES(reimbursement_amount),
                 net_payable = VALUES(net_payable)`,
              [
                companyId, run.run_id, emp.employee_id, emp.structure_id || null,
@@ -481,7 +498,7 @@ async function calculateRunEmployees(conn, companyId, run, userId) {
                emp.salary_type || 'MONTHLY', monthlyGross, calendarDays, workingDays,
                round2(effectivePresent), absentDays, halfDays, paidLeaveDays, unpaidLeaveDays,
                weeklyOffCount, holidaySet.size, lateMarks, latePenaltyDays, payableDays,
-               round2(otHours), otAmount, bonusAmount, arrearsAmount, manualAdjustment,
+               round2(otHours), otAmount, bonusAmount, arrearsAmount, manualAdjustment,reimbursementAmount,
                prev.adjustment_note || null, snapshot, grossEarnings, pfEmployee, pfEmployer,
                esiEmployee, esiEmployer, ptAmount, tdsAmount, advanceRecovery, attendanceDeduction,
                totalDeductions, netPayable, prev.payment_status || 'PENDING', prev.hold_reason || null, userId
@@ -751,6 +768,14 @@ exports.changeRunStatus = async (req, res) => {
               "UPDATE payroll_runs SET status = 'APPROVED', approval_voucher_id = ?, approved_by = ?, approved_at = NOW() WHERE run_id = ?",
               [voucherId, req.user.userId, runId]
             );
+                  await conn.query(
+                    `UPDATE expense_claims
+                     SET status = 'PAID', payroll_run_id = ?, paid_at = NOW()
+                     WHERE company_id = ? AND status = 'APPROVED' AND payroll_run_id IS NULL
+                       AND expense_date <= ?
+                       AND employee_id IN (SELECT employee_id FROM payroll_run_employees WHERE run_id = ?)`,
+                    [runId, companyId, String(run.period_end).slice(0, 10), runId]
+                  ).catch(() => {});
       await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'APPROVE', summary: `Approved ${run.run_code} (Voucher #${voucherId})`, userId: req.user.userId });
     } else if (action === 'REOPEN') {
       if (run.status === 'PAID') {

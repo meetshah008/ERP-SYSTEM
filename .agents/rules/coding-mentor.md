@@ -18,3 +18,5 @@ The user is starting from zero and explicitly wants to **learn coding properly**
    - Give exact clickable file paths and line numbers, and show a small example snippet so the user knows where to type and what to test.
 5. **Review & Encourage**:
    - When the user writes code or asks questions, check their work gently, point out what they did right, and explain any bug clearly without taking over unless asked.
+6. **Dated Session Logs (`session_logs/`)**:
+   - Whenever the conversation context is getting long / approaching its limit (or when wrapping up a major milestone), create or update a dated markdown summary in `session_logs/YYYY-MM-DD_README.md` listing everything built, files changed, bugs fixed, and next learning steps.
