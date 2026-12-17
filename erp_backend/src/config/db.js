@@ -173,8 +173,10 @@ async function testConnection() {
       await connection.query("ALTER TABLE task ADD COLUMN is_private TINYINT(1) DEFAULT 0");
     } catch (_) {}
 
-    // Approval workflow metadata. Guarded so existing databases upgrade cleanly.
+    // Approval workflow & multi-tenant metadata on task. Guarded so existing databases upgrade cleanly.
     for (const column of [
+      { name: 'company_id', sql: 'INT NOT NULL DEFAULT 1' },
+      { name: 'is_active', sql: 'TINYINT(1) NOT NULL DEFAULT 1' },
       { name: 'assigned_by', sql: 'INT NULL' },
       { name: 'reviewed_by', sql: 'INT NULL' },
       { name: 'reviewed_at', sql: 'DATETIME NULL' },
@@ -183,6 +185,10 @@ async function testConnection() {
         await connection.query(`ALTER TABLE task ADD COLUMN ${column.name} ${column.sql}`);
       } catch (_) {}
     }
+
+    // Ensure ATTENDANCE has company_id for fresh Aiven / init_database.sql setups
+    try { await connection.query('ALTER TABLE ATTENDANCE ADD COLUMN company_id INT NOT NULL DEFAULT 1'); } catch (_) {}
+    try { await connection.query('CREATE OR REPLACE VIEW attendance AS SELECT * FROM ATTENDANCE'); } catch (_) {}
 
     // Older schemas used ENUM without REVIEW; VARCHAR keeps all legacy values.
     try {
