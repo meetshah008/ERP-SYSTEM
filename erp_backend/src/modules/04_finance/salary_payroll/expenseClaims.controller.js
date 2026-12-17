@@ -126,13 +126,19 @@ exports.getCategories = async (req, res) => {
       ['5009', 'Telephone / Internet', 'Operating Expense'],
       ['5010', 'Other Expenses', 'Operating Expense'],
     ];
-    for (const [code, name, subGroup] of claimDefaults) {
-      await db.query(
-        `INSERT IGNORE INTO finance_account (company_id, account_code, account_name, account_type, sub_group)
-         VALUES (?, ?, ?, 'Expense', ?)`,
-        [companyId, code, name, subGroup]
-      );
-    }
+      for (const [code, name, subGroup] of claimDefaults) {
+        const [exists] = await db.query(
+          'SELECT 1 FROM finance_account WHERE company_id = ? AND account_code = ? LIMIT 1',
+          [companyId, code]
+        );
+        if (!exists.length) {
+          await db.query(
+            `INSERT IGNORE INTO finance_account (company_id, account_code, account_name, account_type, sub_group)
+             VALUES (?, ?, ?, 'Expense', ?)`,
+            [companyId, code, name, subGroup]
+          );
+        }
+      }
 
     // 5001-5004 company/payroll accounts hain, isliye claim dropdown me sirf employee categories dikhao
     const [rows] = await db.query(
@@ -244,10 +250,10 @@ exports.getMyClaims = async (req, res) => {
               c.amount, c.description, c.status, c.reject_reason,
               DATE_FORMAT(c.decided_at, '%Y-%m-%d') AS decided_on,
               COALESCE(de.full_name, du.email) AS decided_by_name,
-              a.account_name AS category_name,
+              COALESCE(a.account_name, 'Expense') AS category_name,
               r.run_code, att.file_name AS attachment_name
        FROM expense_claims c
-       JOIN finance_account a ON a.account_id = c.expense_account_id
+       LEFT JOIN finance_account a ON a.account_id = c.expense_account_id
        LEFT JOIN payroll_runs r ON r.run_id = c.payroll_run_id
        LEFT JOIN expense_claim_attachments att ON att.claim_id = c.claim_id
        LEFT JOIN USER du ON du.user_id = c.decided_by
@@ -276,11 +282,11 @@ exports.getPendingClaims = async (req, res) => {
       `SELECT c.claim_id, DATE_FORMAT(c.expense_date, '%Y-%m-%d') AS expense_date,
               c.amount, c.description, c.status,
               e.full_name, e.emp_code,
-              a.account_name AS category_name,
+              COALESCE(a.account_name, 'Expense') AS category_name,
               att.file_name AS attachment_name
        FROM expense_claims c
        JOIN EMPLOYEE e ON e.employee_id = c.employee_id
-       JOIN finance_account a ON a.account_id = c.expense_account_id
+       LEFT JOIN finance_account a ON a.account_id = c.expense_account_id
        LEFT JOIN expense_claim_attachments att ON att.claim_id = c.claim_id
        WHERE c.company_id = ? AND c.status = 'PENDING' AND c.employee_id <> ?`;
     const params = [companyId, myId];
@@ -399,11 +405,11 @@ exports.getAllClaims = async (req, res) => {
               DATE_FORMAT(c.decided_at, '%Y-%m-%d') AS decided_on,
               COALESCE(de.full_name, du.email) AS decided_by_name,
               e.full_name, e.emp_code,
-              a.account_name AS category_name,
+              COALESCE(a.account_name, 'Expense') AS category_name,
               r.run_code, att.file_name AS attachment_name
        FROM expense_claims c
        JOIN EMPLOYEE e ON e.employee_id = c.employee_id
-       JOIN finance_account a ON a.account_id = c.expense_account_id
+       LEFT JOIN finance_account a ON a.account_id = c.expense_account_id
        LEFT JOIN payroll_runs r ON r.run_id = c.payroll_run_id
        LEFT JOIN expense_claim_attachments att ON att.claim_id = c.claim_id
        LEFT JOIN USER du ON du.user_id = c.decided_by

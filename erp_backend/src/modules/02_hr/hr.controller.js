@@ -285,9 +285,9 @@ exports.addEmployee = async (req, res) => {
       `INSERT INTO EMPLOYEE
        (company_id, branch_id, department_id, reporting_manager_id, emp_code, full_name, designation, role, phone, email, join_date, status,
         employment_type, weekly_off, salary_grade, salary_base,
-        age, gender, dob, city, state, address, aadhar_number, pan_number, emergency_contact,
+        age, gender, dob, city, state, address, aadhar_number, pan_number, bank_name, bank_account_no, bank_ifsc, emergency_contact,
         leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,

@@ -3,6 +3,7 @@
 const db = require('../../../config/db');
 const { num } = require('../accounting/finance.utils');
 const finance = require('../accounting/finance.controller');
+const { effectivePermissions } = require('../../../utils/auth');
 
 const {
   companyIdOf,
@@ -10,6 +11,7 @@ const {
   seedDefaultAccountsIfEmpty,
   ensureActiveFinancialYear,
   postVoucher,
+  reverseAndCancelVoucher,
   accountIdByCode,
   writeAudit
 } = finance._shared;
@@ -27,6 +29,7 @@ async function ensurePayrollSetup(companyId) {
     "ALTER TABLE payroll_runs ADD COLUMN period_end DATE NULL AFTER period_start",
     "ALTER TABLE payroll_runs ADD COLUMN payment_date DATE NULL AFTER period_end",
     "ALTER TABLE payroll_runs ADD COLUMN description VARCHAR(255) NULL AFTER payment_date",
+    "ALTER TABLE payroll_runs ADD COLUMN status_reason VARCHAR(255) NULL AFTER description",
     "ALTER TABLE payroll_runs MODIFY COLUMN status ENUM('DRAFT','CALCULATED','UNDER_REVIEW','APPROVED','PAID','ON_HOLD','LOCKED','CANCELLED') NOT NULL DEFAULT 'DRAFT'",
     "ALTER TABLE payroll_run_employees ADD COLUMN department_name VARCHAR(100) NULL AFTER structure_id",
     "ALTER TABLE payroll_run_employees ADD COLUMN category_name VARCHAR(100) NULL AFTER department_name",
@@ -702,7 +705,7 @@ exports.changeRunStatus = async (req, res) => {
 
     const roleName = String(req.user?.role || req.user?.roleName || '').toLowerCase();
     const isSuper = roleName === 'super admin' || roleName === 'admin';
-    const perms = req.user?.permissions || {};
+    const perms = req.permissions || (await effectivePermissions(req));
     if (action === 'SUBMIT_REVIEW') {
       if (!isSuper && !perms.salary_calc_edit) {
         return res.status(403).json({ success: false, message: 'Permission denied: salary_calc_edit required.' });
@@ -716,16 +719,20 @@ exports.changeRunStatus = async (req, res) => {
     await conn.beginTransaction();
 
     if (action === 'SUBMIT_REVIEW') {
-      await conn.query("UPDATE payroll_runs SET status = 'UNDER_REVIEW' WHERE run_id = ?", [runId]);
+      await conn.query("UPDATE payroll_runs SET status = 'UNDER_REVIEW', status_reason = NULL WHERE run_id = ?", [runId]);
       await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REVIEW', summary: `Submitted ${run.run_code} for review`, userId: req.user.userId });
     } else if (action === 'REJECT') {
       if (['APPROVED', 'PAID'].includes(run.status)) {
         await conn.rollback();
         return res.status(400).json({ success: false, message: 'Approved or paid payroll cannot be sent back to draft.' });
       }
-      await conn.query("UPDATE payroll_runs SET status = 'DRAFT' WHERE run_id = ?", [runId]);
+   await conn.query("UPDATE payroll_runs SET status = 'DRAFT', status_reason = ? WHERE run_id = ?", [reason || 'Needs revision', runId]);
       await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REJECT', summary: `Returned ${run.run_code} to draft: ${reason || 'Needs revision'}`, userId: req.user.userId });
-    } else if (action === 'APPROVE') {
+    }  else if (action === 'APPROVE') {
+       if (['APPROVED', 'PAID'].includes(run.status)) {
+         await conn.rollback();
+         return res.status(400).json({ success: false, message: 'Payroll is already approved or paid.' });
+       }
             const vDate = new Date().toISOString().slice(0, 10);
             await ensureActiveFinancialYear(companyId, vDate);
             const salExpId = await accountIdByCode(conn, companyId, '5001');
@@ -746,11 +753,41 @@ exports.changeRunStatus = async (req, res) => {
             const tds = round2(sums?.tds || 0);
             const netPay = round2(run.total_net_pay);
             const balancedDebit = round2(netPay + pf + esi + pt + tds);
+            const periodEndStr = run.period_end instanceof Date
+              ? run.period_end.toISOString().slice(0, 10)
+              : String(run.period_end || new Date(Date.UTC(run.pay_year, run.pay_month, 0)).toISOString().slice(0, 10)).slice(0, 10);
 
-            const items = [
-              { account_id: salExpId, debit_amount: balancedDebit, credit_amount: 0, description: `Payroll ${run.run_code}` },
-              { account_id: salPayId, debit_amount: 0, credit_amount: netPay, description: 'Net salaries payable' }
-            ];
+            // Approved expense claims ko unki asli category (Travel, Food, etc.) ke hisab se group karo
+            const [claimSplits] = await conn.query(
+              `SELECT c.expense_account_id, a.account_name, SUM(c.amount) AS total
+               FROM expense_claims c
+               JOIN finance_account a ON a.account_id = c.expense_account_id
+               WHERE c.company_id = ? AND c.status = 'APPROVED' AND c.payroll_run_id IS NULL
+                 AND c.expense_date <= ?
+                 AND c.employee_id IN (SELECT employee_id FROM payroll_run_employees WHERE run_id = ?)
+               GROUP BY c.expense_account_id, a.account_name`,
+               [companyId, periodEndStr, runId]
+            ).catch(() => [[]]);
+
+            const claimsTotal = round2(claimSplits.reduce((s, r) => s + num(r.total), 0));
+            const salaryDebit = round2(Math.max(0, balancedDebit - claimsTotal));
+
+            const items = [];
+            if (salaryDebit > 0) {
+              items.push({ account_id: salExpId, debit_amount: salaryDebit, credit_amount: 0, description: `Payroll ${run.run_code}` });
+            }
+            for (const c of claimSplits) {
+              const amt = round2(c.total);
+              if (amt > 0) {
+                items.push({
+                  account_id: c.expense_account_id,
+                  debit_amount: amt,
+                  credit_amount: 0,
+                  description: `Expense reimbursement: ${c.account_name} (${run.run_code})`
+                });
+              }
+            }
+            items.push({ account_id: salPayId, debit_amount: 0, credit_amount: netPay, description: 'Net salaries payable' });
             if (pf > 0) items.push({ account_id: pfPayId, debit_amount: 0, credit_amount: pf, description: 'Employee PF payable' });
             if (esi > 0) items.push({ account_id: esiPayId, debit_amount: 0, credit_amount: esi, description: 'Employee ESI payable' });
             if (pt > 0) items.push({ account_id: ptPayId, debit_amount: 0, credit_amount: pt, description: 'PT payable' });
@@ -765,7 +802,7 @@ exports.changeRunStatus = async (req, res) => {
             });
 
             await conn.query(
-              "UPDATE payroll_runs SET status = 'APPROVED', approval_voucher_id = ?, approved_by = ?, approved_at = NOW() WHERE run_id = ?",
+              "UPDATE payroll_runs SET status = 'APPROVED', status_reason = NULL, approval_voucher_id = ?, approved_by = ?, approved_at = NOW() WHERE run_id = ?",
               [voucherId, req.user.userId, runId]
             );
                   await conn.query(
@@ -774,17 +811,33 @@ exports.changeRunStatus = async (req, res) => {
                      WHERE company_id = ? AND status = 'APPROVED' AND payroll_run_id IS NULL
                        AND expense_date <= ?
                        AND employee_id IN (SELECT employee_id FROM payroll_run_employees WHERE run_id = ?)`,
-                    [runId, companyId, String(run.period_end).slice(0, 10), runId]
+                     [runId, companyId, periodEndStr, runId]
                   ).catch(() => {});
       await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'APPROVE', summary: `Approved ${run.run_code} (Voucher #${voucherId})`, userId: req.user.userId });
     } else if (action === 'REOPEN') {
-      if (run.status === 'PAID') {
-        await conn.rollback();
-        return res.status(400).json({ success: false, message: 'Already paid payroll cannot be reopened.' });
-      }
-      await conn.query("UPDATE payroll_runs SET status = 'UNDER_REVIEW' WHERE run_id = ?", [runId]);
-      await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REOPEN', summary: `Reopened ${run.run_code}: ${reason || 'Adjustment'}`, userId: req.user.userId });
-    } else {
+        const [paidRows] = await conn.query(
+          'SELECT 1 FROM payroll_run_employees WHERE run_id = ? AND paid_amount > 0 LIMIT 1',
+          [runId]
+        );
+        if (run.status === 'PAID' || paidRows.length > 0) {
+          await conn.rollback();
+          return res.status(400).json({ success: false, message: 'Payroll with paid salaries cannot be reopened.' });
+        }
+        if (run.approval_voucher_id) {
+          await reverseAndCancelVoucher(conn, companyId, run.approval_voucher_id, reason || 'Payroll reopened', req.user.userId);
+        }
+        await conn.query(
+          `UPDATE expense_claims
+           SET status = 'APPROVED', payroll_run_id = NULL, paid_at = NULL
+           WHERE company_id = ? AND payroll_run_id = ? AND status = 'PAID'`,
+          [companyId, runId]
+        ).catch(() => {});
+        await conn.query(
+          "UPDATE payroll_runs SET status = 'UNDER_REVIEW', status_reason = ?, approval_voucher_id = NULL WHERE run_id = ?",
+          [reason || 'Adjustment', runId]
+        );
+        await writeAudit(conn, companyId, { entity: 'PAYROLL_RUN', entityId: runId, action: 'REOPEN', summary: `Reopened ${run.run_code}: ${reason || 'Adjustment'}`, userId: req.user.userId });
+        } else {
       await conn.rollback();
       return res.status(400).json({ success: false, message: 'Invalid payroll status action.' });
     }

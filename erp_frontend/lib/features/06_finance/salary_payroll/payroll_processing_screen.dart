@@ -838,6 +838,22 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
       children: [
+
+        if (run != null &&
+            (runStatus == 'DRAFT' || runStatus == 'UNDER_REVIEW') &&
+            (run['status_reason'] ?? '').toString().trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '${runStatus == 'DRAFT' ? 'Sent back' : 'Reopened'}: ${run['status_reason']}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: runStatus == 'DRAFT' ? _red : const Color(0xFFD97706),
+              ),
+            ),
+          ),
+
         // _buildStatusStepper(runStatus),
         // const SizedBox(height: 16),
         _buildKpiGrid(run, processed, pending),
@@ -881,7 +897,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
                     ),
                     onPressed: _recalculate,
                     icon: const Icon(Icons.refresh_rounded, size: 17),
-                    label: const Text('Recalculate', style: TextStyle(fontWeight: FontWeight.w700)),
+                    label: const Text('Recalculate',  style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   if (runStatus == 'DRAFT')
                     ElevatedButton.icon(

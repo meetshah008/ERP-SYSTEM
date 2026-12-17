@@ -3,7 +3,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/network/api_client.dart';
+import '../../../core/widgets/erp_form_dialog.dart';
 import 'expense_claims_shared.dart';
+import '../../../core/widgets/erp_form_dialog.dart';
+
 
 class MyExpenseClaimsScreen extends StatefulWidget {
   const MyExpenseClaimsScreen({super.key});
@@ -88,241 +91,128 @@ class _MyExpenseClaimsScreenState extends State<MyExpenseClaimsScreen> {
     bool saving = false;
     bool showErrors = false;
 
-    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: c, width: w),
-    );
-
     await showDialog(
       context: context,
       barrierColor: const Color(0x730F172A),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => Dialog(
-          backgroundColor: Colors.white,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        builder: (ctx, setD) => ErpFormDialog(
+          title: 'New Claim',
+          saving: saving,
+          saveLabel: 'Submit Claim',
+          onSave: () async {
+            final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+            if (selectedCatId == null ||
+                amt <= 0 ||
+                descCtrl.text.trim().isEmpty) {
+              setD(() => showErrors = true);
+              return;
+            }
+            setD(() => saving = true);
+            final res = await ApiClient.post(
+              Uri.parse('${ApiClient.apiHost}/api/expense-claims'),
+              body: jsonEncode({
+                'expense_date': pickedDate.toIso8601String().split('T')[0],
+                'expense_account_id': selectedCatId,
+                'amount': amt,
+                'description': descCtrl.text.trim(),
+              }),
+            );
+            if (res.statusCode == 201) {
+              final body = jsonDecode(res.body);
+              final newId = int.tryParse(
+                  '${body['claim_id'] ?? body['data']?['claim_id'] ?? ''}');
+              if (newId != null && pickedBill != null) {
+                try {
+                  await _uploadBill(newId, pickedBill!);
+                } catch (_) {}
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+              _loadData();
+            } else {
+              setD(() => saving = false);
+            }
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              erpFieldLabel('Category *'),
+              DropdownButtonFormField<int>(
+                initialValue: selectedCatId,
+                isExpanded: true,
+                decoration: erpFieldDeco(
+                  'Select category',
+                  hasError: showErrors && selectedCatId == null,
+                ),
+                items: _categories
+                    .map((c) => DropdownMenuItem<int>(
+                          value: int.tryParse('${c['account_id']}'),
+                          child: Text('${c['account_name'] ?? ''}'),
+                        ))
+                    .toList(),
+                onChanged: (v) => setD(() => selectedCatId = v),
+              ),
+              if (showErrors && selectedCatId == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('Please select a category.',
+                      style: TextStyle(color: Color(0xFFDC2626), fontSize: 12)),
+                ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header with title and close button
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'New Claim',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20, color: Color(0xFF64748B)),
-                          onPressed: saving ? null : () => Navigator.pop(ctx),
+                        erpFieldLabel('Amount (Rs.) *'),
+                        TextField(
+                          controller: amountCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: erpFieldDeco('0.00'),
                         ),
                       ],
                     ),
                   ),
-                  Divider(height: 1, color: const Color(0xFFE2E8F0).withValues(alpha: 1)),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Category
-                        Text(
-                          'Category *',
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
-                        ),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<int>(
-                          initialValue: selectedCatId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            hintText: 'Select category',
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            border: border(showErrors && selectedCatId == null
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFFCBD5E1)),
-                            enabledBorder: border(showErrors && selectedCatId == null
-                                ? const Color(0xFFDC2626)
-                                : const Color(0xFFCBD5E1)),
-                            focusedBorder: border(const Color(0xFF2563EB), 1.6),
-                          ),
-                          items: _categories
-                              .map((c) => DropdownMenuItem<int>(
-                            value: int.tryParse('${c['account_id']}'),
-                            child: Text('${c['account_name'] ?? ''}'),
-                          ))
-                              .toList(),
-                          onChanged: (v) => setD(() => selectedCatId = v),
-                        ),
-                        if (showErrors && selectedCatId == null)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 4),
-                            child: Text('Please select a category.',
-                                style: TextStyle(color: Color(0xFFDC2626), fontSize: 12)),
-                          ),
-                        const SizedBox(height: 14),
-                        // Amount + Bill Date in one row
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Amount (Rs.) *',
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF334155))),
-                                  const SizedBox(height: 6),
-                                  TextField(
-                                    controller: amountCtrl,
-                                    keyboardType:
-                                    const TextInputType.numberWithOptions(decimal: true),
-                                    decoration: InputDecoration(
-                                      hintText: '0.00',
-                                      contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 12),
-                                      border: border(const Color(0xFFCBD5E1)),
-                                      enabledBorder: border(const Color(0xFFCBD5E1)),
-                                      focusedBorder: border(const Color(0xFF2563EB), 1.6),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('Bill Date *',
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: Color(0xFF334155))),
-                                  const SizedBox(height: 6),
-                                  InkWell(
-                                    onTap: () async {
-                                      final d = await showDatePicker(
-                                        context: ctx,
-                                        initialDate: pickedDate,
-                                        firstDate: DateTime(2023),
-                                        lastDate: DateTime.now(),
-                                      );
-                                      if (d != null) setD(() => pickedDate = d);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 14),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              pickedDate.toIso8601String().split('T')[0],
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontSize: 14),
-                                            ),
-                                          ),
-                                          const Icon(Icons.calendar_today_outlined,
-                                              size: 16, color: Color(0xFF64748B)),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        // Description
-                        const Text('Description *',
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF334155))),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: descCtrl,
-                          maxLines: 2,
-                          decoration: InputDecoration(
-                            hintText: 'What was this expense for?',
-                            contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            border: border(const Color(0xFFCBD5E1)),
-                            enabledBorder: border(const Color(0xFFCBD5E1)),
-                            focusedBorder: border(const Color(0xFF2563EB), 1.6),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        // Dashed-style upload box
-                        const Text('Bill / Receipt',
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF334155))),
-                        const SizedBox(height: 6),
+                        erpFieldLabel('Bill Date *'),
                         InkWell(
                           onTap: () async {
-                            final picked = await FilePicker.platform.pickFiles(
-                              withData: true,
-                              type: FileType.custom,
-                              allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: pickedDate,
+                              firstDate: DateTime(2023),
+                              lastDate: DateTime.now(),
                             );
-                            if (picked != null && picked.files.isNotEmpty) {
-                              setD(() => pickedBill = picked.files.first);
-                            }
+                            if (d != null) setD(() => pickedDate = d);
                           },
-                          borderRadius: BorderRadius.circular(10),
                           child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
+                              border:
+                                  Border.all(color: const Color(0xFFCBD5E1)),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFF94A3B8),
-                                style: BorderStyle.solid,
-                              ),
                             ),
-                            child: Column(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Icon(
-                                  pickedBill == null
-                                      ? Icons.upload_file_outlined
-                                      : Icons.check_circle_outline,
-                                  size: 20,
-                                  color: pickedBill == null
-                                      ? const Color(0xFF475569)
-                                      : const Color(0xFF059669),
+                                Expanded(
+                                  child: Text(
+                                    pickedDate
+                                        .toIso8601String()
+                                        .split('T')[0],
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  pickedBill == null
-                                      ? 'Tap to attach bill (photo or PDF)'
-                                      : 'Attached: ${pickedBill!.name}',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 13, color: Color(0xFF475569)),
-                                ),
-                                const SizedBox(height: 2),
-                                const Text('Optional, max 5 MB',
-                                    style: TextStyle(
-                                        fontSize: 11, color: Color(0xFF94A3B8))),
+                                const Icon(Icons.calendar_today_outlined,
+                                    size: 16, color: Color(0xFF64748B)),
                               ],
                             ),
                           ),
@@ -330,80 +220,68 @@ class _MyExpenseClaimsScreenState extends State<MyExpenseClaimsScreen> {
                       ],
                     ),
                   ),
-                  Divider(height: 24, color: const Color(0xFFE2E8F0)),
-                  // Footer buttons
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        OutlinedButton(
-                          onPressed: saving ? null : () => Navigator.pop(ctx),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF334155),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding:
-                            const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          ),
-                          child: const Text('Cancel'),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2563EB),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding:
-                            const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          ),
-                          onPressed: saving
-                              ? null
-                              : () async {
-                            final amt =
-                                double.tryParse(amountCtrl.text.trim()) ?? 0;
-                            if (selectedCatId == null ||
-                                amt <= 0 ||
-                                descCtrl.text.trim().isEmpty) {
-                              setD(() => showErrors = true);
-                              return;
-                            }
-                            setD(() => saving = true);
-                            final res = await ApiClient.post(
-                              Uri.parse('${ApiClient.apiHost}/api/expense-claims'),
-                              body: jsonEncode({
-                                'expense_date':
-                                pickedDate.toIso8601String().split('T')[0],
-                                'expense_account_id': selectedCatId,
-                                'amount': amt,
-                                'description': descCtrl.text.trim(),
-                              }),
-                            );
-                            if (res.statusCode == 201) {
-                              final body = jsonDecode(res.body);
-                              final newId = int.tryParse(
-                                  '${body['claim_id'] ?? body['data']?['claim_id'] ?? ''}');
-                              if (newId != null && pickedBill != null) {
-                                try {
-                                  await _uploadBill(newId, pickedBill!);
-                                } catch (_) {}
-                              }
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _loadData();
-                            } else {
-                              setD(() => saving = false);
-                            }
-                          },
-                          child: Text(saving ? 'Submitting...' : 'Submit Claim'),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 14),
+              erpFieldLabel('Description *'),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: erpFieldDeco('What was this expense for?'),
+              ),
+              const SizedBox(height: 14),
+              erpFieldLabel('Bill / Receipt'),
+              InkWell(
+                onTap: () async {
+                  final picked = await FilePicker.platform.pickFiles(
+                    withData: true,
+                    type: FileType.custom,
+                    allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+                  );
+                  if (picked != null && picked.files.isNotEmpty) {
+                    setD(() => pickedBill = picked.files.first);
+                  }
+                },
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF94A3B8)),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        pickedBill == null
+                            ? Icons.upload_file_outlined
+                            : Icons.check_circle_outline,
+                        size: 20,
+                        color: pickedBill == null
+                            ? const Color(0xFF475569)
+                            : const Color(0xFF059669),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        pickedBill == null
+                            ? 'Tap to attach bill (photo or PDF)'
+                            : 'Attached: ${pickedBill!.name}',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF475569)),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text('Optional, max 5 MB',
+                          style: TextStyle(
+                              fontSize: 11, color: Color(0xFF94A3B8))),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

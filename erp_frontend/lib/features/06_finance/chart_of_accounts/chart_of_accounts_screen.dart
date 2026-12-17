@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/session_manager.dart';
+import '../../../core/widgets/erp_form_dialog.dart';
 
 class ChartOfAccountsScreen extends StatefulWidget {
   const ChartOfAccountsScreen({super.key});
@@ -56,6 +57,112 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
     }
   }
 
+  static const _systemCodes = {
+    '1001', '1002', '1100', '1150', '1200', '2001',
+    '2100', '2110', '2120', '2130', '2140', '2200',
+    '3001', '4001', '5001', '5004',
+  };
+
+  Future<void> _showAccountDialog({Map<String, dynamic>? existing}) async {
+    final isEdit = existing != null;
+    final codeCtrl = TextEditingController(text: '${existing?['account_code'] ?? ''}');
+    final nameCtrl = TextEditingController(text: '${existing?['account_name'] ?? ''}');
+    final subCtrl = TextEditingController(text: '${existing?['sub_group'] ?? ''}');
+    String selectedType = '${existing?['account_type'] ?? 'Expense'}';
+    bool isActive = existing == null ||
+        existing['is_active'] == null ||
+        existing['is_active'] == 1 ||
+        existing['is_active'] == true;
+    final isSystem = isEdit && _systemCodes.contains('${existing['account_code']}');
+    bool saving = false;
+
+    await showDialog(
+      context: context,
+      barrierColor: const Color(0x730F172A),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => ErpFormDialog(
+          title: isEdit ? 'Edit Account (${existing['account_code']})' : 'New Account',
+          saving: saving,
+          onSave: () async {
+            final code = codeCtrl.text.trim();
+            final name = nameCtrl.text.trim();
+            final sub = subCtrl.text.trim();
+            if ((!isEdit && code.isEmpty) || name.isEmpty) return;
+            setD(() => saving = true);
+            try {
+              final res = isEdit
+                  ? await ApiClient.put(
+                Uri.parse('${ApiClient.apiHost}/api/finance/accounts/${existing['account_id']}'),
+                body: jsonEncode({
+                  'account_name': name,
+                  'sub_group': sub.isEmpty ? 'General' : sub,
+                  'is_active': isActive ? 1 : 0,
+                }),
+              )
+                  : await ApiClient.post(
+                Uri.parse('${ApiClient.apiHost}/api/finance/accounts'),
+                body: jsonEncode({
+                  'account_code': code,
+                  'account_name': name,
+                  'account_type': selectedType,
+                  'sub_group': sub.isEmpty ? 'General' : sub,
+                }),
+              );
+              final body = jsonDecode(res.body);
+              if (!ctx.mounted) return;
+              if (res.statusCode == 200 || res.statusCode == 201) {
+                Navigator.pop(ctx);
+                _loadAccounts();
+              } else {
+                setD(() => saving = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(body['message'] ?? 'Failed'), backgroundColor: Colors.red),
+                );
+              }
+            } catch (e) {
+              if (ctx.mounted) setD(() => saving = false);
+            }
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              erpFieldLabel('Account Code *'),
+              TextField(controller: codeCtrl, enabled: !isEdit, decoration: erpFieldDeco('e.g. 5015')),
+              const SizedBox(height: 14),
+              erpFieldLabel('Account Type *'),
+              DropdownButtonFormField<String>(
+                value: selectedType,
+                isExpanded: true,
+                decoration: erpFieldDeco('Select type'),
+                items: _groups.map((g) => DropdownMenuItem(value: g.type, child: Text(g.type))).toList(),
+                onChanged: isEdit ? null : (v) => setD(() => selectedType = v ?? 'Expense'),
+              ),
+              const SizedBox(height: 14),
+              erpFieldLabel('Account Name *'),
+              TextField(controller: nameCtrl, decoration: erpFieldDeco('e.g. Travel & Conveyance')),
+              const SizedBox(height: 14),
+              erpFieldLabel('Sub Group'),
+              TextField(controller: subCtrl, decoration: erpFieldDeco('e.g. Operating Expense')),
+              if (isEdit) ...[
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Active', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: isSystem
+                      ? const Text('System account cannot be deactivated', style: TextStyle(fontSize: 12))
+                      : null,
+                  value: isActive,
+                  onChanged: isSystem ? null : (v) => setD(() => isActive = v),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -75,9 +182,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                   ),
                   if (_canManage)
                     ElevatedButton.icon(
-                      onPressed: () {
-                        // Step 2 me yahan New Account dialog banayenge
-                      },
+                      onPressed: () => _showAccountDialog(),
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('New Account'),
                     ),
@@ -160,9 +265,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                                             acc['is_active'] == true;
                                         return DataRow(
                                           onSelectChanged: _canManage
-                                              ? (_) {
-                                            // Step 3 me yahan Edit dialog open karenge
-                                          }
+                                              ? (_) => _showAccountDialog(existing: Map<String, dynamic>.from(acc as Map))
                                               : null,
                                           cells: [
                                             DataCell(Text('${acc['account_code'] ?? ''}')),

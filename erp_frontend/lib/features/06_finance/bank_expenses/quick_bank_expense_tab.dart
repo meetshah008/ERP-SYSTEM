@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/web_open_helper.dart';
+import '../../../core/widgets/erp_form_dialog.dart';
 import 'quick_finance_reports_page.dart';
 
 class QuickBankExpenseTab extends StatefulWidget {
@@ -106,31 +107,9 @@ class _QuickBankExpenseTabState extends State<QuickBankExpenseTab> {
     String? hint,
     IconData? icon,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return InputDecoration(
+    return erpFieldDeco(hint ?? '').copyWith(
       labelText: label,
-      hintText: hint,
       prefixIcon: icon != null ? Icon(icon, size: 19) : null,
-      filled: true,
-      fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.shade50,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: isDark ? Colors.white12 : Colors.grey.shade300,
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: Theme.of(context).colorScheme.primary,
-          width: 1.6,
-        ),
-      ),
     );
   }
 
@@ -162,242 +141,13 @@ class _QuickBankExpenseTabState extends State<QuickBankExpenseTab> {
     required VoidCallback onSubmit,
     bool showPrimary = true,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final media = MediaQuery.of(context);
-    final isMobile = media.size.width < 600;
-
-    final header = Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, isMobile ? 12 : 18, 12, 16),
-      decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: isDark ? 0.18 : 0.08),
-        border: Border(
-          bottom: BorderSide(color: accentColor.withValues(alpha: 0.16)),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isMobile)
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: Colors.grey.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: accentColor, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: isDark ? Colors.grey[400] : Colors.grey[700],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: saving ? null : () => Navigator.pop(context),
-                icon: const Icon(Icons.close, size: 20),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    final footer = Container(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, isMobile ? 16 : 18),
-      decoration: BoxDecoration(
-        color: isMobile && !isDark ? Colors.white : null,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? Colors.white12 : Colors.grey.shade200,
-          ),
-        ),
-      ),
-      child: isMobile
-          ? SafeArea(
-              top: false,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: saving ? null : () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(showPrimary ? 'Cancel' : 'Close'),
-                    ),
-                  ),
-                  if (showPrimary) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentColor,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: saving ? null : onSubmit,
-                        child: saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Text(
-                                primaryLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: saving ? null : () => Navigator.pop(context),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
-                    ),
-                  ),
-                  child: Text(showPrimary ? 'Cancel' : 'Close'),
-                ),
-                if (showPrimary) ...[
-                  const SizedBox(width: 10),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accentColor,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 13,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: saving ? null : onSubmit,
-                    child: saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            primaryLabel,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                  ),
-                ],
-              ],
-            ),
-    );
-
-    if (isMobile) {
-      return Dialog(
-        insetPadding: EdgeInsets.zero,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Container(
-            width: double.infinity,
-            constraints: BoxConstraints(maxHeight: media.size.height * 0.88),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF111827) : Colors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                header,
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                    child: content,
-                  ),
-                ),
-                footer,
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            header,
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: content,
-              ),
-            ),
-            footer,
-          ],
-        ),
-      ),
+    return ErpFormDialog(
+      title: title,
+      saving: saving,
+      saveLabel: primaryLabel,
+      showSave: showPrimary,
+      onSave: onSubmit,
+      child: content,
     );
   }
 
@@ -751,25 +501,20 @@ class _QuickBankExpenseTabState extends State<QuickBankExpenseTab> {
                         final editCtrl = TextEditingController(text: '${cat['account_name']}');
                         final updated = await showDialog<String>(
                           context: ctx,
-                          builder: (editCtx) => AlertDialog(
-                            title: const Text('Rename Category'),
-                            content: TextField(
-                              controller: editCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Category Name',
-                                border: OutlineInputBorder(),
-                              ),
+                          builder: (editCtx) => ErpFormDialog(
+                            title: 'Rename Category',
+                            saving: false,
+                            onSave: () => Navigator.pop(editCtx, editCtrl.text.trim()),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                erpFieldLabel('Category Name'),
+                                TextField(
+                                  controller: editCtrl,
+                                  decoration: erpFieldDeco('Category Name'),
+                                ),
+                              ],
                             ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(editCtx),
-                                child: const Text('Cancel'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => Navigator.pop(editCtx, editCtrl.text.trim()),
-                                child: const Text('Save'),
-                              ),
-                            ],
                           ),
                         );
                         if (updated != null && updated.isNotEmpty) {
@@ -1704,31 +1449,19 @@ class _QuickBankExpenseTabState extends State<QuickBankExpenseTab> {
                 const SizedBox(height: 20),
 
                 // 2. Balance Cards Strip (Total pinned + horizontal scroll for many banks)
-                SizedBox(
-                  height: 92,
-                  child: Row(
-                    children: [
-                      _balanceCard('Total Cash + Bank', totalLiquid, _ink, isHighlight: true),
-                      if (_banks.isNotEmpty) ...[
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _banks.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 12),
-                            itemBuilder: (_, i) {
-                              final b = _banks[i];
-                              return _balanceCard(
-                                '${b['account_name']}',
-                                _toDouble(b['current_balance']),
-                                _greenText,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _balanceCard('Total Cash + Bank', totalLiquid, _ink, isHighlight: true),
+                    ..._banks.map(
+                          (b) => _balanceCard(
+                        '${b['account_name']}',
+                        _toDouble(b['current_balance']),
+                        _greenText,
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 24),

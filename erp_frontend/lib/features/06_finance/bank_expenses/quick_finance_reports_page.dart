@@ -187,25 +187,48 @@ class _QuickFinanceReportsPageState extends State<QuickFinanceReportsPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bank & Expense Reports'),
-        actions: [
-          TextButton.icon(
-            onPressed: _loading ? null : _printPdf,
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: const Text('Print / PDF'),
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF0F172A),
+          elevation: 0,
+          surfaceTintColor: Colors.white,
+          title: const Text(
+            'Bank & Expense Reports',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(width: 8),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Cash / Bank Book'),
-            Tab(text: 'Category-wise'),
-            Tab(text: 'Month-wise'),
+          actions: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  ),
+                  onPressed: _loading ? null : _printPdf,
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                  label: const Text('Print / PDF', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ),
           ],
+          bottom: TabBar(
+            controller: _tabController,
+            labelColor: const Color(0xFF0F9D6E),
+            unselectedLabelColor: const Color(0xFF64748B),
+            indicatorColor: const Color(0xFF0F9D6E),
+            tabs: const [
+              Tab(text: 'Cash / Bank Book'),
+              Tab(text: 'Category-wise'),
+              Tab(text: 'Month-wise'),
+            ],
+          ),
         ),
-      ),
       body: Column(
         children: [
           Padding(
@@ -216,18 +239,31 @@ class _QuickFinanceReportsPageState extends State<QuickFinanceReportsPage>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  ),
                   onPressed: _pickDateRange,
-                  icon: const Icon(Icons.date_range),
+                  icon: const Icon(Icons.date_range, size: 18),
                   label: Text('${_fmt(_fromDate)}  →  ${_fmt(_toDate)}'),
                 ),
                 SizedBox(
                   width: 240,
                   child: DropdownButtonFormField<int?>(
                     initialValue: _selectedAccountId,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Filter Account',
                       isDense: true,
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
                     ),
                     items: [
                       const DropdownMenuItem<int?>(
@@ -281,26 +317,75 @@ class _QuickFinanceReportsPageState extends State<QuickFinanceReportsPage>
       ),
     );
   }
-
   Widget _kpi(String title, double value, Color color) {
-    return SizedBox(
-      width: 190,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
+    return Container(
+      width: 195,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          const SizedBox(height: 6),
+          Text(
+            '₹${value.toStringAsFixed(2)}',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _th(String text, {int flex = 2, TextAlign align = TextAlign.left}) => Expanded(
+    flex: flex,
+    child: Text(
+      text,
+      textAlign: align,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF64748B),
+        letterSpacing: 0.5,
+      ),
+    ),
+  );
+
+  Widget _buildReportTable({required List<Widget> headers, required List<Widget> rows}) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-              const SizedBox(height: 4),
-              Text(
-                '₹${value.toStringAsFixed(2)}',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                ),
+                child: Row(children: headers),
               ),
+              for (int i = 0; i < rows.length; i++) ...[
+                if (i > 0) const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  child: rows[i],
+                ),
+              ],
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -308,73 +393,100 @@ class _QuickFinanceReportsPageState extends State<QuickFinanceReportsPage>
     if (_book.isEmpty) {
       return const Center(child: Text('No Cash/Bank entries in this date range.'));
     }
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _book.length,
-      itemBuilder: (_, i) {
-        final r = _book[i];
+    return _buildReportTable(
+      headers: [
+        _th('DATE / VOUCHER', flex: 2),
+        _th('DESCRIPTION', flex: 3),
+        _th('ACCOUNT', flex: 2),
+        _th('AMOUNT', flex: 2, align: TextAlign.right),
+      ],
+      rows: _book.map((r) {
         final moneyIn = _toDouble(r['money_in']);
         final moneyOut = _toDouble(r['money_out']);
         final isIn = moneyIn > 0;
-        return Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: (isIn ? Colors.green : Colors.red).withValues(alpha: 0.12),
-              child: Icon(
-                isIn ? Icons.arrow_downward : Icons.arrow_upward,
-                color: isIn ? Colors.green : Colors.red,
+        return Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${r['entry_date']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text('${r['voucher_no'] ?? ''}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
+                ],
               ),
             ),
-            title: Text('${r['title'] ?? r['voucher_type']}'),
-            subtitle: Text('${r['entry_date']} • ${r['voucher_no']} • ${r['account_name']}'),
-            trailing: Text(
-              isIn ? '+ ₹${moneyIn.toStringAsFixed(2)}' : '- ₹${moneyOut.toStringAsFixed(2)}',
-              style: TextStyle(
-                color: isIn ? Colors.green.shade700 : Colors.red.shade700,
-                fontWeight: FontWeight.bold,
+            Expanded(
+              flex: 3,
+              child: Text('${r['title'] ?? r['voucher_type']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text('${r['account_name'] ?? ''}', style: const TextStyle(fontSize: 13, color: Color(0xFF475569))),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                isIn ? '+ ₹${moneyIn.toStringAsFixed(2)}' : '- ₹${moneyOut.toStringAsFixed(2)}',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: isIn ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                ),
               ),
             ),
-          ),
+          ],
         );
-      },
+      }).toList(),
     );
   }
 
   Widget _buildSummaryTab(List<dynamic> rows, String labelKey, String emptyText) {
     if (rows.isEmpty) return Center(child: Text(emptyText));
     final total = rows.fold<double>(0, (s, r) => s + _toDouble(r['total_amount']));
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: rows.length,
-      itemBuilder: (_, i) {
-        final r = rows[i];
+    final firstCol = labelKey == 'month_key' ? 'MONTH' : 'CATEGORY';
+    return _buildReportTable(
+      headers: [
+        _th(firstCol, flex: 3),
+        _th('ENTRIES', flex: 2),
+        _th('SHARE', flex: 3),
+        _th('AMOUNT', flex: 2, align: TextAlign.right),
+      ],
+      rows: rows.map((r) {
         final amt = _toDouble(r['total_amount']);
         final pct = total > 0 ? (amt / total) : 0.0;
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('${r[labelKey]}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    Text(
-                      '₹${amt.toStringAsFixed(2)} (${(pct * 100).toStringAsFixed(1)}%)',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(value: pct, minHeight: 6),
-                const SizedBox(height: 4),
-                Text('${r['entries_count']} entries', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-              ],
+        return Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text('${r[labelKey]}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
             ),
-          ),
+            Expanded(
+              flex: 2,
+              child: Text('${r['entries_count']} entries', style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
+            ),
+            Expanded(
+              flex: 3,
+              child: Row(
+                children: [
+                  Expanded(child: LinearProgressIndicator(value: pct, minHeight: 6, borderRadius: BorderRadius.circular(4))),
+                  const SizedBox(width: 8),
+                  Text('${(pct * 100).toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                '₹${amt.toStringAsFixed(2)}',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFFDC2626)),
+              ),
+            ),
+          ],
         );
-      },
+      }).toList(),
     );
   }
 }

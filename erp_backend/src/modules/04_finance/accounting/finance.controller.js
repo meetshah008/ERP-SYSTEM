@@ -614,35 +614,7 @@ exports.cancelVoucher = async (req, res) => {
     }
 
     await conn.beginTransaction();
-    const [items] = await conn.query(
-      `SELECT i.*, a.account_type
-       FROM finance_voucher_item i
-       JOIN finance_account a ON i.account_id = a.account_id
-       WHERE i.voucher_id = ? AND i.company_id = ?`,
-      [id, companyId]
-    );
-    for (const item of items) {
-      const reverse = -balanceDelta(item.account_type, num(item.debit_amount), num(item.credit_amount));
-      await conn.query(
-        'UPDATE finance_account SET current_balance = current_balance + ? WHERE account_id = ? AND company_id = ?',
-        [reverse, item.account_id, companyId]
-      );
-    }
-    await conn.query(
-      `UPDATE finance_voucher
-       SET status = 'CANCELLED', cancel_reason = ?, cancelled_by = ?, cancelled_at = NOW()
-       WHERE voucher_id = ? AND company_id = ?`,
-      [cleanReason.slice(0, 255), req.user.userId || null, id, companyId]
-    );
-    await writeAudit(conn, companyId, {
-      entity: 'VOUCHER',
-      entityId: id,
-      action: 'CANCEL',
-      summary: `Voucher ${vouchers[0].voucher_no} cancelled: ${cleanReason}`,
-      before: { status: vouchers[0].status, total_amount: vouchers[0].total_amount },
-      after: { status: 'CANCELLED', cancel_reason: cleanReason.slice(0, 255) },
-      userId: req.user.userId
-    });
+    await reverseAndCancelVoucher(conn, companyId, id, cleanReason, req.user.userId);
     await conn.commit();
     return res.status(200).json({ success: true, message: 'Voucher cancelled and balances reversed.' });
   } catch (err) {
@@ -1356,6 +1328,46 @@ async function postVoucher(conn, companyId, payload) {
     );
   }
   return { voucherId, voucherNo };
+}
+
+
+async function reverseAndCancelVoucher(conn, companyId, voucherId, reason, userId) {
+  const [[v]] = await conn.query(
+    'SELECT voucher_id, voucher_no, status, total_amount FROM finance_voucher WHERE voucher_id = ? AND company_id = ? LIMIT 1',
+    [voucherId, companyId]
+  );
+  if (!v || v.status === 'CANCELLED') return false;
+  const [items] = await conn.query(
+    `SELECT i.*, a.account_type
+     FROM finance_voucher_item i
+     JOIN finance_account a ON i.account_id = a.account_id
+     WHERE i.voucher_id = ? AND i.company_id = ?`,
+    [voucherId, companyId]
+  );
+  for (const item of items) {
+    const reverse = -balanceDelta(item.account_type, num(item.debit_amount), num(item.credit_amount));
+    await conn.query(
+      'UPDATE finance_account SET current_balance = current_balance + ? WHERE account_id = ? AND company_id = ?',
+      [reverse, item.account_id, companyId]
+    );
+  }
+  const cleanReason = String(reason || 'Cancelled').trim().slice(0, 255);
+  await conn.query(
+    `UPDATE finance_voucher
+     SET status = 'CANCELLED', cancel_reason = ?, cancelled_by = ?, cancelled_at = NOW()
+     WHERE voucher_id = ? AND company_id = ?`,
+    [cleanReason, userId || null, voucherId, companyId]
+  );
+  await writeAudit(conn, companyId, {
+    entity: 'VOUCHER',
+    entityId: voucherId,
+    action: 'CANCEL',
+    summary: `Voucher ${v.voucher_no} cancelled: ${cleanReason}`,
+    before: { status: v.status, total_amount: v.total_amount },
+    after: { status: 'CANCELLED', cancel_reason: cleanReason },
+    userId
+  });
+  return true;
 }
 
 async function accountIdByCode(conn, companyId, code) {
@@ -2326,5 +2338,8 @@ exports._shared = {
   ensureActiveFinancialYear,
   postVoucher,
   accountIdByCode,
+  postVoucher,
+  reverseAndCancelVoucher,
   writeAudit
+
 };
