@@ -133,12 +133,19 @@ async function testConnection() {
       }
     }
 
-    // Refresh uppercase views if lowercase base tables exist (Linux MySQL)
+    // Refresh bidirectional views so both lowercase & uppercase table names work on Linux MySQL
     for (const pair of [
       { lower: 'employee', upper: 'EMPLOYEE' },
       { lower: 'department', upper: 'DEPARTMENT' },
+      { lower: 'user', upper: 'USER' },
+      { lower: 'company', upper: 'COMPANY' },
+      { lower: 'branch', upper: 'BRANCH' },
+      { lower: 'attendance', upper: 'ATTENDANCE' },
       { lower: 'project', upper: 'PROJECT' },
+      { lower: 'task', upper: 'TASK' },
       { lower: 'leave_request', upper: 'LEAVE_REQUEST' },
+      { lower: 'employee_permission', upper: 'EMPLOYEE_PERMISSION' },
+      { lower: 'notification', upper: 'NOTIFICATION' },
     ]) {
       try {
         const [tblRows] = await connection.query(
@@ -150,15 +157,14 @@ async function testConnection() {
         const upperRow = tblRows.find((r) => r.TABLE_NAME === pair.upper);
         if (lowerRow && lowerRow.TABLE_TYPE === 'BASE TABLE' && (!upperRow || upperRow.TABLE_TYPE === 'VIEW')) {
           if (pair.lower === 'department') {
-            try {
-              await connection.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-            } catch (_) {}
+            try { await connection.query('ALTER TABLE department ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
           }
           await connection.query(`CREATE OR REPLACE VIEW ${pair.upper} AS SELECT * FROM ${pair.lower}`);
-        } else if (upperRow && upperRow.TABLE_TYPE === 'BASE TABLE' && pair.upper === 'DEPARTMENT') {
-          try {
-            await connection.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1');
-          } catch (_) {}
+        } else if (upperRow && upperRow.TABLE_TYPE === 'BASE TABLE' && (!lowerRow || lowerRow.TABLE_TYPE === 'VIEW')) {
+          if (pair.upper === 'DEPARTMENT') {
+            try { await connection.query('ALTER TABLE DEPARTMENT ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1'); } catch (_) {}
+          }
+          await connection.query(`CREATE OR REPLACE VIEW ${pair.lower} AS SELECT * FROM ${pair.upper}`);
         }
       } catch (_) {}
     }
@@ -549,7 +555,10 @@ async function testConnection() {
                   `ALTER TABLE ${empTable} ADD COLUMN pan_no VARCHAR(20) NULL`,
                   `ALTER TABLE ${empTable} ADD COLUMN pf_uan VARCHAR(30) NULL`,
                   `ALTER TABLE ${empTable} ADD COLUMN esi_no VARCHAR(30) NULL`,
-                  `ALTER TABLE ${empTable} ADD COLUMN exit_date DATE NULL`
+                  `ALTER TABLE ${empTable} ADD COLUMN exit_date DATE NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN exit_reason VARCHAR(255) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN manager_module VARCHAR(60) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN hr_category_id INT NULL`
                 ];
                 for (const alterSql of payrollEmpColumns) {
                   try {
@@ -562,6 +571,8 @@ async function testConnection() {
                 }
                 if (isEmpView) {
                   await connection.query('CREATE OR REPLACE VIEW EMPLOYEE AS SELECT * FROM employee');
+                } else {
+                  await connection.query('CREATE OR REPLACE VIEW employee AS SELECT * FROM EMPLOYEE').catch(() => {});
                 }
 
                          // Payroll & Salary Module Tables (DECIMAL(15,2) only, never FLOAT)
