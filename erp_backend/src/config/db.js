@@ -529,6 +529,20 @@ async function testConnection() {
                 const empTable = isEmpView ? 'employee' : 'EMPLOYEE';
 
                 const payrollEmpColumns = [
+                  `ALTER TABLE ${empTable} ADD COLUMN company_id INT NOT NULL DEFAULT 1`,
+                  `ALTER TABLE ${empTable} ADD COLUMN role VARCHAR(50) DEFAULT 'Employee'`,
+                  `ALTER TABLE ${empTable} ADD COLUMN phone VARCHAR(30) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN email VARCHAR(150) NULL`,
+                  `ALTER TABLE ${empTable} ADD COLUMN employment_type VARCHAR(50) DEFAULT 'Permanent'`,
+                  `ALTER TABLE ${empTable} ADD COLUMN weekly_off VARCHAR(50) DEFAULT 'Sunday'`,
+                  `ALTER TABLE ${empTable} ADD COLUMN salary_grade VARCHAR(50) DEFAULT 'Grade B'`,
+                  `ALTER TABLE ${empTable} ADD COLUMN salary_base DECIMAL(12,2) DEFAULT 35000.00`,
+                  `ALTER TABLE ${empTable} ADD COLUMN leave_balance_casual INT DEFAULT 12`,
+                  `ALTER TABLE ${empTable} ADD COLUMN leave_balance_sick INT DEFAULT 8`,
+                  `ALTER TABLE ${empTable} ADD COLUMN leave_balance_paid INT DEFAULT 15`,
+                  `ALTER TABLE ${empTable} ADD COLUMN unpaid_leave_limit INT DEFAULT 10`,
+                  `ALTER TABLE ${empTable} ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00`,
+                  `ALTER TABLE ${empTable} ADD COLUMN reporting_manager_id INT NULL`,
                   `ALTER TABLE ${empTable} ADD COLUMN bank_name VARCHAR(120) NULL`,
                   `ALTER TABLE ${empTable} ADD COLUMN bank_account_no VARCHAR(60) NULL`,
                   `ALTER TABLE ${empTable} ADD COLUMN bank_ifsc VARCHAR(20) NULL`,
