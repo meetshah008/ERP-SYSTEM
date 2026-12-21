@@ -83,9 +83,12 @@ function hasPermission(req, key) {
   return Boolean(perms && perms[key]);
 }
 
-/** HR and Admin can decide on every claim. */
+// account module deactivated: isAdminRole(req) bypass comment kiya hai
+// function canApproveAll(req) {
+//   return isAdminRole(req) || hasPermission(req, 'expense_claim_approve_all');
+// }
 function canApproveAll(req) {
-  return isAdminRole(req) || hasPermission(req, 'expense_claim_approve_all');
+  return hasPermission(req, 'expense_claim_approve_all');
 }
 
 /** True when "me" is the reporting manager of the claim's employee. */
@@ -102,6 +105,7 @@ async function isManagerOf(me, claim) {
 async function canDecide(req, claim, me) {
   if (me && me.employee_id === claim.employee_id) return false;
   if (canApproveAll(req)) return true;
+  if (!hasPermission(req, 'expense_claim_approve')) return false;
   return isManagerOf(me, claim);
 }
 
@@ -275,6 +279,9 @@ exports.getPendingClaims = async (req, res) => {
   try {
     await ensureClaimTables();
     if (!req.permissions) req.permissions = await effectivePermissions(req);
+    if (!canApproveAll(req) && !hasPermission(req, 'expense_claim_approve')) {
+      return res.status(200).json({ success: true, data: [] });
+    }
     const me = await currentEmployee(req);
     const myId = me ? me.employee_id : 0;
 

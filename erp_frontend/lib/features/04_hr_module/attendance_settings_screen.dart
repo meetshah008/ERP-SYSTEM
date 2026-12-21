@@ -46,14 +46,16 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
   String _earlyGoingAction = 'Half-Day';
 
   // 5. Overtime (OT) Rule
-  bool _enableAutoOvertime = true;
+  bool _enableAutoOvertime = false;
   final _otBufferCtrl = TextEditingController(text: '30');
   final _otMultiplierCtrl = TextEditingController(text: '1.5');
   final _otFixedRateCtrl = TextEditingController(text: '0');
 
   // 6. Leave & Payroll Integration
   bool _enableLeaveIntegration = true;
-  bool _autoSyncPayrollDeduction = true;
+  bool _autoSyncPayrollDeduction = false;
+  String _recalcScope = 'current_month'; // 'current_month', 'future_only', 'custom_date'
+  DateTime _recalcFromDate = DateTime(DateTime.now().year, DateTime.now().month, 1);
 
   @override
   void initState() {
@@ -160,7 +162,12 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
           'overtime_fixed_hourly_rate': double.tryParse(_otFixedRateCtrl.text.trim()) ?? 0.0,
           'enable_leave_integration': _enableLeaveIntegration ? 1 : 0,
           'auto_sync_payroll_deduction': _autoSyncPayrollDeduction ? 1 : 0,
-          'recalculate': true,
+          'recalculate': _recalcScope != 'future_only',
+          'recalculate_from': _recalcScope == 'current_month'
+              ? '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-01'
+              : (_recalcScope == 'custom_date'
+              ? '${_recalcFromDate.year}-${_recalcFromDate.month.toString().padLeft(2, '0')}-${_recalcFromDate.day.toString().padLeft(2, '0')}'
+              : null),
         }),
       );
       final data = jsonDecode(res.body);
@@ -531,6 +538,52 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                             ),
                           ),
                           const SizedBox(height: 20),
+
+                          DropdownButtonFormField<String>(
+                            value: _recalcScope,
+                            decoration: const InputDecoration(
+                              labelText: 'Apply Rule Changes To',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: 'current_month',
+                                child: Text('Current Month Only (Recommended)'),
+                              ),
+                              const DropdownMenuItem(
+                                value: 'future_only',
+                                child: Text('Future Uploads Only (No Past Recalculation)'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'custom_date',
+                                child: Text(
+                                  _recalcScope == 'custom_date'
+                                      ? 'From Specific Date (${_recalcFromDate.year}-${_recalcFromDate.month.toString().padLeft(2, '0')}-${_recalcFromDate.day.toString().padLeft(2, '0')})'
+                                      : 'From Specific Date...',
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) async {
+                              if (v == null) return;
+                              if (v == 'custom_date') {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _recalcFromDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked != null) {
+                                  setState(() {
+                                    _recalcScope = v;
+                                    _recalcFromDate = picked;
+                                  });
+                                }
+                              } else {
+                                setState(() => _recalcScope = v);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 12),
 
                           SizedBox(
                             width: double.infinity,

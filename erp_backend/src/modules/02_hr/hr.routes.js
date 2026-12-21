@@ -92,6 +92,7 @@ router.put('/notifications/:id/read', hrController.markNotificationAsRead);
 router.get('/my-portal', hrController.getMyPortal);
 router.get('/requests', hrController.getUnifiedRequests);
 router.post('/access-requests', hrController.createAccessRequest);
+router.post('/salary-slip-requests', hrController.createSalarySlipRequest);
 router.get('/pending-approvals', hrController.getPendingApprovals);
 router.put('/access-requests/:id/status', hrController.updateAccessRequestStatus);
 

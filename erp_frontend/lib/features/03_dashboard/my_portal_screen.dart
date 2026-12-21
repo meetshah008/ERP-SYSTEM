@@ -609,6 +609,26 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                         ),
                       ),
                     ),
+                  if (canApply)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _openSalarySlipRequestDialog,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.receipt_long_rounded, size: 15, color: _ink),
+                            SizedBox(width: 4),
+                            Text(
+                              'Salary Slip',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (widget.onOpenSection != null)
                     InkWell(
                       borderRadius: BorderRadius.circular(999),
@@ -668,6 +688,26 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                                 Text(
                                   'Apply leave',
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (canApply)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _openSalarySlipRequestDialog,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(color: _soft, borderRadius: BorderRadius.circular(999)),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.receipt_long_rounded, size: 15, color: _ink),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Salary Slip',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
                                 ),
                               ],
                             ),
@@ -800,6 +840,110 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openSalarySlipRequestDialog() async {
+    final now = DateTime.now();
+    int selectedMonth = now.month;
+    int selectedYear = now.year;
+    bool isSubmitting = false;
+
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    final years = List.generate(5, (i) => now.year - i);
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text(
+            'Request Salary Slip',
+            style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 18),
+          ),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: selectedMonth,
+                  decoration: const InputDecoration(
+                    labelText: 'Month',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: List.generate(
+                    12,
+                    (i) => DropdownMenuItem(value: i + 1, child: Text(months[i])),
+                  ),
+                  onChanged: (v) {
+                    if (v != null) setS(() => selectedMonth = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  value: selectedYear,
+                  decoration: const InputDecoration(
+                    labelText: 'Year',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: years
+                      .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setS(() => selectedYear = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel', style: TextStyle(color: _muted)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _ink,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setS(() => isSubmitting = true);
+                      try {
+                        final res = await ApiClient.post(
+                          Uri.parse('${ApiClient.baseUrl}/hr/salary-slip-requests'),
+                          headers: {'Content-Type': 'application/json'},
+                          body: jsonEncode({
+                            'month': selectedMonth,
+                            'year': selectedYear,
+                          }),
+                        );
+                        if (res.statusCode == 200 || res.statusCode == 201) {
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) _showPillToast('Salary slip request sent to admin');
+                        } else {
+                          setS(() => isSubmitting = false);
+                          if (mounted) _showPillToast('Could not send request. Please try again.');
+                        }
+                      } catch (_) {
+                        setS(() => isSubmitting = false);
+                        if (mounted) _showPillToast('Could not send request. Please try again.');
+                      }
+                    },
+              child: Text(isSubmitting ? 'Sending...' : 'Send Request'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -106,7 +106,6 @@ exports.addEmployee = async (req, res) => {
       join_date,
       employment_type,
       weekly_off,
-      salary_grade,
       salary_base,
       age,
       gender,
@@ -209,7 +208,6 @@ exports.addEmployee = async (req, res) => {
     const safeColumns = [
       "ALTER TABLE EMPLOYEE ADD COLUMN employment_type VARCHAR(50) DEFAULT 'Permanent'",
       "ALTER TABLE EMPLOYEE ADD COLUMN weekly_off VARCHAR(50) DEFAULT 'Sunday'",
-      "ALTER TABLE EMPLOYEE ADD COLUMN salary_grade VARCHAR(50) DEFAULT 'Grade B'",
       "ALTER TABLE EMPLOYEE ADD COLUMN salary_base DECIMAL(12,2) DEFAULT 35000.00",
       "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_casual INT DEFAULT 12",
       "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_sick INT DEFAULT 8",
@@ -284,10 +282,10 @@ exports.addEmployee = async (req, res) => {
     const [result] = await db.query(
       `INSERT INTO EMPLOYEE
        (company_id, branch_id, department_id, reporting_manager_id, emp_code, full_name, designation, role, phone, email, join_date, status,
-        employment_type, weekly_off, salary_grade, salary_base,
+        employment_type, weekly_off, salary_base,
         age, gender, dob, city, state, address, aadhar_number, pan_number, bank_name, bank_account_no, bank_ifsc, emergency_contact,
         leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,
@@ -303,7 +301,6 @@ exports.addEmployee = async (req, res) => {
         isDraft ? 'draft' : 'active',
         employment_type || 'Permanent',
         weekly_off || 'Sunday',
-        salary_grade || 'Grade B',
         salary_base ? parseFloat(salary_base) : 35000.00,
         age ? parseInt(age) : null,
         gender || 'Male',
@@ -477,7 +474,7 @@ exports.getEmployees = async (req, res) => {
                 mgr.full_name AS reporting_manager_name,
                 mgr.emp_code AS reporting_manager_code,
                 (SELECT COUNT(*) FROM EMPLOYEE sub WHERE sub.reporting_manager_id = e.employee_id) AS direct_reports_count,
-                e.salary_base, e.salary_grade,
+                e.salary_base,
                 COALESCE(
                   NULLIF(e.manager_module, ''),
                   CASE
@@ -510,7 +507,7 @@ exports.getEmployees = async (req, res) => {
       const [rows] = await db.query(
         `SELECT e.employee_id, e.user_id, e.emp_code, e.biometric_emp_code, e.full_name, e.designation, e.status,
                 e.phone, e.email, e.exit_date, e.exit_reason, e.department_id, NULL AS hr_category_id, e.branch_id, e.company_id,
-                e.salary_base, e.salary_grade,
+                e.salary_base,
                 COALESCE(r.name, 'Employee') AS role_name,
                 d.name as department_name, b.name as branch_name
          FROM EMPLOYEE e
@@ -2293,7 +2290,6 @@ exports.updateEmployeeStatus = async (req, res) => {
         emp_code,
         employment_type,
         weekly_off,
-        salary_grade,
         salary_base,
         status,
         designation,
@@ -2371,7 +2367,6 @@ exports.updateEmployeeStatus = async (req, res) => {
                emp_code = COALESCE(?, emp_code),
                employment_type = COALESCE(?, employment_type),
                weekly_off = COALESCE(?, weekly_off),
-               salary_grade = COALESCE(?, salary_grade),
                salary_base = COALESCE(?, salary_base),
                status = COALESCE(?, status),
                designation = COALESCE(?, designation),
@@ -2403,7 +2398,6 @@ exports.updateEmployeeStatus = async (req, res) => {
              cleanEmpCode,
              employment_type,
              weekly_off,
-             salary_grade,
              salary_base,
              status,
              designation,
@@ -2615,6 +2609,43 @@ exports.updateEmployeeStatus = async (req, res) => {
       const { employee_id, date, month, year, start_date, end_date } = req.query;
       const companyId = resolveCompanyId(req);
 
+      let pStart = null;
+      let pEnd = null;
+      if (start_date && end_date) {
+        pStart = start_date;
+        pEnd = end_date;
+      } else if (month && parseInt(month, 10) > 0 && year && parseInt(year, 10) > 0) {
+        const y = parseInt(year, 10);
+        const m = parseInt(month, 10);
+        const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        pStart = `${y}-${String(m).padStart(2, '0')}-01`;
+        pEnd = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      }
+
+      const params = [];
+      const leaveSelectSql = (pStart && pEnd)
+        ? `,
+          COALESCE((
+            SELECT SUM(COALESCE(l.paid_days, l.total_days))
+            FROM LEAVE_REQUEST l
+            WHERE l.employee_id = e.employee_id
+              AND l.status = 'APPROVED'
+              AND l.start_date <= ? AND l.end_date >= ?
+          ), 0) as paid_leave_days,
+          COALESCE((
+            SELECT SUM(COALESCE(l.unpaid_days, 0))
+            FROM LEAVE_REQUEST l
+            WHERE l.employee_id = e.employee_id
+              AND l.status = 'APPROVED'
+              AND l.start_date <= ? AND l.end_date >= ?
+          ), 0) as unpaid_leave_days`
+        : `,
+          0 as paid_leave_days,
+          0 as unpaid_leave_days`;
+      if (pStart && pEnd) {
+        params.push(pEnd, pStart, pEnd, pStart);
+      }
+
       let query = `
         SELECT 
           a.attendance_id,
@@ -2628,13 +2659,12 @@ exports.updateEmployeeStatus = async (req, res) => {
           TIME_FORMAT(a.check_out, '%H:%i:%s') as check_out_time,
           a.status,
           a.overtime_hours,
-          TIMESTAMPDIFF(MINUTE, a.check_in, a.check_out) as work_minutes
+          TIMESTAMPDIFF(MINUTE, a.check_in, a.check_out) as work_minutes${leaveSelectSql}
         FROM ATTENDANCE a
         JOIN EMPLOYEE e ON a.employee_id = e.employee_id
         LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
         WHERE 1=1
       `;
-      const params = [];
 
       if (companyId) {
         // ATTENDANCE tenant scope comes strictly from EMPLOYEE.company_id.
@@ -2998,7 +3028,6 @@ exports.createIncrement = async (req, res) => {
       previous_salary,
       revised_salary,
       new_designation,
-      new_salary_grade,
       effective_date,
       reason,
       approved_by
@@ -3020,7 +3049,6 @@ exports.createIncrement = async (req, res) => {
         increment_amount DECIMAL(12,2) NOT NULL,
         revised_salary DECIMAL(12,2) NOT NULL,
         new_designation VARCHAR(100) NULL,
-        new_salary_grade VARCHAR(50) NULL,
         effective_date DATE NOT NULL,
         reason TEXT,
         approved_by INT DEFAULT 1,
@@ -3038,8 +3066,8 @@ exports.createIncrement = async (req, res) => {
     // Insert increment record
     const [result] = await db.query(
       `INSERT INTO EMPLOYEE_INCREMENT
-       (company_id, employee_id, previous_salary, increment_type, increment_value, increment_amount, revised_salary, new_designation, new_salary_grade, effective_date, reason, approved_by, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED')`,
+       (company_id, employee_id, previous_salary, increment_type, increment_value, increment_amount, revised_salary, new_designation, effective_date, reason, approved_by, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED')`,
       [
         company_id || 1,
         employee_id,
@@ -3049,7 +3077,6 @@ exports.createIncrement = async (req, res) => {
         incAmount,
         revSal,
         new_designation || null,
-        new_salary_grade || null,
         effective_date,
         reason || 'Annual Performance Review',
         approved_by || 1
@@ -3064,10 +3091,6 @@ exports.createIncrement = async (req, res) => {
     if (new_designation && new_designation.trim() !== '') {
       updateSql += ', designation = ?';
       updateParams.push(new_designation.trim());
-    }
-    if (new_salary_grade && new_salary_grade.trim() !== '') {
-      updateSql += ', salary_grade = ?';
-      updateParams.push(new_salary_grade.trim());
     }
     updateSql += ' WHERE employee_id = ?';
     updateParams.push(employee_id);
@@ -3197,7 +3220,6 @@ exports.getIncrements = async (req, res) => {
         increment_amount DECIMAL(12,2) NOT NULL,
         revised_salary DECIMAL(12,2) NOT NULL,
         new_designation VARCHAR(100) NULL,
-        new_salary_grade VARCHAR(50) NULL,
         effective_date DATE NOT NULL,
         reason TEXT,
         approved_by INT DEFAULT 1,
@@ -3303,8 +3325,11 @@ async function getOrCreateAttendanceSettings(companyId) {
              1, 480, 0, 240,
              'Absent', 'Missing', 'Weekly Off', 'On Leave',
              1, 15, 'Half-Day',
-             1, 30, 1.50, 0.00,
-             1, 1)`,
+             //1, 30, 1.50, 0.00,  account module deactived
+             //1, 1)
+             0, 30, 1.50, 0.00,
+             1, 0)`,
+
     [cid]
   );
   const [fresh] = await db.query('SELECT * FROM attendance_settings WHERE company_id = ? LIMIT 1', [cid]);
@@ -3338,7 +3363,7 @@ async function getOrCreateAttendanceSettings(companyId) {
   };
 }
 
-async function recalculateAttendanceForCompany(companyId, settings) {
+async function recalculateAttendanceForCompany(companyId, settings, fromDate = null) {
   let recalculatedCount = 0;
   let approvedLeaves = [];
   if (Number(settings.enable_leave_integration) === 1) {
@@ -3351,18 +3376,25 @@ async function recalculateAttendanceForCompany(companyId, settings) {
     } catch (_) {}
   }
 
-  const [records] = await db.query(
-    `SELECT a.attendance_id, a.employee_id,
-            DATE_FORMAT(a.work_date, '%Y-%m-%d') AS work_d,
-            DATE_FORMAT(a.work_date, '%Y-%m') AS ym,
-            TIME_FORMAT(a.check_in, '%H:%i') AS in_time,
-            TIME_FORMAT(a.check_out, '%H:%i') AS out_time
-     FROM ATTENDANCE a
-     JOIN EMPLOYEE e ON a.employee_id = e.employee_id
-     WHERE e.company_id = ?
-     ORDER BY a.employee_id ASC, a.work_date ASC`,
-    [companyId]
-  );
+   let dateFilterSql = '';
+   const queryParams = [companyId];
+   if (fromDate) {
+     dateFilterSql = ' AND a.work_date >= ?';
+     queryParams.push(fromDate);
+   }
+
+   const [records] = await db.query(
+     `SELECT a.attendance_id, a.employee_id,
+             DATE_FORMAT(a.work_date, '%Y-%m-%d') AS work_d,
+             DATE_FORMAT(a.work_date, '%Y-%m') AS ym,
+             TIME_FORMAT(a.check_in, '%H:%i') AS in_time,
+             TIME_FORMAT(a.check_out, '%H:%i') AS out_time
+      FROM ATTENDANCE a
+      JOIN EMPLOYEE e ON a.employee_id = e.employee_id
+      WHERE e.company_id = ?${dateFilterSql}
+      ORDER BY a.employee_id ASC, a.work_date ASC`,
+     queryParams
+   );
 
   const monthlyLateMap = {};
   for (const rec of records) {
@@ -3460,6 +3492,7 @@ exports.saveAttendanceSettings = async (req, res) => {
       enable_leave_integration = 1,
       auto_sync_payroll_deduction = 1,
       recalculate = true,
+      recalculate_from = null,
     } = req.body;
 
     await db.query(
@@ -3533,9 +3566,10 @@ exports.saveAttendanceSettings = async (req, res) => {
     let recalculatedCount = 0;
 
     // Auto-recalculate existing Biometric Attendance logs
-    if (recalculate) {
-      recalculatedCount = await recalculateAttendanceForCompany(companyId, settings);
-    }
+      if (recalculate) {
+        const finalFrom = recalculate_from || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`;
+        recalculatedCount = await recalculateAttendanceForCompany(companyId, settings, finalFrom);
+      }
 
     return res.status(200).json({
       success: true,
@@ -3819,7 +3853,7 @@ exports.getIncrementOverview = async (req, res) => {
   try {
     const companyId = resolveCompanyId(req) || 1;
     const [rows] = await db.query(
-      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.salary_base, e.salary_grade,
+      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.salary_base,
               d.name AS department_name,
               (SELECT COUNT(DISTINCT t.task_id)
                FROM task t
@@ -4171,6 +4205,62 @@ exports.getMyPortal = async (req, res) => {
   } catch (err) {
     console.error('getMyPortal error:', err);
     return res.status(500).json({ success: false, message: 'Failed to load portal data.' });
+  }
+};
+
+async function ensureSalarySlipRequestsTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS salary_slip_requests (
+      request_id INT AUTO_INCREMENT PRIMARY KEY,
+      company_id INT NOT NULL DEFAULT 1,
+      employee_id INT NULL,
+      user_id INT NULL,
+      requester_name VARCHAR(150) NULL,
+      requester_email VARCHAR(150) NULL,
+      slip_month INT NOT NULL,
+      slip_year INT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+exports.createSalarySlipRequest = async (req, res) => {
+  try {
+    await ensureSalarySlipRequestsTable();
+    const { companyId, userId, employeeId, email, fullName } = await resolvePortalIdentity(req);
+    const { month, year } = req.body || {};
+    const m = parseInt(month, 10);
+    const y = parseInt(year, 10);
+    if (!m || m < 1 || m > 12 || !y) {
+      return res.status(400).json({ success: false, message: 'Valid month and year are required.' });
+    }
+
+    const [result] = await db.query(
+      `INSERT INTO salary_slip_requests
+       (company_id, employee_id, user_id, requester_name, requester_email, slip_month, slip_year)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [companyId, employeeId, userId, fullName, email, m, y]
+    );
+
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const label = `${monthNames[m - 1]} ${y}`;
+
+    try {
+      await ensureNotificationTable();
+      await db.query(
+        `INSERT INTO NOTIFICATION (company_id, title, message, type, reference_id, target_user_id, sender_user_id)
+         VALUES (?, ?, ?, 'SALARY_SLIP_REQUEST', ?, NULL, ?)`,
+        [companyId, 'Salary Slip Request', `${fullName} requested salary slip for ${label}`, result.insertId, userId]
+      );
+    } catch (_) {}
+
+    return res.status(201).json({
+      success: true,
+      message: `Salary slip request for ${label} sent to admin.`,
+    });
+  } catch (err) {
+    console.error('createSalarySlipRequest error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to send salary slip request.' });
   }
 };
 
@@ -4647,6 +4737,43 @@ exports.getUnifiedRequests = async (req, res) => {
           duration_days: dur,
           can_approve: canApprove,
           created_at: a.created_at,
+        });
+      }
+    }
+
+    if (kindFilter === 'all' || kindFilter === 'salary_slip') {
+      await ensureSalarySlipRequestsTable();
+      let slipSql = `
+        SELECT s.request_id, s.employee_id, s.requester_name, s.slip_month, s.slip_year, s.created_at,
+               e.emp_code, d.name AS department_name
+        FROM salary_slip_requests s
+        LEFT JOIN EMPLOYEE e ON e.employee_id = s.employee_id
+        LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+        WHERE s.company_id = ?
+      `;
+      const slipParams = [companyId];
+      if (!isAdmin) {
+        slipSql += ` AND (s.user_id = ? OR (? IS NOT NULL AND s.employee_id = ?))`;
+        slipParams.push(userId, employeeId, employeeId);
+      }
+      slipSql += ` ORDER BY s.created_at DESC LIMIT 100`;
+      const [slipRows] = await db.query(slipSql, slipParams);
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      for (const s of slipRows) {
+        const label = `${monthNames[(s.slip_month || 1) - 1] || s.slip_month} ${s.slip_year}`;
+        unified.push({
+          kind: 'salary_slip',
+          id: s.request_id,
+          employee_id: s.employee_id || null,
+          employee_name: s.requester_name || 'Employee',
+          emp_code: s.emp_code || '',
+          department_name: s.department_name || '',
+          title: `Salary Slip (${label})`,
+          subtitle: `Requested Month: ${label}`,
+          reason: '',
+          status: 'REQUESTED',
+          can_approve: false,
+          created_at: s.created_at,
         });
       }
     }

@@ -102,7 +102,6 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
       text: (currentSalary * 0.15).toStringAsFixed(0),
     );
     final desigCtrl = TextEditingController(text: '${emp['designation'] ?? ''}');
-    final gradeCtrl = TextEditingController(text: '${emp['salary_grade'] ?? 'Grade B'}');
     final reasonCtrl = TextEditingController(text: 'Annual Performance Review');
     DateTime effectiveDate = DateTime.now();
     bool saving = false;
@@ -139,7 +138,6 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
               'previous_salary': currentSalary,
               'revised_salary': revisedSalary,
               'new_designation': desigCtrl.text.trim(),
-              'new_salary_grade': gradeCtrl.text.trim(),
               'effective_date': _formatDateDb(effectiveDate),
               'reason': reasonCtrl.text.trim(),
               'approved_by': 1,
@@ -284,18 +282,7 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: gradeCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Salary Grade',
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                  ),
-                ),
-              ),
+
             ],
           ),
           const SizedBox(height: 12),

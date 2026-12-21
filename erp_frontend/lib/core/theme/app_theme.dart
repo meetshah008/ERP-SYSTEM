@@ -318,6 +318,40 @@ class AppTheme {
         ),
         textStyle: const TextStyle(color: Colors.white, fontSize: 11.5),
       ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: cardColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        headerBackgroundColor: isDark ? const Color(0xFF064E3B) : const Color(0xFF0F9D6E),
+        headerForegroundColor: Colors.white,
+        headerHeadlineStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+        headerHelpStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        dividerColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+        todayBorder: BorderSide(color: scheme.primary, width: 1.5),
+        todayForegroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected) ? Colors.white : scheme.primary,
+        ),
+        dayShape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        dayStyle: const TextStyle(fontWeight: FontWeight.w600),
+        confirmButtonStyle: TextButton.styleFrom(
+          backgroundColor: const Color(0xFF0F9D6E),
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: bodyColor,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+      ),
     );
   }
 

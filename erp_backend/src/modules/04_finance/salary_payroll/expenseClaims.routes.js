@@ -10,7 +10,6 @@ const upload = multer({
 });
 
 const canCreate = requirePermission('expense_claim_create');
-const canApprove = requirePermission('expense_claim_approve', 'expense_claim_approve_all');
 const canViewAll = requirePermission('expense_claim_view_all');
 const canSeeBill = requirePermission(
   'expense_claim_create',

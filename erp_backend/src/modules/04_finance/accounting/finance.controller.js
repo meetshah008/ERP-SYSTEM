@@ -1993,6 +1993,17 @@ exports.createQuickBankAccount = async (req, res) => {
     }
 
     await seedDefaultAccountsIfEmpty(companyId);
+        const [dupBank] = await db.query(
+          `SELECT account_id FROM finance_account
+           WHERE company_id = ? AND sub_group = 'Cash & Bank' AND LOWER(account_name) = LOWER(?) LIMIT 1`,
+          [companyId, cleanName]
+        );
+        if (dupBank.length) {
+          return res.status(409).json({
+            success: false,
+            message: `"${cleanName}" bank account already exists.`
+          });
+        }
 
     const [existingCodes] = await db.query(
       `SELECT account_code FROM finance_account

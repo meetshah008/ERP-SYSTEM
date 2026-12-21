@@ -203,7 +203,7 @@ class _PayrollApprovalScreenState extends State<PayrollApprovalScreen> {
                 : Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
+                      constraints: const BoxConstraints(maxWidth: double.infinity),
                       child: ListView(
                         padding: EdgeInsets.fromLTRB(isWide ? 28 : 16, isWide ? 24 : 14, isWide ? 28 : 16, 40),
                         children: [

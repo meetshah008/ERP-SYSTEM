@@ -40,33 +40,37 @@ class _RequestsScreenState extends State<RequestsScreen> {
   Future<void> _init() async {
     final session = await SessionManager.getUserSession();
     _currentUserId = int.tryParse(session['userId']?.toString() ?? '');
-    final role = (session['role'] ?? '').toString().toLowerCase();
-    _canApproveClaims = role == 'super admin' ||
-        role == 'admin' ||
+    // account module deactivated: purana role bypass & fallback check comment kiya hai
+    // final role = (session['role'] ?? '').toString().toLowerCase();
+    // _canApproveClaims = role == 'super admin' ||
+    //     role == 'admin' ||
+    //     await SessionManager.hasPermission('expense_claim_approve') ||
+    //     await SessionManager.hasPermission('expense_claim_approve_all');
+    _canApproveClaims =
         await SessionManager.hasPermission('expense_claim_approve') ||
         await SessionManager.hasPermission('expense_claim_approve_all');
     await _fetchRequests();
 
-    // Assigned Manager (Employee role) ke liye check: agar uske paas koi pending claim hai to tab dikhao
-    if (!_canApproveClaims) {
-      try {
-        final res = await ApiClient.get(
-          Uri.parse('${ApiClient.apiHost}/api/expense-claims/pending'),
-        );
-        if (mounted && res.statusCode == 200) {
-          final decoded = jsonDecode(res.body);
-          final list = (decoded['data'] as List?) ?? [];
-          if (list.isNotEmpty) {
-            setState(() {
-              _expenseClaims = list
-                  .map((e) => Map<String, dynamic>.from(e as Map))
-                  .toList();
-              _canApproveClaims = true;
-            });
-          }
-        }
-      } catch (_) {}
-    }
+    // account module deactivated: Assigned Manager fallback check comment kiya hai
+    // if (!_canApproveClaims) {
+    //   try {
+    //     final res = await ApiClient.get(
+    //       Uri.parse('${ApiClient.apiHost}/api/expense-claims/pending'),
+    //     );
+    //     if (mounted && res.statusCode == 200) {
+    //       final decoded = jsonDecode(res.body);
+    //       final list = (decoded['data'] as List?) ?? [];
+    //       if (list.isNotEmpty) {
+    //         setState(() {
+    //           _expenseClaims = list
+    //               .map((e) => Map<String, dynamic>.from(e as Map))
+    //               .toList();
+    //           _canApproveClaims = true;
+    //         });
+    //       }
+    //     }
+    //   } catch (_) {}
+    // }
   }
 
   Future<void> _fetchRequests() async {
@@ -277,20 +281,30 @@ class _RequestsScreenState extends State<RequestsScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_canApproveClaims) ...[
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Module Access'),
-                  selected: _kind == 'access',
-                  onSelected: (_) {
-                    if (_kind != 'access') {
-                      setState(() => _kind = 'access');
-                      _fetchRequests();
-                    }
-                  },
-                ),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Module Access'),
+                selected: _kind == 'access',
+                onSelected: (_) {
+                  if (_kind != 'access') {
+                    setState(() => _kind = 'access');
+                    _fetchRequests();
+                  }
+                },
+              ),
+              ChoiceChip(
+                label: const Text('Salary Slip'),
+                selected: _kind == 'salary_slip',
+                onSelected: (_) {
+                  if (_kind != 'salary_slip') {
+                    setState(() => _kind = 'salary_slip');
+                    _fetchRequests();
+                  }
+                },
+              ),
+              if (_canApproveClaims)
                 ChoiceChip(
                   label: const Text('Expense Claims'),
                   selected: _kind == 'expense_claims',
@@ -301,10 +315,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
                     }
                   },
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
+            ],
+          ),
+          const SizedBox(height: 12),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: _em))
@@ -419,6 +432,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   ) {
     final kind = (item['kind'] ?? 'access').toString();
     final isLeave = kind == 'leave';
+    final isSalarySlip = kind == 'salary_slip';
     final status = (item['status'] ?? 'PENDING').toString().toUpperCase();
     final canApprove = item['can_approve'] == true && status == 'PENDING';
     // Leave team overlap warning moved to Staff Leaves screen (unused here)
@@ -433,6 +447,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
     } else if (status == 'REJECTED') {
       badgeBg = _redT;
       badgeFg = _red;
+    } else if (status == 'REQUESTED') {
+      badgeBg = _blueT;
+      badgeFg = _blue;
     }
 
     return Container(
@@ -449,12 +466,14 @@ class _RequestsScreenState extends State<RequestsScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: isLeave ? _emT : _blueT,
+              color: (isLeave || isSalarySlip) ? _emT : _blueT,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              isLeave ? Icons.event_note_outlined : Icons.lock_open_rounded,
-              color: isLeave ? _em : _blue,
+              isSalarySlip
+                  ? Icons.receipt_long_rounded
+                  : (isLeave ? Icons.event_note_outlined : Icons.lock_open_rounded),
+              color: (isLeave || isSalarySlip) ? _em : _blue,
               size: 20,
             ),
           ),

@@ -108,3 +108,119 @@ class ErpFormDialog extends StatelessWidget {
     );
   }
 }
+
+Future<DateTime?> showErpDatePicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  DateTime selected = initialDate.isBefore(firstDate)
+      ? firstDate
+      : (initialDate.isAfter(lastDate) ? lastDate : initialDate);
+  int viewYear = selected.year;
+  int viewMonth = selected.month;
+  final years = [for (int y = lastDate.year; y >= firstDate.year; y--) y];
+
+  return showDialog<DateTime>(
+    context: context,
+    barrierColor: const Color(0x730F172A),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setD) {
+        final daysInMonth = DateUtils.getDaysInMonth(viewYear, viewMonth);
+        final firstWeekday = DateTime(viewYear, viewMonth, 1).weekday % 7; // Sun = 0
+        return ErpFormDialog(
+          title: 'Select Date',
+          saving: false,
+          saveLabel: 'OK',
+          onSave: () => Navigator.pop(ctx, selected),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: viewMonth,
+                      decoration: erpFieldDeco('Month'),
+                      items: List.generate(
+                        12,
+                            (i) => DropdownMenuItem(value: i + 1, child: Text(months[i])),
+                      ),
+                      onChanged: (m) => setD(() => viewMonth = m ?? viewMonth),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: years.contains(viewYear) ? viewYear : years.first,
+                      decoration: erpFieldDeco('Year'),
+                      items: years
+                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .toList(),
+                      onChanged: (y) => setD(() => viewYear = y ?? viewYear),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: const ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+                    .map((d) => SizedBox(
+                  width: 36,
+                  child: Center(
+                    child: Text(d,
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                  ),
+                ))
+                    .toList(),
+              ),
+              const SizedBox(height: 6),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: firstWeekday + daysInMonth,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                ),
+                itemBuilder: (_, idx) {
+                  if (idx < firstWeekday) return const SizedBox.shrink();
+                  final day = idx - firstWeekday + 1;
+                  final date = DateTime(viewYear, viewMonth, day);
+                  final disabled = date.isBefore(DateUtils.dateOnly(firstDate)) ||
+                      date.isAfter(DateUtils.dateOnly(lastDate));
+                  final isSel = DateUtils.isSameDay(date, selected);
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: disabled ? null : () => setD(() => selected = date),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSel ? const Color(0xFF0F9D6E) : null,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '$day',
+                        style: TextStyle(
+                          fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                          color: disabled
+                              ? const Color(0xFFCBD5E1)
+                              : (isSel ? Colors.white : const Color(0xFF0F172A)),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}

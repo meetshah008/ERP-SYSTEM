@@ -106,9 +106,9 @@ class SessionManager {
   // Saari permissions get karna
   static Future<Map<String, bool>> getPermissions() async {
     final prefs = await SharedPreferences.getInstance();
-    final role = prefs.getString(keyRole) ?? '';
-    if (role == 'Super Admin') return {}; // Super admin has full access
-
+    // account module deactivated: Super Admin empty-map bypass comment kiya hai
+    // final role = prefs.getString(keyRole) ?? '';
+    // if (role == 'Super Admin') return {}; // Super admin has full access
     final raw = prefs.getString(keyPermissions);
     if (raw == null || raw.isEmpty) return {};
     try {
@@ -119,11 +119,45 @@ class SessionManager {
     }
   }
 
+  static const Set<String> optInAdminPermissions = {
+    'finance_view_reports',
+    'chart_of_accounts_view',
+    'finance_manage_accounts',
+    'finance_create_voucher',
+    'finance_manage_bills',
+    'finance_manage_invoices',
+    'finance_record_payment',
+    'finance_close_fy',
+    'salary_manage_increment',
+    'salary_templates_manage',
+    'salary_components_manage',
+    'salary_rules_view',
+    'salary_calc_view',
+    'salary_calc_create',
+    'salary_calc_edit',
+    'salary_calc_delete',
+    'payroll_approval_view',
+    'payroll_approval_approve',
+    'salary_payment_view',
+    'salary_payment_create',
+    'salary_payment_edit',
+    'salary_payment_delete',
+    'payslip_view_self',
+    'expense_claim_create',
+    'expense_claim_approve',
+    'expense_claim_approve_all',
+    'expense_claim_view_all',
+  };
+
   // Kisi specific permission ko check karna
   static Future<bool> hasPermission(String key) async {
     final prefs = await SharedPreferences.getInstance();
     final role = prefs.getString(keyRole) ?? '';
-    if (role == 'Super Admin') return true;
+    // account module deactivated: Super Admin full-true bypass comment kiya hai
+    // if (role == 'Super Admin') return true;
+    if (role == 'Super Admin' && !optInAdminPermissions.contains(key)) {
+      return true;
+    }
 
     final perms = await getPermissions();
     return perms[key] ?? false;

@@ -340,7 +340,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // Session storage se permissions load karne ka function
   Future<void> _loadPermissions() async {
-    if (widget.role == 'Super Admin') return; // Super admin ko sab allow hai
+    // account module deactivated: Super Admin bypass comment kiya hai
+    // if (widget.role == 'Super Admin') return; // Super admin ko sab allow hai
     final perms = await SessionManager.getPermissions();
     if (mounted) {
       setState(() {
@@ -355,7 +356,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   // Permission check helper (Pure dashboard me use hoga)
   bool _hasPermission(String key) {
-    if (widget.role == 'Super Admin') return true;
+    // account module deactivated: Super Admin full-true bypass comment kiya hai
+    // if (widget.role == 'Super Admin') return true;
+    if (widget.role == 'Super Admin' &&
+        !SessionManager.optInAdminPermissions.contains(key)) {
+      return true;
+    }
     return _permissions[key] ?? false;
   }
   // Check karega ki kya HR ke kisi bhi ek feature ki permission mili hai
@@ -1963,12 +1969,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     if (_hasPermission('manufacturing_view_bom'))
                       _buildNavItem(Icons.factory_outlined, 'Manufacturing & BOM'),
                     if (_hasPermission('finance_view_reports') ||
+                        _hasPermission('chart_of_accounts_view') ||
                         _hasPermission('finance_manage_accounts') ||
                         _hasPermission('finance_create_voucher') ||
                         _hasPermission('salary_calc_view') ||
                         _hasPermission('payroll_approval_view') ||
                         _hasPermission('salary_payment_view') ||
-                        _hasPermission('salary_rules_view'))
+                        _hasPermission('salary_rules_view') ||
+                        _hasPermission('expense_claim_view_all'))
                       _buildExpandableNavGroup(
                         icon: Icons.account_balance_wallet_outlined,
                         title: 'Accounts & Finance',
@@ -1982,9 +1990,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               isSelected: _selectedMenu == 'Accounts & Finance' && _selectedSubMenu == 'Bank & Expenses',
                               onTap: () => _openWorkspaceModule('Accounts & Finance', subMenu: 'Bank & Expenses'),
                             ),
-                          if (_hasPermission('finance_view_reports') ||
-                              _hasPermission('finance_manage_accounts') ||
-                              _hasPermission('finance_create_voucher'))
+                          if (_hasPermission('chart_of_accounts_view') ||
+                              _hasPermission('finance_manage_accounts'))
                             _buildSubNavItem(
                               Icons.account_tree_outlined,
                               'Chart of Accounts',
@@ -2473,6 +2480,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         return _buildPlaceholderView('Production Floor & Bill of Materials', Icons.factory_outlined);
       case 'Accounts & Finance':
         if (!_hasPermission('finance_view_reports') &&
+            !_hasPermission('chart_of_accounts_view') &&
             !_hasPermission('finance_manage_accounts') &&
             !_hasPermission('finance_create_voucher') &&
             !_hasPermission('salary_calc_view') &&

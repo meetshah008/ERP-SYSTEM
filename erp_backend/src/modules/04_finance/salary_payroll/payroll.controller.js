@@ -942,30 +942,6 @@ exports.recordPayment = async (req, res) => {
 };
 
 //// 10. GET /api/payroll/processing/payslip/:runEmpId (JSON + printable HTML)
-//exports.getPayslip = async (req, res) => {
-//  const companyId = companyIdOf(req);
-//  try {
-//    const runEmpId = parseInt(req.params.runEmpId, 10);
-//    const [[row]] = await db.query(
-//      `SELECT pre.*, r.run_code, r.pay_year, r.pay_month, r.period_start, r.period_end, r.status AS run_status,
-//              e.emp_code, e.full_name, e.designation,
-//              c.name AS company_name
-//       FROM payroll_run_employees pre
-//       JOIN payroll_runs r ON r.run_id = pre.run_id
-//       JOIN EMPLOYEE e ON e.employee_id = pre.employee_id
-//       LEFT JOIN COMPANY c ON c.company_id = pre.company_id
-//       WHERE pre.run_emp_id = ? AND pre.company_id = ? LIMIT 1`,
-//      [runEmpId, companyId]
-//    );
-//    if (!row) return res.status(404).json({ success: false, message: 'Payslip not found.' });
-//    if (!['APPROVED', 'PAID', 'LOCKED'].includes(row.run_status)) {
-//      return res.status(400).json({ success: false, message: 'Payslip is available only after payroll approval.' });
-//    }
-//    return res.status(200).json({ success: true, data: row });
-//  } catch (err) {
-//    return fail(res, err, 'getPayslip');
-//  }
-//};
 
 // Converts the snapshot JSON string into clean earnings and deductions lists
 function buildPayslipLines(snapshotJson) {

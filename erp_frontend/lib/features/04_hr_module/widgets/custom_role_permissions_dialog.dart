@@ -10,6 +10,7 @@ Map<String, bool> defaultCustomRolePermissions() => {
       'tasks_review': true,
       'tasks_approve': true,
       'payslip_view_self': true,
+      'expense_claim_create': true,
     };
 
 /// Reusable modal for configuring custom role permissions across onboarding,
@@ -100,9 +101,10 @@ Future<Map<String, bool>?> showCustomRolePermissionsDialog(
       {'key': 'manufacturing_work_orders', 'label': 'Work Orders', 'desc': 'Manage floor production orders'},
     ],
     'Accounts & Payroll': [
-      {'key': 'finance_view_reports', 'label': 'View Financial Reports', 'desc': 'Access Accounts Hub & reports'},
-      {'key': 'finance_manage_accounts', 'label': 'Manage Accounts & Ledgers', 'desc': 'Chart of accounts & ledgers'},
-      {'key': 'finance_create_voucher', 'label': 'Create Vouchers & Expenses', 'desc': 'Record daily expenses & vouchers'},
+      {'key': 'finance_view_reports', 'label': 'Bank & Expenses (View Only)', 'desc': 'View Bank & Cash balances, transactions and reports'},
+      {'key': 'chart_of_accounts_view', 'label': 'Chart of Accounts (View Only)', 'desc': 'View Chart of Accounts list and balances'},
+      {'key': 'finance_manage_accounts', 'label': 'Chart of Accounts: Create & Edit', 'desc': 'Create and edit accounts in Chart of Accounts'},
+      {'key': 'finance_create_voucher', 'label': 'Add Bank & Expense', 'desc': 'Add money, expenses, transfers & bank accounts'},
       {'key': 'salary_rules_view', 'label': 'View Salary Rules & Rates', 'desc': 'View statutory PF, ESI, PT, TDS & Bonus rules'},
       {'key': 'salary_calc_view', 'label': 'Salary Calculation: View', 'desc': 'View monthly salary calculations & reports'},
       {'key': 'salary_calc_create', 'label': 'Salary Calculation: Create', 'desc': 'Create new monthly salary calculation runs'},
@@ -115,6 +117,11 @@ Future<Map<String, bool>?> showCustomRolePermissionsDialog(
       {'key': 'salary_payment_edit', 'label': 'Salary Payments: Edit', 'desc': 'Update salary payment status (Hold / Pending)'},
       {'key': 'salary_payment_delete', 'label': 'Salary Payments: Delete', 'desc': 'Delete unposted salary payment records'},
       {'key': 'payslip_view_self', 'label': 'View Own Payslip', 'desc': 'Allow employee to view/download own payslip'},
+
+      {'key': 'expense_claim_create', 'label': 'Submit Expense Claims', 'desc': 'Submit own claims and view own claim history'},
+      {'key': 'expense_claim_approve_all', 'label': 'Approve All Expense Claims', 'desc': 'Approve or reject claims of every employee (HR and Admin)'},
+      {'key': 'expense_claim_approve', 'label': 'Approve Team Expense Claims', 'desc': 'Approve or reject claims of employees who report to this person'},
+      {'key': 'expense_claim_view_all', 'label': 'View Expense Claim History', 'desc': 'See the complete claim history in Accounts'},
       {'key': 'system_audit_logs', 'label': 'System Audit Logs', 'desc': 'View system security & audit events'},
     ],
   };

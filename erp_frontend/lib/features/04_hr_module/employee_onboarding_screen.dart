@@ -8,6 +8,7 @@ import '../../core/utils/email_validator.dart';
 import '../../core/utils/phone_country_codes.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/erp_form_dialog.dart';
 
 class EmployeeOnboardingScreen extends StatefulWidget {
   final List<dynamic>? departments;
@@ -48,11 +49,11 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     'tasks_review': true,
     'tasks_approve': true,
     'payslip_view_self': true,
+    'expense_claim_create': true,
   };
   String _selectedManagerModule = 'hr';
   String _selectedEmploymentType = 'Permanent';
   String _selectedWeeklyOff = 'Sunday';
-  String _selectedSalaryGrade = 'Grade B (Senior Staff)';
   DateTime _joinDate = DateTime.now();
 
   final _empCodeController = TextEditingController();
@@ -476,7 +477,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         'employment_type': _selectedEmploymentType,
         'join_date': _formatDateDb(_joinDate),
         'weekly_off': _selectedWeeklyOff,
-        'salary_grade': _selectedSalaryGrade,
+
         'salary_base': double.tryParse(_salaryBaseController.text.trim()) ??
             35000.0,
         // 'hr_category_id': _selectedHrCategoryId, // HR Category disabled
@@ -1412,6 +1413,19 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                       );
                       return;
                     }
+                    final emailErr = validateOfficialEmail(
+                      _officialEmailController.text.trim(),
+                      allowEmpty: false,
+                    );
+                    if (emailErr != null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(emailErr),
+                          backgroundColor: Colors.orangeAccent,
+                        ),
+                      );
+                      return;
+                    }
                   }
                   setState(() => _activeTabIndex++);
                 } else {
@@ -1736,9 +1750,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         {'key': 'manufacturing_work_orders', 'label': 'Work Orders', 'desc': 'Manage floor production orders'},
       ],
       'Accounts & Payroll': [
-        {'key': 'finance_view_reports', 'label': 'View Financial Reports', 'desc': 'Access Accounts Hub & reports'},
-        {'key': 'finance_manage_accounts', 'label': 'Manage Accounts & Ledgers', 'desc': 'Chart of accounts & ledgers'},
-        {'key': 'finance_create_voucher', 'label': 'Create Vouchers & Expenses', 'desc': 'Record daily expenses & vouchers'},
+        {'key': 'finance_view_reports', 'label': 'Bank & Expenses (View Only)', 'desc': 'View Bank & Cash balances, transactions and reports'},
+        {'key': 'chart_of_accounts_view', 'label': 'Chart of Accounts (View Only)', 'desc': 'View Chart of Accounts list and balances'},
+        {'key': 'finance_manage_accounts', 'label': 'Chart of Accounts: Create & Edit', 'desc': 'Create and edit accounts in Chart of Accounts'},
+        {'key': 'finance_create_voucher', 'label': 'Add Bank & Expense', 'desc': 'Add money, expenses, transfers & bank accounts'},
         {'key': 'salary_rules_view', 'label': 'View Salary Rules & Rates', 'desc': 'View statutory PF, ESI, PT, TDS & Bonus rules'},
         {'key': 'salary_calc_view', 'label': 'Salary Calculation: View', 'desc': 'View monthly salary calculations & reports'},
         {'key': 'salary_calc_create', 'label': 'Salary Calculation: Create', 'desc': 'Create new monthly salary calculation runs'},
@@ -1751,6 +1766,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         {'key': 'salary_payment_edit', 'label': 'Salary Payments: Edit', 'desc': 'Update salary payment status (Hold / Pending)'},
         {'key': 'salary_payment_delete', 'label': 'Salary Payments: Delete', 'desc': 'Delete unposted salary payment records'},
         {'key': 'payslip_view_self', 'label': 'View Own Payslip', 'desc': 'Allow employee to view/download own payslip'},
+        {'key': 'expense_claim_create', 'label': 'Submit Expense Claims', 'desc': 'Submit own claims and view own claim history'},
+        {'key': 'expense_claim_approve', 'label': 'Approve Team Expense Claims', 'desc': 'Approve or reject claims of employees who report to this person'},
+        {'key': 'expense_claim_approve_all', 'label': 'Approve All Expense Claims', 'desc': 'Approve or reject claims of every employee (HR and Admin)'},
+        {'key': 'expense_claim_view_all', 'label': 'View Expense Claim History', 'desc': 'See the complete claim history in Accounts'},
         {'key': 'system_audit_logs', 'label': 'System Audit Logs', 'desc': 'View system security & audit events'},
       ],
     };
@@ -2163,7 +2182,8 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel(
-                _enableLoginAccount ? 'Official Work Email *' : 'Official Work Email',
+
+                'Official Work Email *',
                 isDark,
               ),
               TextFormField(
@@ -2174,7 +2194,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     fontSize: 13),
                 decoration: _inputDecoration(
                     'e.g. staff@gmail.com', Icons.alternate_email, isDark),
-                validator: (v) => validateOfficialEmail(v, allowEmpty: !_enableLoginAccount),
+                validator: (v) => validateOfficialEmail(v, allowEmpty: false),
               ),
             ],
           ),
@@ -2241,16 +2261,14 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Row 5: Joining Date & Salary Grade
-        _buildResponsiveRow(
-          isMobile: isMobile,
-          first: Column(
+        // Row 5: Joining Date
+           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Joining Date', isDark),
               InkWell(
                 onTap: () async {
-                  final picked = await showDatePicker(
+                  final picked = await showErpDatePicker(
                     context: context,
                     initialDate: _joinDate,
                     firstDate: DateTime(2000),
@@ -2290,34 +2308,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               ),
             ],
           ),
-          second: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildLabel('Salary Grade', isDark),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedSalaryGrade,
-                decoration: _inputDecoration(
-                    'Grade', Icons.grade_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
-                items: const [
-                  DropdownMenuItem(value: 'Grade A (Executive)',
-                      child: Text('Grade A (Executive)')),
-                  DropdownMenuItem(value: 'Grade B (Senior Staff)',
-                      child: Text('Grade B (Senior Staff)')),
-                  DropdownMenuItem(value: 'Grade C (Standard)',
-                      child: Text('Grade C (Standard Staff)')),
-                  DropdownMenuItem(value: 'Grade D (Junior)',
-                      child: Text('Grade D (Junior / Trainee)')),
-                ],
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedSalaryGrade = val);
-                },
-              ),
-            ],
-          ),
-        ),
+
         const SizedBox(height: 16),
 
         // Row 6: Base Monthly Salary (Full width)
@@ -2480,7 +2471,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             _buildLabel('Date of Birth (DOB)', isDark),
             InkWell(
               onTap: () async {
-                final picked = await showDatePicker(
+                final picked = await showErpDatePicker(
                   context: context,
                   initialDate: _dob,
                   firstDate: DateTime(1950),
@@ -3033,25 +3024,6 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         ),
         const SizedBox(height: 20),
 
-        // Row 2: Maximum Allowed Unpaid Leaves Limit
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildLabel(
-                'Maximum Allowed Unpaid Leaves Limit (Days / Year)', isDark),
-            TextFormField(
-              controller: _unpaidLimitController,
-              keyboardType: TextInputType.number,
-              style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black87, fontSize: 13),
-              decoration: _inputDecoration(
-                  'e.g. 10 (Allowed Unpaid Leaves limit before action)',
-                  Icons.event_busy_outlined, isDark),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-
         // Row 3: Unpaid Leave Deduction Per Day (₹) with Calculation Buttons (Responsive)
         if (isMobile)
           Column(
@@ -3115,67 +3087,6 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               .isEmpty) ? 'Deduction amount required' : null,
         ),
         const SizedBox(height: 20),
-
-        // Payroll Live Deduction Preview Card
-        Container(
-          padding: EdgeInsets.all(isMobile ? 12 : 16),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF0F172A).withValues(alpha: 0.6)
-                : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors
-                  .black.withValues(alpha: 0.08),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                      Icons.receipt_long_outlined, color: Color(0xFF10B981),
-                      size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Payroll Deduction Rule Preview',
-                    style: TextStyle(color: textColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _buildPreviewRow(
-                  'Monthly Base Salary', '₹${baseSalary.toStringAsFixed(2)}',
-                  isDark),
-              const SizedBox(height: 8),
-              _buildPreviewRow('Daily Deduction Rate',
-                  '₹${perDayDeduction.toStringAsFixed(2)} / Day', isDark,
-                  isDeduction: true),
-              const Divider(height: 20),
-              Text(
-                '• If the employee has 1 unapproved / unpaid leave (LWP), ₹${perDayDeduction
-                    .toStringAsFixed(
-                    2)} will be deducted from monthly payroll.',
-                style: TextStyle(
-                    color: isDark ? Colors.white70 : Colors.black87,
-                    fontSize: 12,
-                    height: 1.4),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '• Taking 3 unpaid leaves results in a total salary deduction of ₹${(perDayDeduction *
-                    3).toStringAsFixed(2)}.',
-                style: TextStyle(
-                    color: isDark ? Colors.white70 : Colors.black87,
-                    fontSize: 12,
-                    height: 1.4),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -3887,6 +3798,19 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     const SnackBar(content: Text(
                         'Please enter Designation before proceeding!'),
                         backgroundColor: Colors.orangeAccent),
+                  );
+                  return;
+                }
+                final emailErr = validateOfficialEmail(
+                  _officialEmailController.text.trim(),
+                  allowEmpty: false,
+                );
+                if (emailErr != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(emailErr),
+                      backgroundColor: Colors.orangeAccent,
+                    ),
                   );
                   return;
                 }

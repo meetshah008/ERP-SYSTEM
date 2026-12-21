@@ -1326,7 +1326,7 @@ class _QuickBankExpenseTabState extends State<QuickBankExpenseTab> {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
               children: [

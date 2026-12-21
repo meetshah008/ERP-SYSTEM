@@ -196,28 +196,24 @@ exports.login = async (req, res) => {
 
         const defaultPermissions = getDefaultPermissions(user.role_name, deptName);
 
-        if (user.role_name === 'Super Admin') {
-          permissions = defaultPermissions;
-        } else {
-          try {
-            if (empId) {
-              const [permRows] = await db.query(
-                'SELECT permission_key, is_granted FROM EMPLOYEE_PERMISSION WHERE employee_id = ?',
-                [empId]
-              );
+        try {
+          if (empId) {
+            const [permRows] = await db.query(
+              'SELECT permission_key, is_granted FROM EMPLOYEE_PERMISSION WHERE employee_id = ?',
+              [empId]
+            );
 
-              const custom = {};
-              for (const p of permRows) {
-                custom[p.permission_key] = Boolean(p.is_granted);
-              }
-              permissions = { ...defaultPermissions, ...custom };
-            } else {
-              permissions = defaultPermissions;
+            const custom = {};
+            for (const p of permRows) {
+              custom[p.permission_key] = Boolean(p.is_granted);
             }
-          } catch (permErr) {
-            console.warn('Warning fetching employee permissions:', permErr.message);
+            permissions = { ...defaultPermissions, ...custom };
+          } else {
             permissions = defaultPermissions;
           }
+        } catch (permErr) {
+          console.warn('Warning fetching employee permissions:', permErr.message);
+          permissions = defaultPermissions;
         }
 
    return res.status(200).json({
@@ -264,7 +260,6 @@ exports.completeAdminProfile = async (req, res) => {
       phone,
       join_date,
       salary_base,
-      salary_grade,
       weekly_off,
       employment_type,
       leave_balance_casual,
@@ -343,7 +338,7 @@ exports.completeAdminProfile = async (req, res) => {
         `UPDATE EMPLOYEE SET
           user_id = ?, department_id = ?, emp_code = ?,
           full_name = ?, designation = ?, phone = ?, join_date = ?,
-          employment_type = ?, weekly_off = ?, salary_grade = ?, salary_base = ?,
+          employment_type = ?, weekly_off = ?, salary_base = ?,
           leave_balance_casual = ?, leave_balance_sick = ?, leave_balance_paid = ?,
           unpaid_leave_per_day_deduction = ?
          WHERE employee_id = ?`,
@@ -357,7 +352,6 @@ exports.completeAdminProfile = async (req, res) => {
           cleanJoinDate,
           employment_type || 'Permanent',
           weekly_off || 'Sunday',
-          salary_grade || 'Grade A',
           cleanSalary,
           cleanCasual,
           cleanSick,
@@ -370,9 +364,9 @@ exports.completeAdminProfile = async (req, res) => {
       const [ins] = await db.query(
         `INSERT INTO EMPLOYEE
          (company_id, user_id, branch_id, department_id, emp_code, full_name, designation, role, phone, email, join_date, status,
-          employment_type, weekly_off, salary_grade, salary_base,
+          employment_type, weekly_off, salary_base,
           leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_per_day_deduction)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
         [
           companyId,
           userId,
@@ -387,7 +381,6 @@ exports.completeAdminProfile = async (req, res) => {
           cleanJoinDate,
           employment_type || 'Permanent',
           weekly_off || 'Sunday',
-          salary_grade || 'Grade A',
           cleanSalary,
           cleanCasual,
           cleanSick,

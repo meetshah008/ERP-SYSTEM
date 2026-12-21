@@ -616,7 +616,7 @@ class _SalaryPaymentsScreenState extends State<SalaryPaymentsScreen>
                 : Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
+                      constraints: const BoxConstraints(maxWidth: double.infinity),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

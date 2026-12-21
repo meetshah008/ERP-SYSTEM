@@ -506,7 +506,7 @@ class _PayrollProcessingScreenState extends State<PayrollProcessingScreen>
                 ? Center(child: Text(_error!, style: const TextStyle(color: _red)))
                 : Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1280),
+                      constraints: const BoxConstraints(maxWidth: double.infinity),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

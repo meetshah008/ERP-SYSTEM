@@ -234,6 +234,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           'absent_count': 0,
           'total_minutes': 0,
           'missing_data_count': 0,
+          'paid_leave_days': int.tryParse('${r['paid_leave_days'] ?? 0}') ?? 0,
+          'unpaid_leave_days': int.tryParse('${r['unpaid_leave_days'] ?? 0}') ?? 0,
         };
       }
 
@@ -1745,7 +1747,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             DataColumn(label: Text('PRESENT')),
                             DataColumn(label: Text('LATE')),
                             DataColumn(label: Text('HALF-DAY')),
-                            DataColumn(label: Text('TOTAL WORKED')),
+                            // TOTAL WORKED replaced with PAID / UNPAID
+                            // DataColumn(label: Text('TOTAL WORKED')),
+                            DataColumn(label: Text('PAID')),
+                            DataColumn(label: Text('UNPAID')),
                             DataColumn(label: Text('ACTION')),
                           ],
                           rows: List<DataRow>.generate(_monthlyEmployeeSummaries.length, (index) {
@@ -1756,8 +1761,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             final present = emp['present_count'] ?? 0;
                             final lateCount = emp['late_count'] ?? 0;
                             final halfDay = emp['half_day_count'] ?? 0;
-                            final totalMins = int.tryParse('${emp['total_minutes'] ?? 0}') ?? 0;
-                            final durationStr = '${totalMins ~/ 60}h ${totalMins % 60}m';
+                            // TOTAL WORKED replaced with PAID / UNPAID
+                            // final totalMins = int.tryParse('${emp['total_minutes'] ?? 0}') ?? 0;
+                            // final durationStr = '${totalMins ~/ 60}h ${totalMins % 60}m';
+                            final paidDays = int.tryParse('${emp['paid_leave_days'] ?? 0}') ?? 0;
+                            final unpaidDays = int.tryParse('${emp['unpaid_leave_days'] ?? 0}') ?? 0;
                             final missingDataCount = int.tryParse('${emp['missing_data_count'] ?? 0}') ?? 0;
 
                             return DataRow(
@@ -1902,19 +1910,51 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                       : Text('0', style: TextStyle(color: textSub, fontSize: 12)),
                                 ),
 
-                                // 9. Total Hours Worked
+                                // 9. Paid / Unpaid Leave (old TOTAL WORKED commented out)
+                                // DataCell(
+                                //   Row(
+                                //     mainAxisSize: MainAxisSize.min,
+                                //     children: [
+                                //       const Icon(Icons.timer_outlined, size: 13, color: Color(0xFF0284C7)),
+                                //       const SizedBox(width: 5),
+                                //       Text(
+                                //         durationStr,
+                                //         style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
+                                //       ),
+                                //     ],
+                                //   ),
+                                // ),
                                 DataCell(
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.timer_outlined, size: 13, color: Color(0xFF0284C7)),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        durationStr,
-                                        style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600),
-                                      ),
-                                    ],
-                                  ),
+                                  paidDays > 0
+                                      ? Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
+                                          ),
+                                          child: Text(
+                                            '$paidDays Paid',
+                                            style: const TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        )
+                                      : Text('0', style: TextStyle(color: textSub, fontSize: 12)),
+                                ),
+                                DataCell(
+                                  unpaidDays > 0
+                                      ? Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.35)),
+                                          ),
+                                          child: Text(
+                                            '$unpaidDays Unpaid',
+                                            style: const TextStyle(color: Color(0xFFDC2626), fontSize: 11, fontWeight: FontWeight.bold),
+                                          ),
+                                        )
+                                      : Text('0', style: TextStyle(color: textSub, fontSize: 12)),
                                 ),
 
                                 // 10. Action Button (Calendar Breakdown View)

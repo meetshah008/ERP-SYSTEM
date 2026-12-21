@@ -12,7 +12,8 @@ const upload = multer({
 const canView = requirePermission(
   'finance_view_reports',
   'finance_manage_accounts',
-  'finance_create_voucher'
+  'finance_create_voucher',
+  'chart_of_accounts_view'
 );
 const canManageAccounts = requirePermission('finance_manage_accounts');
 const canPostVoucher = requirePermission('finance_create_voucher');

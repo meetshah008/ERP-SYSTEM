@@ -62,11 +62,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     'suspended',
     'terminated',
   ];
-  static const List<String> _salaryGradeOptions = [
-    'Grade A',
-    'Grade B',
-    'Grade C',
-  ];
+
 
   // ================= 1. EMPLOYEE DETAILS (PERSONAL & KYC) =================
   String _selectedGender = 'Male';
@@ -97,7 +93,6 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   String _selectedWeeklyOff = 'Sunday';
   String _selectedStatus = 'active';
   bool _isDraftEmployee = false;
-  String _selectedSalaryGrade = 'Grade B';
   DateTime? _joinDate;
 
   final _empCodeController = TextEditingController();
@@ -251,11 +246,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     );
     _selectedStatus = _oneOf(_statusOptions, emp['status'], 'active');
     _isDraftEmployee = (emp['status'] ?? '').toString().toLowerCase() == 'draft';
-    _selectedSalaryGrade = _oneOf(
-      _salaryGradeOptions,
-      emp['salary_grade'],
-      'Grade B',
-    );
+
     _selectedDepartmentId = _departmentIdOf(emp);
     _selectedReportingManagerId = int.tryParse(emp['reporting_manager_id']?.toString() ?? '');
     _selectedTemplateId = int.tryParse('${emp['template_id'] ?? ''}');
@@ -465,7 +456,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'join_date': _joinDate != null
             ? _joinDate!.toIso8601String().split('T')[0]
             : null,
-        'salary_grade': _selectedSalaryGrade,
+
         'salary_base': double.tryParse(_salaryBaseController.text.trim()) ?? 35000.0,
 
         // 3. Leaves & Deductions
@@ -2069,50 +2060,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        _buildSectionCard(
-          title: 'Base Pay & Compensation Grade',
-          icon: Icons.payments_outlined,
-          cardBg: cardBg,
-          borderColor: borderColor,
-          textTitle: textTitle,
-          isMobile: isMobile,
-          children: [
-            _buildResponsiveRow(
-              first: _buildDropdown<String>(
-                label: 'Salary Grade',
-                value: _selectedSalaryGrade,
-                items: const [
-                  DropdownMenuItem(
-                    value: 'Grade A',
-                    child: Text('Grade A (Executive / Manager)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'Grade B',
-                    child: Text('Grade B (Senior Staff / Operator)'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'Grade C',
-                    child: Text('Grade C (Technician / Junior Staff)'),
-                  ),
-                ],
-                onChanged: (val) => setState(
-                  () => _selectedSalaryGrade = val ?? 'Grade B',
-                ),
-                icon: Icons.stars_outlined,
-                isDark: isDark,
-              ),
-              second: _buildTextField(
-                label: 'Base Monthly Salary (₹)',
-                controller: _salaryBaseController,
-                icon: Icons.currency_rupee_rounded,
-                isDark: isDark,
-                keyboardType: TextInputType.number,
-                required: true,
-              ),
-              isMobile: isMobile,
-            ),
-          ],
-        ),
+
       ],
     );
   }
@@ -2220,33 +2168,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           textTitle: textTitle,
           isMobile: isMobile,
           children: [
-            _buildResponsiveRow(
-              first: _buildTextField(
-                label: 'Max Unpaid Leave Limit (Days)',
-                controller: _unpaidLimitController,
-                icon: Icons.warning_amber_rounded,
-                isDark: isDark,
-                keyboardType: TextInputType.number,
-                hint: '10 Days',
-              ),
-              second: _buildTextField(
-                label: 'Per-Day Loss of Pay Cut Rate (₹ / Day)',
-                controller: _unpaidDeductionController,
-                icon: Icons.currency_rupee,
-                isDark: isDark,
-                keyboardType: TextInputType.number,
-                hint: 'Auto = Base / 30',
-              ),
-              isMobile: isMobile,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '💡 Note: By default, per-day salary deduction is calculated as Base Pay ÷ 30 days. You can specify a custom deduction rate if needed.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: isDark ? Colors.white60 : Colors.grey.shade600,
-                fontStyle: FontStyle.italic,
-              ),
+            _buildTextField(
+              label: 'Per-Day Loss of Pay Cut Rate (₹ / Day)',
+              controller: _unpaidDeductionController,
+              icon: Icons.currency_rupee,
+              isDark: isDark,
+              keyboardType: TextInputType.number,
+              hint: 'Auto = Base / 30',
             ),
           ],
         ),

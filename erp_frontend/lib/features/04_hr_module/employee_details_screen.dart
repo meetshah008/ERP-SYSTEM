@@ -45,7 +45,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   bool _userActive = true;
 
   // Attendance & Biometric Filter State
-  int _attMonth = 0; // 0 = All Months
+  int _attMonth = DateTime.now().month;
   int _attYear = DateTime.now().year;
   DateTimeRange? _attCustomRange;
   List<dynamic> _employeeAttendanceList = [];
@@ -134,7 +134,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               final d = DateTime.tryParse(att[0]['work_date'].toString());
               if (d != null) {
                 _attYear = d.year;
-                _attMonth = 0;
+              
               }
             } catch (_) {}
           }
@@ -554,6 +554,12 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
       final json = jsonDecode(res.body);
 
       if (res.statusCode == 200 && json['success'] == true) {
+        final myEmpId = int.tryParse(
+          '${session['employeeId'] ?? session['employee_id'] ?? ''}',
+        );
+        if (myEmpId != null && myEmpId == widget.employeeId) {
+          await SessionManager.savePermissions(_permissions);
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1696,7 +1702,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                   const Tab(text: 'Access and permissions'),
                                 if (!widget.selfProfileOnly) ...[
                                   const Tab(text: 'Attendance and leaves'),
-                                  const Tab(text: 'Salary and payroll'),
+                                  // const Tab(text: 'Salary and payroll'),
                                 ],
                               ],
                             ),
@@ -2049,7 +2055,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                             const Tab(text: 'Access and permissions'),
                           if (!widget.selfProfileOnly) ...[
                             const Tab(text: 'Attendance and leaves'),
-                            const Tab(text: 'Salary and payroll'),
+                            // const Tab(text: 'Salary and payroll'),
                           ],
                         ],
                       ),
@@ -2270,42 +2276,42 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   textTitle,
                   textSub,
                 ),
-                _buildDetailRow(
-                  'Branch',
-                  emp['branch_name'] ?? 'Main Plant / Headquarter',
-                  textTitle,
-                  textSub,
-                ),
+                // _buildDetailRow(
+                //   'Branch',
+                //   emp['branch_name'] ?? 'Main Plant / Headquarter',
+                //   textTitle,
+                //   textSub,
+                // ),
                 _buildDetailRow(
                   'Department',
                   emp['department_name'] ?? 'Manufacturing Operations',
                   textTitle,
                   textSub,
                 ),
-                _buildDetailRow(
-                  'Shift',
-                  'Shift A, 06:00 to 14:30',
-                  textTitle,
-                  textSub,
-                  customValue: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Text(
-                      'Shift A, 06:00 to 14:30',
-                      style: TextStyle(
-                        color: Color(0xFF047857),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
+                // _buildDetailRow(
+                //   'Shift',
+                //   'Shift A, 06:00 to 14:30',
+                //   textTitle,
+                //   textSub,
+                //   customValue: Container(
+                //     padding: const EdgeInsets.symmetric(
+                //       horizontal: 10,
+                //       vertical: 3,
+                //     ),
+                //     decoration: BoxDecoration(
+                //       color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                //       borderRadius: BorderRadius.circular(12),
+                //     ),
+                //     child: const Text(
+                //       'Shift A, 06:00 to 14:30',
+                //       style: TextStyle(
+                //         color: Color(0xFF047857),
+                //         fontSize: 11,
+                //         fontWeight: FontWeight.w600,
+                //       ),
+                //     ),
+                //   ),
+                // ),
                 _buildDetailRow(
                   'Date of joining',
                   emp['join_date']?.toString().split('T')[0] ?? 'N/A',
@@ -2495,12 +2501,12 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   textTitle,
                   textSub,
                 ),
-                _buildDetailRow(
-                  'Branch / Unit',
-                  emp['branch_name'] ?? 'Main Plant / Headquarter',
-                  textTitle,
-                  textSub,
-                ),
+                // _buildDetailRow(
+                //   'Branch / Unit',
+                //   emp['branch_name'] ?? 'Main Plant / Headquarter',
+                //   textTitle,
+                //   textSub,
+                // ),
                 _buildDetailRow(
                   'Weekly Off Day',
                   emp['weekly_off'] ?? 'Sunday',
@@ -2634,14 +2640,50 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   textSub,
                 ),
                 _buildDetailRow(
-                  'Unpaid Leave Limit (LWP)',
-                  '${emp['unpaid_leave_limit'] ?? 10} Days Max',
+                  'Loss of Pay Deduction Rate',
+                  '₹${perDayDeduction.toStringAsFixed(2)} / Day',
+                  textTitle,
+                  textSub,
+                ),
+              ],
+            );
+
+
+            final cardBank = _buildFrostedSectionCard(
+              title: 'Bank & Salary Details',
+              icon: Icons.account_balance_outlined,
+              cardBg: cardBg,
+              cardBorder: cardBorder,
+              textTitle: textTitle,
+              children: [
+                _buildDetailRow(
+                  'Bank Name',
+                  (emp['bank_name'] ?? '').toString().trim().isNotEmpty
+                      ? '${emp['bank_name']}'
+                      : 'Not Provided',
                   textTitle,
                   textSub,
                 ),
                 _buildDetailRow(
-                  'Loss of Pay Deduction Rate',
-                  '₹${perDayDeduction.toStringAsFixed(2)} / Day',
+                  'Bank Account Number',
+                  (emp['bank_account_no'] ?? '').toString().trim().isNotEmpty
+                      ? '${emp['bank_account_no']}'
+                      : 'Not Provided',
+                  textTitle,
+                  textSub,
+                ),
+                _buildDetailRow(
+                  'IFSC Code',
+                  (emp['bank_ifsc'] ?? '').toString().trim().isNotEmpty
+                      ? '${emp['bank_ifsc']}'
+                      : 'Not Provided',
+                  textTitle,
+                  textSub,
+                ),
+
+                _buildDetailRow(
+                  'Monthly Base Salary',
+                  '₹${emp['salary_base'] ?? 0}',
                   textTitle,
                   textSub,
                 ),
@@ -2658,6 +2700,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   cardAddress,
                   const SizedBox(height: 16),
                   cardLeaves,
+                  const SizedBox(height: 16),
+                  cardBank,
                 ],
               );
             }
@@ -2685,6 +2729,8 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                cardBank,
               ],
             );
           },
@@ -3358,22 +3404,29 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             _buildPermissionCategory('💰 Accounts & Payroll', textTitle),
             _buildPermissionSwitch(
               'finance_view_reports',
-              'View Account Reports',
-              'See profit/loss, ledger and finance summary',
+              'Bank & Expenses (View Only)',
+              'View Bank & Cash balances, transactions and reports',
+              textTitle,
+              textSub,
+            ),
+            _buildPermissionSwitch(
+              'chart_of_accounts_view',
+              'Chart of Accounts (View Only)',
+              'View Chart of Accounts list and balances',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'finance_manage_accounts',
-              'Manage Accounts & Ledgers',
-              'Create and edit bank, cash & ledger accounts',
+              'Chart of Accounts: Create & Edit',
+              'Create and edit accounts in Chart of Accounts',
               textTitle,
               textSub,
             ),
             _buildPermissionSwitch(
               'finance_create_voucher',
-              'Create Vouchers',
-              'Add payment, receipt and journal entries',
+              'Add Bank & Expense',
+              'Add money, expenses, transfers & bank accounts',
               textTitle,
               textSub,
             ),
@@ -3682,7 +3735,27 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
     bool isDark,
   ) {
     final emp = _data['employee'] ?? {};
-    final leavesList = (_data['leaves'] as List?) ?? [];
+
+    final allLeaves = (_data['leaves'] as List?) ?? [];
+    final leavesList = allLeaves.where((l) {
+      final start = DateTime.tryParse('${l['start_date'] ?? l['created_at'] ?? ''}');
+      final end = DateTime.tryParse('${l['end_date'] ?? l['start_date'] ?? l['created_at'] ?? ''}') ?? start;
+      if (start == null || end == null) return false;
+      final sDay = DateTime(start.year, start.month, start.day);
+      final eDay = DateTime(end.year, end.month, end.day);
+
+      if (_attCustomRange != null) {
+        final rStart = DateTime(_attCustomRange!.start.year, _attCustomRange!.start.month, _attCustomRange!.start.day);
+        final rEnd = DateTime(_attCustomRange!.end.year, _attCustomRange!.end.month, _attCustomRange!.end.day);
+        return !eDay.isBefore(rStart) && !sDay.isAfter(rEnd);
+      }
+      if (_attMonth > 0) {
+        final mStart = DateTime(_attYear, _attMonth, 1);
+        final mEnd = DateTime(_attYear, _attMonth + 1, 0);
+        return !eDay.isBefore(mStart) && !sDay.isAfter(mEnd);
+      }
+      return sDay.year == _attYear || eDay.year == _attYear;
+    }).toList();
 
     final totalLogs = _employeeAttendanceList.length;
     final totalPresent = _employeeAttendanceList
@@ -3780,7 +3853,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       const SizedBox(width: 8),
                       _buildLeaveQuotaCard(
                         'Unpaid (LWP)',
-                        '${emp['unpaid_leaves_taken'] ?? 0} / ${emp['unpaid_leave_limit'] ?? 10} Days',
+                        '${emp['unpaid_leaves_taken'] ?? 0} days',
                         const Color(0xFFEA580C),
                         cardBg,
                         cardBorder,
@@ -3790,19 +3863,19 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _buildLeaveQuotaCard(
-                        'Total Salary Deduction',
-                        '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
-                        const Color(0xFFDC2626),
-                        cardBg,
-                        cardBorder,
-                        textTitle,
-                        textSub,
-                      ),
-                    ],
-                  ),
+                  // Row(
+                  //   children: [
+                  //     _buildLeaveQuotaCard(
+                  //       'Total Salary Deduction',
+                  //       '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
+                  //       const Color(0xFFDC2626),
+                  //       cardBg,
+                  //       cardBorder,
+                  //       textTitle,
+                  //       textSub,
+                  //     ),
+                  //   ],
+                  // ),
                 ],
               );
             }
@@ -3841,7 +3914,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                 const SizedBox(width: 12),
                 _buildLeaveQuotaCard(
                   'Unpaid leave taken',
-                  '${emp['unpaid_leaves_taken'] ?? 0} / ${emp['unpaid_leave_limit'] ?? 10} days',
+                  '${emp['unpaid_leaves_taken'] ?? 0} Days',
                   const Color(0xFFB45309),
                   cardBg,
                   cardBorder,
@@ -3849,15 +3922,15 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                   textSub,
                 ),
                 const SizedBox(width: 12),
-                _buildLeaveQuotaCard(
-                  'Salary deduction',
-                  '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
-                  const Color(0xFFDC2626),
-                  cardBg,
-                  cardBorder,
-                  textTitle,
-                  textSub,
-                ),
+                // _buildLeaveQuotaCard(
+                //   'Salary deduction',
+                //   '₹${double.tryParse((emp['total_leave_deduction'] ?? 0).toString())?.toStringAsFixed(2) ?? '0.00'}',
+                //   const Color(0xFFDC2626),
+                //   cardBg,
+                //   cardBorder,
+                //   textTitle,
+                //   textSub,
+                // ),
               ],
             );
           },
@@ -4724,7 +4797,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               value: baseSalary > 0
                   ? '₹${baseSalary.toStringAsFixed(0)}'
                   : 'Not Configured',
-              subtitle: 'Grade: ${emp['salary_grade'] ?? 'Grade B'}',
+              subtitle: 'Fixed monthly base',
               icon: Icons.payments_outlined,
               color: const Color(0xFF059669),
               cardBg: cardBg,
@@ -4822,12 +4895,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     )
                   : null,
               children: [
-                _buildDetailRow(
-                  'Salary Grade',
-                  emp['salary_grade'] ?? 'Grade B',
-                  textTitle,
-                  textSub,
-                ),
                 _buildDetailRow(
                   'Base Monthly Salary',
                   baseSalary > 0
