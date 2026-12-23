@@ -1750,13 +1750,6 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                             textSub,
                             isDark,
                           ),
-                          _buildTab5Payroll(
-                            cardBg,
-                            cardBorder,
-                            textTitle,
-                            textSub,
-                            isDark,
-                          ),
                         ],
                       ],
                     ),
@@ -2100,13 +2093,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                                 textSub,
                                 isDark,
                               ),
-                              _buildTab5Payroll(
-                                cardBg,
-                                cardBorder,
-                                textTitle,
-                                textSub,
-                                isDark,
-                              ),
+                              // _buildTab5Payroll(
+                              //   cardBg,
+                              //   cardBorder,
+                              //   textTitle,
+                              //   textSub,
+                              //   isDark,
+                              // ),
                             ],
                           ],
                         ),
@@ -2339,19 +2332,19 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             );
 
             final clLeft =
-                int.tryParse(emp['leave_balance_casual']?.toString() ?? '12') ??
-                12;
+                int.tryParse(emp['leave_balance_casual']?.toString() ?? '0') ??
+                0;
             final slLeft =
-                int.tryParse(emp['leave_balance_sick']?.toString() ?? '8') ?? 8;
+                int.tryParse(emp['leave_balance_sick']?.toString() ?? '0') ?? 0;
             final elLeft =
-                int.tryParse(emp['leave_balance_paid']?.toString() ?? '15') ??
-                15;
+                int.tryParse(emp['leave_balance_paid']?.toString() ?? '18') ??
+                18;
             final clTotal =
                 int.tryParse(emp['leave_total_casual']?.toString() ?? '') ??
-                (clLeft > 12 ? clLeft : 12);
+                (clLeft > 0 ? clLeft : 0);
             final slTotal =
                 int.tryParse(emp['leave_total_sick']?.toString() ?? '') ??
-                (slLeft > 8 ? slLeft : 8);
+                (slLeft > 0 ? slLeft : 0);
             final elTotal =
                 int.tryParse(emp['leave_total_paid']?.toString() ?? '') ??
                 (elLeft > 15 ? elLeft : 15);
@@ -2623,19 +2616,19 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               children: [
                 _buildDetailRow(
                   'Casual Leave Quota',
-                  '${emp['leave_balance_casual'] ?? 12} Days / Year',
+                  '${emp['leave_balance_casual'] ?? 0} Days / Year',
                   textTitle,
                   textSub,
                 ),
                 _buildDetailRow(
                   'Sick Leave Quota',
-                  '${emp['leave_balance_sick'] ?? 8} Days / Year',
+                  '${emp['leave_balance_sick'] ?? 0} Days / Year',
                   textTitle,
                   textSub,
                 ),
                 _buildDetailRow(
                   'Paid Leave Quota',
-                  '${emp['leave_balance_paid'] ?? 15} Days / Year',
+                  '${emp['leave_balance_paid'] ?? 18} Days / Year',
                   textTitle,
                   textSub,
                 ),
@@ -3365,6 +3358,13 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               textSub,
               syncedKeys: ['tasks_review', 'tasks_approve'],
             ),
+            _buildPermissionSwitch(
+              'employee_report',
+              'Employee Report',
+              'View project & general task report for all employees',
+              textTitle,
+              textSub,
+            ),
 
             const Divider(height: 24),
             _buildPermissionCategory(
@@ -3819,7 +3819,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     children: [
                       _buildLeaveQuotaCard(
                         'Casual Leave',
-                        '${emp['leave_balance_casual'] ?? 12} Days',
+                        '${emp['leave_balance_casual'] ?? 0} Days',
                         const Color(0xFF0284C7),
                         cardBg,
                         cardBorder,
@@ -3829,7 +3829,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                       const SizedBox(width: 8),
                       _buildLeaveQuotaCard(
                         'Sick Leave',
-                        '${emp['leave_balance_sick'] ?? 8} Days',
+                        '${emp['leave_balance_sick'] ?? 0} Days',
                         const Color(0xFFD97706),
                         cardBg,
                         cardBorder,
@@ -3884,7 +3884,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
               children: [
                 _buildLeaveQuotaCard(
                   'Casual leave',
-                  '${emp['leave_balance_casual'] ?? 12} days',
+                  '${emp['leave_balance_casual'] ?? 0} days',
                   const Color(0xFF1D4ED8),
                   cardBg,
                   cardBorder,
@@ -3894,7 +3894,7 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                 const SizedBox(width: 12),
                 _buildLeaveQuotaCard(
                   'Sick leave',
-                  '${emp['leave_balance_sick'] ?? 8} days',
+                  '${emp['leave_balance_sick'] ?? 0} days',
                   const Color(0xFFB45309),
                   cardBg,
                   cardBorder,
@@ -4737,461 +4737,461 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
   }
 
   // ================= 💰 TAB 5: SALARY & DYNAMIC ATTENDANCE PAYROLL =================
-  Widget _buildTab5Payroll(
-    Color cardBg,
-    Color cardBorder,
-    Color textTitle,
-    Color textSub,
-    bool isDark,
-  ) {
-    final emp = _data['employee'] ?? {};
-    final perf = _data['performance'] ?? {};
-
-    final double baseSalary =
-        double.tryParse(emp['salary_base']?.toString() ?? '0') ?? 0.0;
-    final customDeduction = double.tryParse(
-      emp['unpaid_leave_per_day_deduction']?.toString() ?? '',
-    );
-    final double perDayDeduction =
-        (customDeduction != null && customDeduction > 0)
-        ? customDeduction
-        : (baseSalary > 0 ? (baseSalary / 30.0) : 0.0);
-
-    final double hourlyRate = perDayDeduction > 0
-        ? (perDayDeduction / 8.0)
-        : 0.0;
-
-    final int totalShifts =
-        int.tryParse(perf['total_shifts']?.toString() ?? '0') ?? 0;
-    final int presentShifts =
-        int.tryParse(perf['present_shifts']?.toString() ?? '0') ?? 0;
-    final int onTimeShifts =
-        int.tryParse(perf['on_time_shifts']?.toString() ?? '0') ?? 0;
-    final double totalOvertime = (perf['total_overtime'] is num
-        ? (perf['total_overtime'] as num).toDouble()
-        : double.tryParse(perf['total_overtime']?.toString() ?? '0') ?? 0.0);
-    final int approvedLeaves =
-        int.tryParse(perf['approved_leave_days']?.toString() ?? '0') ?? 0;
-
-    final int absentDays = (totalShifts > presentShifts)
-        ? (totalShifts - presentShifts)
-        : 0;
-    final double totalDeduction = absentDays * perDayDeduction;
-    final double overtimeEarning = totalOvertime * hourlyRate;
-    final double grossEarning = baseSalary + overtimeEarning;
-    final double netPayable = (grossEarning - totalDeduction).clamp(
-      0.0,
-      double.infinity,
-    );
-
-    return ListView(
-      padding: const EdgeInsets.only(top: 14, bottom: 24),
-      children: [
-        // 4 KPI Summary Cards
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final isMobile = constraints.maxWidth < 650;
-
-            final card1 = _buildMetricCard(
-              title: 'Monthly Base Pay',
-              value: baseSalary > 0
-                  ? '₹${baseSalary.toStringAsFixed(0)}'
-                  : 'Not Configured',
-              subtitle: 'Fixed monthly base',
-              icon: Icons.payments_outlined,
-              color: const Color(0xFF059669),
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              textSub: textSub,
-            );
-
-            final card2 = _buildMetricCard(
-              title: 'Shifts & Presence',
-              value: '$presentShifts / ${totalShifts > 0 ? totalShifts : 30}',
-              subtitle: '${perf['attendance_rate'] ?? 100}% Shift Presence',
-              icon: Icons.event_available_rounded,
-              color: const Color(0xFF0284C7),
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              textSub: textSub,
-            );
-
-            final card3 = _buildMetricCard(
-              title: 'Absence Cut (LWP)',
-              value: '-₹${totalDeduction.toStringAsFixed(2)}',
-              subtitle: '$absentDays Days Unpaid',
-              icon: Icons.money_off_csred_rounded,
-              color: const Color(0xFFDC2626),
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              textSub: textSub,
-            );
-
-            final card4 = _buildMetricCard(
-              title: 'Net In-Hand Payable',
-              value: '₹${netPayable.toStringAsFixed(2)}',
-              subtitle: 'Disbursable Payout',
-              icon: Icons.account_balance_wallet_rounded,
-              color: const Color(0xFF10B981),
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              textSub: textSub,
-            );
-
-            if (isMobile) {
-              return Column(
-                children: [
-                  Row(children: [card1, const SizedBox(width: 10), card2]),
-                  const SizedBox(height: 10),
-                  Row(children: [card3, const SizedBox(width: 10), card4]),
-                ],
-              );
-            }
-
-            return Row(
-              children: [
-                card1,
-                const SizedBox(width: 12),
-                card2,
-                const SizedBox(width: 12),
-                card3,
-                const SizedBox(width: 12),
-                card4,
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-
-        // 2 Side-by-Side Breakdown Cards (Desktop) or Stacked (Mobile)
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final isMobile = constraints.maxWidth < 750;
-
-            final cardStructure = _buildFrostedSectionCard(
-              title: 'Salary Structure & Earning Policy',
-              icon: Icons.receipt_long_outlined,
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              trailing: _canManageStaff
-                  ? IconButton(
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        size: 18,
-                        color: Color(0xFF059669),
-                      ),
-                      tooltip: 'Edit Base Salary',
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      onPressed: _openEditDetailsDialog,
-                    )
-                  : null,
-              children: [
-                _buildDetailRow(
-                  'Base Monthly Salary',
-                  baseSalary > 0
-                      ? '₹${baseSalary.toStringAsFixed(2)} / month'
-                      : 'Not Set',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Standard Payroll Cycle',
-                  '30 Days (Monthly Calendar)',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Per-Day Earning Rate',
-                  '₹${perDayDeduction.toStringAsFixed(2)} / day',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Overtime Rate (1.0x)',
-                  '₹${hourlyRate.toStringAsFixed(2)} / hour',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Overtime Incentive Logged',
-                  '+₹${overtimeEarning.toStringAsFixed(2)} (${totalOvertime}h logged)',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Estimated Annual CTC',
-                  '₹${(baseSalary * 12).toStringAsFixed(2)} / year',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Payment Disbursement Mode',
-                  'Direct Bank Transfer (NEFT/RTGS)',
-                  textTitle,
-                  textSub,
-                ),
-              ],
-            );
-
-            final cardDeductions = _buildFrostedSectionCard(
-              title: 'Attendance & Leave Linked Deductions',
-              icon: Icons.rule_folder_outlined,
-              cardBg: cardBg,
-              cardBorder: cardBorder,
-              textTitle: textTitle,
-              children: [
-                _buildDetailRow(
-                  'Total Shift Records',
-                  '$totalShifts machine check-ins',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Present On Duty',
-                  '$presentShifts shifts logged',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'On-Time Punctuality',
-                  '$onTimeShifts / $totalShifts shifts (${perf['punctuality_rate'] ?? 100}%)',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Approved Paid Leaves',
-                  '$approvedLeaves Days (₹0.00 Cut - Company Paid)',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Unpaid Absences (LWP)',
-                  '$absentDays Days',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Daily Deduction Rate Applied',
-                  '₹${perDayDeduction.toStringAsFixed(2)} / day',
-                  textTitle,
-                  textSub,
-                ),
-                _buildDetailRow(
-                  'Total Loss of Pay Deduction',
-                  '-₹${totalDeduction.toStringAsFixed(2)}',
-                  const Color(0xFFDC2626),
-                  textSub,
-                ),
-              ],
-            );
-
-            if (isMobile) {
-              return Column(
-                children: [
-                  cardStructure,
-                  const SizedBox(height: 16),
-                  cardDeductions,
-                ],
-              );
-            }
-
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: cardStructure),
-                  const SizedBox(width: 16),
-                  Expanded(child: cardDeductions),
-                ],
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-
-        // Payslip Payout Summary Box
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF0F172A).withValues(alpha: 0.8)
-                    : Colors.white.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isDark
-                      ? const Color(0xFF059669).withValues(alpha: 0.4)
-                      : const Color(0xFF059669).withValues(alpha: 0.25),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF059669)
-                                  .withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.fact_check_outlined,
-                              color: Color(0xFF059669),
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Monthly Payroll Calculation Statement',
-                                  style: TextStyle(
-                                    color: textTitle,
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Dynamically computed based on real machine punches & leave records',
-                                  style: TextStyle(
-                                    color: textSub,
-                                    fontSize: 11.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF059669)
-                              .withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: const Color(0xFF059669)
-                                .withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.check_circle_outline,
-                              size: 13,
-                              color: Color(0xFF059669),
-                            ),
-                            SizedBox(width: 5),
-                            Text(
-                              'Auto-Computed Payout',
-                              style: TextStyle(
-                                color: Color(0xFF059669),
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.03)
-                          : const Color(0xFFFFFFFF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: Column(
-                      children: [
-                        _buildDetailRow(
-                          'Gross Base Pay (Monthly)',
-                          '₹${baseSalary.toStringAsFixed(2)}',
-                          textTitle,
-                          textSub,
-                        ),
-                        _buildDetailRow(
-                          '(+) Overtime Earnings',
-                          '+₹${overtimeEarning.toStringAsFixed(2)}',
-                          const Color(0xFF059669),
-                          textSub,
-                        ),
-                        _buildDetailRow(
-                          '(-) Loss of Pay / Absence Deductions',
-                          '-₹${totalDeduction.toStringAsFixed(2)}',
-                          const Color(0xFFDC2626),
-                          textSub,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Divider(color: cardBorder, height: 1),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Net In-Hand Payable Salary',
-                                style: TextStyle(
-                                  color: textTitle,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '₹${netPayable.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                color: Color(0xFF059669),
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  // Widget _buildTab5Payroll(
+  //   Color cardBg,
+  //   Color cardBorder,
+  //   Color textTitle,
+  //   Color textSub,
+  //   bool isDark,
+  // ) {
+  //   final emp = _data['employee'] ?? {};
+  //   final perf = _data['performance'] ?? {};
+  //
+  //   final double baseSalary =
+  //       double.tryParse(emp['salary_base']?.toString() ?? '0') ?? 0.0;
+  //   final customDeduction = double.tryParse(
+  //     emp['unpaid_leave_per_day_deduction']?.toString() ?? '',
+  //   );
+  //   final double perDayDeduction =
+  //       (customDeduction != null && customDeduction > 0)
+  //       ? customDeduction
+  //       : (baseSalary > 0 ? (baseSalary / 30.0) : 0.0);
+  //
+  //   final double hourlyRate = perDayDeduction > 0
+  //       ? (perDayDeduction / 8.0)
+  //       : 0.0;
+  //
+  //   final int totalShifts =
+  //       int.tryParse(perf['total_shifts']?.toString() ?? '0') ?? 0;
+  //   final int presentShifts =
+  //       int.tryParse(perf['present_shifts']?.toString() ?? '0') ?? 0;
+  //   final int onTimeShifts =
+  //       int.tryParse(perf['on_time_shifts']?.toString() ?? '0') ?? 0;
+  //   final double totalOvertime = (perf['total_overtime'] is num
+  //       ? (perf['total_overtime'] as num).toDouble()
+  //       : double.tryParse(perf['total_overtime']?.toString() ?? '0') ?? 0.0);
+  //   final int approvedLeaves =
+  //       int.tryParse(perf['approved_leave_days']?.toString() ?? '0') ?? 0;
+  //
+  //   final int absentDays = (totalShifts > presentShifts)
+  //       ? (totalShifts - presentShifts)
+  //       : 0;
+  //   final double totalDeduction = absentDays * perDayDeduction;
+  //   final double overtimeEarning = totalOvertime * hourlyRate;
+  //   final double grossEarning = baseSalary + overtimeEarning;
+  //   final double netPayable = (grossEarning - totalDeduction).clamp(
+  //     0.0,
+  //     double.infinity,
+  //   );
+  //
+  //   return ListView(
+  //     padding: const EdgeInsets.only(top: 14, bottom: 24),
+  //     children: [
+  //       // 4 KPI Summary Cards
+  //       LayoutBuilder(
+  //         builder: (context, constraints) {
+  //           final isMobile = constraints.maxWidth < 650;
+  //
+  //           final card1 = _buildMetricCard(
+  //             title: 'Monthly Base Pay',
+  //             value: baseSalary > 0
+  //                 ? '₹${baseSalary.toStringAsFixed(0)}'
+  //                 : 'Not Configured',
+  //             subtitle: 'Fixed monthly base',
+  //             icon: Icons.payments_outlined,
+  //             color: const Color(0xFF059669),
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             textSub: textSub,
+  //           );
+  //
+  //           final card2 = _buildMetricCard(
+  //             title: 'Shifts & Presence',
+  //             value: '$presentShifts / ${totalShifts > 0 ? totalShifts : 30}',
+  //             subtitle: '${perf['attendance_rate'] ?? 100}% Shift Presence',
+  //             icon: Icons.event_available_rounded,
+  //             color: const Color(0xFF0284C7),
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             textSub: textSub,
+  //           );
+  //
+  //           final card3 = _buildMetricCard(
+  //             title: 'Absence Cut (LWP)',
+  //             value: '-₹${totalDeduction.toStringAsFixed(2)}',
+  //             subtitle: '$absentDays Days Unpaid',
+  //             icon: Icons.money_off_csred_rounded,
+  //             color: const Color(0xFFDC2626),
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             textSub: textSub,
+  //           );
+  //
+  //           final card4 = _buildMetricCard(
+  //             title: 'Net In-Hand Payable',
+  //             value: '₹${netPayable.toStringAsFixed(2)}',
+  //             subtitle: 'Disbursable Payout',
+  //             icon: Icons.account_balance_wallet_rounded,
+  //             color: const Color(0xFF10B981),
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             textSub: textSub,
+  //           );
+  //
+  //           if (isMobile) {
+  //             return Column(
+  //               children: [
+  //                 Row(children: [card1, const SizedBox(width: 10), card2]),
+  //                 const SizedBox(height: 10),
+  //                 Row(children: [card3, const SizedBox(width: 10), card4]),
+  //               ],
+  //             );
+  //           }
+  //
+  //           return Row(
+  //             children: [
+  //               card1,
+  //               const SizedBox(width: 12),
+  //               card2,
+  //               const SizedBox(width: 12),
+  //               card3,
+  //               const SizedBox(width: 12),
+  //               card4,
+  //             ],
+  //           );
+  //         },
+  //       ),
+  //       const SizedBox(height: 16),
+  //
+  //       // 2 Side-by-Side Breakdown Cards (Desktop) or Stacked (Mobile)
+  //       LayoutBuilder(
+  //         builder: (context, constraints) {
+  //           final isMobile = constraints.maxWidth < 750;
+  //
+  //           final cardStructure = _buildFrostedSectionCard(
+  //             title: 'Salary Structure & Earning Policy',
+  //             icon: Icons.receipt_long_outlined,
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             trailing: _canManageStaff
+  //                 ? IconButton(
+  //                     icon: const Icon(
+  //                       Icons.edit_outlined,
+  //                       size: 18,
+  //                       color: Color(0xFF059669),
+  //                     ),
+  //                     tooltip: 'Edit Base Salary',
+  //                     padding: EdgeInsets.zero,
+  //                     constraints: const BoxConstraints(
+  //                       minWidth: 32,
+  //                       minHeight: 32,
+  //                     ),
+  //                     onPressed: _openEditDetailsDialog,
+  //                   )
+  //                 : null,
+  //             children: [
+  //               _buildDetailRow(
+  //                 'Base Monthly Salary',
+  //                 baseSalary > 0
+  //                     ? '₹${baseSalary.toStringAsFixed(2)} / month'
+  //                     : 'Not Set',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Standard Payroll Cycle',
+  //                 '30 Days (Monthly Calendar)',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Per-Day Earning Rate',
+  //                 '₹${perDayDeduction.toStringAsFixed(2)} / day',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Overtime Rate (1.0x)',
+  //                 '₹${hourlyRate.toStringAsFixed(2)} / hour',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Overtime Incentive Logged',
+  //                 '+₹${overtimeEarning.toStringAsFixed(2)} (${totalOvertime}h logged)',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Estimated Annual CTC',
+  //                 '₹${(baseSalary * 12).toStringAsFixed(2)} / year',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Payment Disbursement Mode',
+  //                 'Direct Bank Transfer (NEFT/RTGS)',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //             ],
+  //           );
+  //
+  //           final cardDeductions = _buildFrostedSectionCard(
+  //             title: 'Attendance & Leave Linked Deductions',
+  //             icon: Icons.rule_folder_outlined,
+  //             cardBg: cardBg,
+  //             cardBorder: cardBorder,
+  //             textTitle: textTitle,
+  //             children: [
+  //               _buildDetailRow(
+  //                 'Total Shift Records',
+  //                 '$totalShifts machine check-ins',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Present On Duty',
+  //                 '$presentShifts shifts logged',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'On-Time Punctuality',
+  //                 '$onTimeShifts / $totalShifts shifts (${perf['punctuality_rate'] ?? 100}%)',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Approved Paid Leaves',
+  //                 '$approvedLeaves Days (₹0.00 Cut - Company Paid)',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Unpaid Absences (LWP)',
+  //                 '$absentDays Days',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Daily Deduction Rate Applied',
+  //                 '₹${perDayDeduction.toStringAsFixed(2)} / day',
+  //                 textTitle,
+  //                 textSub,
+  //               ),
+  //               _buildDetailRow(
+  //                 'Total Loss of Pay Deduction',
+  //                 '-₹${totalDeduction.toStringAsFixed(2)}',
+  //                 const Color(0xFFDC2626),
+  //                 textSub,
+  //               ),
+  //             ],
+  //           );
+  //
+  //           if (isMobile) {
+  //             return Column(
+  //               children: [
+  //                 cardStructure,
+  //                 const SizedBox(height: 16),
+  //                 cardDeductions,
+  //               ],
+  //             );
+  //           }
+  //
+  //           return IntrinsicHeight(
+  //             child: Row(
+  //               crossAxisAlignment: CrossAxisAlignment.stretch,
+  //               children: [
+  //                 Expanded(child: cardStructure),
+  //                 const SizedBox(width: 16),
+  //                 Expanded(child: cardDeductions),
+  //               ],
+  //             ),
+  //           );
+  //         },
+  //       ),
+  //       const SizedBox(height: 16),
+  //
+  //       // Payslip Payout Summary Box
+  //       ClipRRect(
+  //         borderRadius: BorderRadius.circular(16),
+  //         child: BackdropFilter(
+  //           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+  //           child: Container(
+  //             padding: const EdgeInsets.all(20),
+  //             decoration: BoxDecoration(
+  //               color: isDark
+  //                   ? const Color(0xFF0F172A).withValues(alpha: 0.8)
+  //                   : Colors.white.withValues(alpha: 0.9),
+  //               borderRadius: BorderRadius.circular(16),
+  //               border: Border.all(
+  //                 color: isDark
+  //                     ? const Color(0xFF059669).withValues(alpha: 0.4)
+  //                     : const Color(0xFF059669).withValues(alpha: 0.25),
+  //               ),
+  //             ),
+  //             child: Column(
+  //               crossAxisAlignment: CrossAxisAlignment.start,
+  //               children: [
+  //                 Wrap(
+  //                   alignment: WrapAlignment.spaceBetween,
+  //                   crossAxisAlignment: WrapCrossAlignment.center,
+  //                   spacing: 10,
+  //                   runSpacing: 10,
+  //                   children: [
+  //                     Row(
+  //                       children: [
+  //                         Container(
+  //                           padding: const EdgeInsets.all(8),
+  //                           decoration: BoxDecoration(
+  //                             color: const Color(0xFF059669)
+  //                                 .withValues(alpha: 0.15),
+  //                             borderRadius: BorderRadius.circular(10),
+  //                           ),
+  //                           child: const Icon(
+  //                             Icons.fact_check_outlined,
+  //                             color: Color(0xFF059669),
+  //                             size: 20,
+  //                           ),
+  //                         ),
+  //                         const SizedBox(width: 12),
+  //                         Expanded(
+  //                           child: Column(
+  //                             crossAxisAlignment: CrossAxisAlignment.start,
+  //                             children: [
+  //                               Text(
+  //                                 'Monthly Payroll Calculation Statement',
+  //                                 style: TextStyle(
+  //                                   color: textTitle,
+  //                                   fontSize: 14.5,
+  //                                   fontWeight: FontWeight.bold,
+  //                                 ),
+  //                               ),
+  //                               const SizedBox(height: 2),
+  //                               Text(
+  //                                 'Dynamically computed based on real machine punches & leave records',
+  //                                 style: TextStyle(
+  //                                   color: textSub,
+  //                                   fontSize: 11.5,
+  //                                 ),
+  //                               ),
+  //                             ],
+  //                           ),
+  //                         ),
+  //                       ],
+  //                     ),
+  //                     Container(
+  //                       padding: const EdgeInsets.symmetric(
+  //                         horizontal: 10,
+  //                         vertical: 5,
+  //                       ),
+  //                       decoration: BoxDecoration(
+  //                         color: const Color(0xFF059669)
+  //                             .withValues(alpha: 0.15),
+  //                         borderRadius: BorderRadius.circular(8),
+  //                         border: Border.all(
+  //                           color: const Color(0xFF059669)
+  //                               .withValues(alpha: 0.3),
+  //                         ),
+  //                       ),
+  //                       child: const Row(
+  //                         mainAxisSize: MainAxisSize.min,
+  //                         children: [
+  //                           Icon(
+  //                             Icons.check_circle_outline,
+  //                             size: 13,
+  //                             color: Color(0xFF059669),
+  //                           ),
+  //                           SizedBox(width: 5),
+  //                           Text(
+  //                             'Auto-Computed Payout',
+  //                             style: TextStyle(
+  //                               color: Color(0xFF059669),
+  //                               fontSize: 11,
+  //                               fontWeight: FontWeight.bold,
+  //                             ),
+  //                           ),
+  //                         ],
+  //                       ),
+  //                     ),
+  //                   ],
+  //                 ),
+  //                 const SizedBox(height: 18),
+  //                 Container(
+  //                   padding: const EdgeInsets.all(14),
+  //                   decoration: BoxDecoration(
+  //                     color: isDark
+  //                         ? Colors.white.withValues(alpha: 0.03)
+  //                         : const Color(0xFFFFFFFF),
+  //                     borderRadius: BorderRadius.circular(12),
+  //                     border: Border.all(color: cardBorder),
+  //                   ),
+  //                   child: Column(
+  //                     children: [
+  //                       _buildDetailRow(
+  //                         'Gross Base Pay (Monthly)',
+  //                         '₹${baseSalary.toStringAsFixed(2)}',
+  //                         textTitle,
+  //                         textSub,
+  //                       ),
+  //                       _buildDetailRow(
+  //                         '(+) Overtime Earnings',
+  //                         '+₹${overtimeEarning.toStringAsFixed(2)}',
+  //                         const Color(0xFF059669),
+  //                         textSub,
+  //                       ),
+  //                       _buildDetailRow(
+  //                         '(-) Loss of Pay / Absence Deductions',
+  //                         '-₹${totalDeduction.toStringAsFixed(2)}',
+  //                         const Color(0xFFDC2626),
+  //                         textSub,
+  //                       ),
+  //                       Padding(
+  //                         padding: const EdgeInsets.symmetric(vertical: 8),
+  //                         child: Divider(color: cardBorder, height: 1),
+  //                       ),
+  //                       Row(
+  //                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  //                         children: [
+  //                           Expanded(
+  //                             child: Text(
+  //                               'Net In-Hand Payable Salary',
+  //                               style: TextStyle(
+  //                                 color: textTitle,
+  //                                 fontSize: 13.5,
+  //                                 fontWeight: FontWeight.bold,
+  //                               ),
+  //                               overflow: TextOverflow.ellipsis,
+  //                             ),
+  //                           ),
+  //                           const SizedBox(width: 8),
+  //                           Text(
+  //                             '₹${netPayable.toStringAsFixed(2)}',
+  //                             style: const TextStyle(
+  //                               color: Color(0xFF059669),
+  //                               fontSize: 17,
+  //                               fontWeight: FontWeight.w800,
+  //                             ),
+  //                           ),
+  //                         ],
+  //                       ),
+  //                     ],
+  //                   ),
+  //                 ),
+  //               ],
+  //             ),
+  //           ),
+  //         ),
+  //       ),
+  //     ],
+  //   );
+  // }
 
   // ================= 🎨 UI HELPER BUILDERS =================
   Widget _buildMetricCard({

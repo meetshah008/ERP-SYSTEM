@@ -104,7 +104,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   final _casualLeaveController = TextEditingController();
   final _sickLeaveController = TextEditingController();
   final _paidLeaveController = TextEditingController();
-  final _unpaidLimitController = TextEditingController();
+  // final _unpaidLimitController = TextEditingController(); // unpaid leave limit disabled
   final _unpaidDeductionController = TextEditingController();
 
   @override
@@ -259,10 +259,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
     // Leaves
     _casualLeaveController.text =
-        (emp['leave_balance_casual'] ?? 12).toString();
-    _sickLeaveController.text = (emp['leave_balance_sick'] ?? 8).toString();
-    _paidLeaveController.text = (emp['leave_balance_paid'] ?? 15).toString();
-    _unpaidLimitController.text = (emp['unpaid_leave_limit'] ?? 10).toString();
+        (emp['leave_balance_casual'] ?? 0).toString();
+    _sickLeaveController.text = (emp['leave_balance_sick'] ?? 0).toString();
+    _paidLeaveController.text = (emp['leave_balance_paid'] ?? 18).toString();
+    // _unpaidLimitController.text = (emp['unpaid_leave_limit'] ?? 10).toString(); // unpaid leave limit disabled
 
     final customDeduction =
     double.tryParse(emp['unpaid_leave_per_day_deduction']?.toString() ?? '');
@@ -377,7 +377,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
     _casualLeaveController.dispose();
     _sickLeaveController.dispose();
     _paidLeaveController.dispose();
-    _unpaidLimitController.dispose();
+    // _unpaidLimitController.dispose(); // unpaid leave limit disabled
     _unpaidDeductionController.dispose();
     super.dispose();
   }
@@ -461,13 +461,13 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
 
         // 3. Leaves & Deductions
         'leave_balance_casual':
-        int.tryParse(_casualLeaveController.text.trim()) ?? 12,
+        int.tryParse(_casualLeaveController.text.trim()) ?? 0,
         'leave_balance_sick':
-        int.tryParse(_sickLeaveController.text.trim()) ?? 8,
+        int.tryParse(_sickLeaveController.text.trim()) ?? 0,
         'leave_balance_paid':
-        int.tryParse(_paidLeaveController.text.trim()) ?? 15,
-        'unpaid_leave_limit':
-        int.tryParse(_unpaidLimitController.text.trim()) ?? 10,
+        int.tryParse(_paidLeaveController.text.trim()) ?? 18,
+        // 'unpaid_leave_limit': // unpaid leave limit disabled
+        // int.tryParse(_unpaidLimitController.text.trim()) ?? 10,
         'unpaid_leave_per_day_deduction':
         double.tryParse(_unpaidDeductionController.text.trim()),
       };

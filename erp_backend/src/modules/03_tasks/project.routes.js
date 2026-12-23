@@ -1,10 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const projectController = require('./project.controller');
+const { authenticate, requirePermission } = require('../../utils/auth');
 
 // 1. Naya Project create karna & Saare projects fetch karna
 router.post('/', projectController.createProject);
 router.get('/', projectController.getProjects);
+
+// employee_report
+router.get('/reports/employees', authenticate, requirePermission('employee_report'), projectController.getEmployeeProjectReport);
+router.get('/reports/employees/:employeeId', authenticate, requirePermission('employee_report'), projectController.getEmployeeReportDetails);
 
 // 2. Ek specific project ka pura data (Tasks, Subtasks, Team, Timesheets, Materials)
 router.get('/:id', projectController.getProjectDetails);

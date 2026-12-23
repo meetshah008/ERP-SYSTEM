@@ -108,6 +108,117 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
   }
+
+  Future<void> _openForgotPasswordDialog() async {
+    final emailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final otpCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool otpSent = false;
+    bool busy = false;
+    String? dialogErr;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(otpSent ? 'Verify OTP & Reset Password' : 'Forgot Password'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: emailCtrl,
+                  enabled: !otpSent,
+                  decoration: const InputDecoration(
+                    labelText: 'Registered Email',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                if (otpSent) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: otpCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '6-Digit OTP',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: newPassCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'New Password (min 6 chars)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+                if (dialogErr != null) ...[
+                  const SizedBox(height: 10),
+                  Text(dialogErr!, style: const TextStyle(color: Colors.red, fontSize: 12.5)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setS(() {
+                        busy = true;
+                        dialogErr = null;
+                      });
+                      if (!otpSent) {
+                        final res = await ApiClient.asyncForgotPassword(emailCtrl.text.trim());
+                        if (res['success'] == true) {
+                          setS(() {
+                            otpSent = true;
+                            busy = false;
+                          });
+                        } else {
+                          setS(() {
+                            dialogErr = res['message']?.toString() ?? 'Failed to send OTP';
+                            busy = false;
+                          });
+                        }
+                      } else {
+                        final res = await ApiClient.asyncResetPassword(
+                          emailCtrl.text.trim(),
+                          otpCtrl.text.trim(),
+                          newPassCtrl.text.trim(),
+                        );
+                        if (res['success'] == true) {
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Password reset! Please login with your new password.')),
+                            );
+                          }
+                        } else {
+                          setS(() {
+                            dialogErr = res['message']?.toString() ?? 'Failed to reset password';
+                            busy = false;
+                          });
+                        }
+                      }
+                    },
+              child: Text(busy ? 'Please wait...' : (otpSent ? 'Reset Password' : 'Send OTP')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
@@ -511,6 +622,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
+              ),
+              TextButton(
+                onPressed: _openForgotPasswordDialog,
+                child: const Text(
+                  'Forgot Password?',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),

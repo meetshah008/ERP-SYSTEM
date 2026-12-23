@@ -1,5 +1,6 @@
 const db = require('../../config/db');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
+const { sendEmail } = require('../../utils/email_service');
 
 // Notification table check and send helper
 const sendNotification = async ({ companyId = 1, title, message, type, referenceId, targetUserId }) => {
@@ -161,35 +162,53 @@ exports.createProject = async (req, res) => {
 
     // D. Notification bhejna (Project Manager, Leader & Members ko)
     try {
-      const notifiedUserIds = new Set();
-      const allEmpIds = [...(member_ids || [])];
-      if (project_leader_id) allEmpIds.push(project_leader_id);
-      if (head_user_id) allEmpIds.push(head_user_id);
+           const notifiedUserIds = new Set();
+           const notifiedEmails = new Set();
+           const allEmpIds = [...(member_ids || [])];
+           if (project_leader_id) allEmpIds.push(project_leader_id);
+           if (head_user_id) allEmpIds.push(head_user_id);
 
-      if (allEmpIds.length > 0) {
-        const [empUsers] = await db.query(
-          `SELECT employee_id, user_id FROM EMPLOYEE WHERE employee_id IN (?)`,
-          [allEmpIds]
-        );
-        for (const eu of empUsers) {
-          if (eu.user_id && !notifiedUserIds.has(eu.user_id)) {
-            notifiedUserIds.add(eu.user_id);
-            const isManager = head_user_id && eu.employee_id === Number(head_user_id);
-            const isLeader = project_leader_id && eu.employee_id === Number(project_leader_id);
-            const roleLabel = isManager ? 'Project Manager' : (isLeader ? 'Project Leader' : 'Team Member');
-            await sendNotification({
-              companyId: companyId,
-              title: isManager
-                ? 'New Project Assigned as Manager 🚀'
-                : (isLeader ? 'New Project Assigned as Leader 🚀' : 'Added to Project 🚀'),
-              message: `You have been assigned to project "${project_name}" (${project_code}) as ${roleLabel}.`,
-              type: 'PROJECT_ASSIGNED',
-              referenceId: projectId,
-              targetUserId: eu.user_id
-            });
-          }
-        }
-      }
+           if (allEmpIds.length > 0) {
+             const [empUsers] = await db.query(
+               `SELECT employee_id, user_id, email, full_name FROM EMPLOYEE WHERE employee_id IN (?)`,
+               [allEmpIds]
+             );
+             for (const eu of empUsers) {
+               const isManager = head_user_id && eu.employee_id === Number(head_user_id);
+               const isLeader = project_leader_id && eu.employee_id === Number(project_leader_id);
+               const roleLabel = isManager ? 'Project Manager' : (isLeader ? 'Project Leader' : 'Team Member');
+
+               if (eu.user_id && !notifiedUserIds.has(eu.user_id)) {
+                 notifiedUserIds.add(eu.user_id);
+                 await sendNotification({
+                   companyId: companyId,
+                   title: isManager
+                     ? 'New Project Assigned as Manager 🚀'
+                     : (isLeader ? 'New Project Assigned as Leader 🚀' : 'Added to Project 🚀'),
+                   message: `You have been assigned to project "${project_name}" (${project_code}) as ${roleLabel}.`,
+                   type: 'PROJECT_ASSIGNED',
+                   referenceId: projectId,
+                   targetUserId: eu.user_id
+                 });
+               }
+
+               if (eu.email && !notifiedEmails.has(eu.email.toLowerCase())) {
+                 notifiedEmails.add(eu.email.toLowerCase());
+                 sendEmail({
+                   to: eu.email,
+                   subject: `ERP - Assigned to Project: ${project_name}`,
+                   text: `Hi ${eu.full_name || 'Employee'}, you have been assigned to project "${project_name}" (${project_code}) as ${roleLabel}.`,
+                   html: `
+                     <div style="font-family: Arial, sans-serif; padding: 16px;">
+                       <h2>New Project Assigned 🚀</h2>
+                       <p>Hi ${eu.full_name || 'Employee'},</p>
+                       <p>You have been assigned to project <b>${project_name}</b> (${project_code}) as <b>${roleLabel}</b>.</p>
+                     </div>
+                   `,
+                 }).catch(() => {});
+               }
+             }
+           }
     } catch (notifErr) {
       console.warn('Project notification error:', notifErr.message);
     }
@@ -434,6 +453,36 @@ exports.createProjectTask = async (req, res) => {
         }
       }
     }
+
+    try {
+      const [projRows] = await db.query(
+        'SELECT project_name FROM PROJECT WHERE project_id = ? LIMIT 1',
+        [id]
+      );
+      const projectName = projRows.length > 0 ? projRows[0].project_name : '';
+      const [empRows] = await db.query(
+        'SELECT email, full_name FROM EMPLOYEE WHERE employee_id = ? LIMIT 1',
+        [assigned_to]
+      );
+      if (empRows.length > 0 && empRows[0].email) {
+        sendEmail({
+          to: empRows[0].email,
+          subject: projectName
+            ? `ERP - New Task Assigned: ${title} (${projectName})`
+            : `ERP - New Task Assigned: ${title}`,
+          text: `Hi ${empRows[0].full_name || 'Employee'}, ${projectName ? `Project: ${projectName} | ` : ''}Task: "${title}" (Priority: ${priority || 'MEDIUM'}${due_date ? ', Due: ' + due_date : ''}).`,
+          html: `
+            <div style="font-family: Arial, sans-serif; padding: 16px;">
+              <h2>New Task Assigned 📋</h2>
+              <p>Hi ${empRows[0].full_name || 'Employee'},</p>
+              ${projectName ? `<p><b>Project:</b> ${projectName}</p>` : ''}
+              <p><b>Task:</b> ${title}</p>
+              <p><b>Priority:</b> ${priority || 'MEDIUM'}${due_date ? ` &nbsp;|&nbsp; <b>Due Date:</b> ${due_date}` : ''}</p>
+            </div>
+          `,
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     return res.status(201).json({
       success: true,
@@ -812,5 +861,168 @@ exports.deleteProjectMaterial = async (req, res) => {
     return res.status(200).json({ success: true, message: 'Component successfully removed!' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
+  }
+};
+function buildDueDateFilter(col, year, monthNum) {
+  if (monthNum) {
+    return {
+      sql: ` AND ${col} IS NOT NULL AND YEAR(${col}) = ? AND MONTH(${col}) = ?`,
+      params: [year, monthNum],
+    };
+  }
+  return {
+    sql: ` AND ${col} IS NOT NULL AND YEAR(${col}) = ?`,
+    params: [year],
+  };
+}
+
+// 12. EMPLOYEE REPORT LIST (Employees + Department + Projects count filtered by Year/Month on target_end_date)
+exports.getEmployeeProjectReport = async (req, res) => {
+  try {
+    const companyId = resolveCompanyId(req) || 1;
+    const now = new Date();
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+    const rawMonth = String(req.query.month ?? (now.getMonth() + 1)).trim().toLowerCase();
+    const monthNum = rawMonth === 'all' ? null : (parseInt(rawMonth, 10) || (now.getMonth() + 1));
+    const projFilter = buildDueDateFilter('p.created_at', year, monthNum);
+
+    const [rows] = await db.query(
+      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation,
+              COALESCE(NULLIF(TRIM(e.role), ''), r.name, e.designation, 'Employee') AS role_name,
+              d.name AS department_name,
+              (
+                SELECT COUNT(DISTINCT p.project_id)
+                FROM project p
+                LEFT JOIN project_member pm ON pm.project_id = p.project_id
+                LEFT JOIN task pt ON pt.project_id = p.project_id
+                LEFT JOIN task_assignees pta ON pta.task_id = pt.task_id
+                WHERE p.company_id = e.company_id
+                  ${projFilter.sql}
+                  AND (
+                    p.head_user_id = e.employee_id
+                    OR p.project_leader_id = e.employee_id
+                    OR pm.employee_id = e.employee_id
+                    OR pt.assigned_to = e.employee_id
+                    OR pta.employee_id = e.employee_id
+                  )
+              ) AS projects_count
+       FROM EMPLOYEE e
+       LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+       LEFT JOIN USER u ON e.user_id = u.user_id
+       LEFT JOIN ROLE r ON u.role_id = r.role_id
+       WHERE e.company_id = ? AND LOWER(COALESCE(e.status, 'active')) = 'active'
+       ORDER BY projects_count DESC, e.full_name ASC`,
+      [...projFilter.params, companyId]
+    );
+    return res.status(200).json({ success: true, data: rows });
+  } catch (err) {
+    console.error('getEmployeeProjectReport error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to load employee report.' });
+  }
+};
+
+// 13. EMPLOYEE REPORT DETAIL (Tasks + Projects counts for 1 employee filtered by Year/Month on due date)
+exports.getEmployeeReportDetails = async (req, res) => {
+  try {
+    const companyId = resolveCompanyId(req) || 1;
+    const empId = parseInt(req.params.employeeId, 10);
+    if (!empId) {
+      return res.status(400).json({ success: false, message: 'Valid employeeId is required.' });
+    }
+
+    const now = new Date();
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+    const rawMonth = String(req.query.month ?? (now.getMonth() + 1)).trim().toLowerCase();
+    const monthNum = rawMonth === 'all' ? null : (parseInt(rawMonth, 10) || (now.getMonth() + 1));
+
+    const [empRows] = await db.query(
+      `SELECT e.employee_id, e.emp_code, e.full_name, e.designation,
+              COALESCE(NULLIF(TRIM(e.role), ''), r.name, e.designation, 'Employee') AS role_name,
+              d.name AS department_name
+       FROM EMPLOYEE e
+       LEFT JOIN DEPARTMENT d ON e.department_id = d.department_id
+       LEFT JOIN USER u ON e.user_id = u.user_id
+       LEFT JOIN ROLE r ON u.role_id = r.role_id
+       WHERE e.employee_id = ? AND e.company_id = ?
+       LIMIT 1`,
+      [empId, companyId]
+    );
+    if (empRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Employee not found.' });
+    }
+
+    const taskFilter = buildDueDateFilter('t.created_at', year, monthNum);
+    const [taskRows] = await db.query(
+      `SELECT DISTINCT t.task_id, UPPER(TRIM(COALESCE(t.status, 'TODO'))) AS status,
+              DATE(t.due_date) AS due_d
+       FROM task t
+       LEFT JOIN task_assignees ta ON ta.task_id = t.task_id
+       WHERE t.company_id = ?
+         AND COALESCE(t.is_private, 0) = 0
+         AND (t.assigned_to = ? OR ta.employee_id = ?)
+         ${taskFilter.sql}`,
+      [companyId, empId, empId, ...taskFilter.params]
+    );
+
+    const today = new Date().toISOString().slice(0, 10);
+    const tasks = { in_progress: 0, for_review: 0, done: 0, overdue: 0 };
+    for (const t of taskRows) {
+      const st = t.status || 'TODO';
+      const isDone = st === 'DONE' || st === 'COMPLETED' || st === 'COMPLETE';
+      if (isDone) tasks.done++;
+      else if (st === 'REVIEW' || st === 'IN_REVIEW' || st === 'FOR_REVIEW') tasks.for_review++;
+      else tasks.in_progress++; // TODO + IN_PROGRESS
+
+      const dueStr = t.due_d ? new Date(t.due_d).toISOString().slice(0, 10) : null;
+      if (!isDone && dueStr && dueStr < today) {
+        tasks.overdue++;
+      }
+    }
+    
+    const projFilter = buildDueDateFilter('p.created_at', year, monthNum);
+    const [projRows] = await db.query(
+      `SELECT DISTINCT p.project_id, UPPER(TRIM(COALESCE(p.status, 'ACTIVE'))) AS status,
+              DATE(p.target_end_date) AS due_d
+       FROM project p
+       LEFT JOIN project_member pm ON pm.project_id = p.project_id
+       LEFT JOIN task pt ON pt.project_id = p.project_id
+       LEFT JOIN task_assignees pta ON pta.task_id = pt.task_id
+       WHERE p.company_id = ?
+         ${projFilter.sql}
+         AND (
+           p.head_user_id = ?
+           OR p.project_leader_id = ?
+           OR pm.employee_id = ?
+           OR pt.assigned_to = ?
+           OR pta.employee_id = ?
+         )`,
+      [companyId, ...projFilter.params, empId, empId, empId, empId, empId]
+    );
+
+    const projects = { planning: 0, on_hold: 0, completed: 0, overdue: 0 };
+    for (const p of projRows) {
+      const st = p.status || 'ACTIVE';
+      const isDone = st === 'COMPLETED' || st === 'COMPLETE' || st === 'DONE';
+      if (isDone) projects.completed++;
+      else if (st === 'ON HOLD' || st === 'ON_HOLD' || st === 'ONHOLD') projects.on_hold++;
+      else if (st === 'PLANNING' || st === 'ACTIVE') projects.planning++;
+
+      const dueStr = p.due_d ? new Date(p.due_d).toISOString().slice(0, 10) : null;
+      if (!isDone && st !== 'ARCHIVED' && dueStr && dueStr < today) {
+        projects.overdue++;
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        employee: empRows[0],
+        tasks,
+        projects,
+      },
+    });
+  } catch (err) {
+    console.error('getEmployeeReportDetails error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to load employee report details.' });
   }
 };

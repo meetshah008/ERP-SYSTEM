@@ -1,5 +1,6 @@
 const db = require('../../config/db');
 const jwt = require('jsonwebtoken');
+const { sendEmail } = require('../../utils/email_service');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
 const { effectivePermissions } = require('../../utils/auth');
 const {
@@ -148,8 +149,17 @@ exports.createTask = async (req, res) => {
 
         // Notification to assigned employees
         if (assigneeList.length > 0) {
+          let projectName = '';
+          if (project_id) {
+            const [pRows] = await db.query(
+              'SELECT project_name FROM PROJECT WHERE project_id = ? LIMIT 1',
+              [project_id]
+            );
+            if (pRows.length > 0) projectName = pRows[0].project_name || '';
+          }
+
           const [empUsers] = await db.query(
-            `SELECT employee_id, user_id FROM EMPLOYEE WHERE employee_id IN (?)`,
+            `SELECT employee_id, user_id, email, full_name FROM EMPLOYEE WHERE employee_id IN (?)`,
             [assigneeList]
           );
           for (const eu of empUsers) {
@@ -162,6 +172,24 @@ exports.createTask = async (req, res) => {
                 referenceId: taskId,
                 targetUserId: eu.user_id
               });
+            }
+            if (eu.email) {
+              sendEmail({
+                to: eu.email,
+                subject: projectName
+                  ? `ERP - New Task Assigned: ${title} (${projectName})`
+                  : `ERP - New Task Assigned: ${title}`,
+                text: `Hi ${eu.full_name || 'Employee'}, ${projectName ? `Project: ${projectName} | ` : ''}Task: "${title}" (Priority: ${priority || 'MEDIUM'}${due_date ? ', Due: ' + due_date : ''}).`,
+                html: `
+                  <div style="font-family: Arial, sans-serif; padding: 16px;">
+                    <h2>New Task Assigned 📋</h2>
+                    <p>Hi ${eu.full_name || 'Employee'},</p>
+                    ${projectName ? `<p><b>Project:</b> ${projectName}</p>` : ''}
+                    <p><b>Task:</b> ${title}</p>
+                    <p><b>Priority:</b> ${priority || 'MEDIUM'}${due_date ? ` &nbsp;|&nbsp; <b>Due Date:</b> ${due_date}` : ''}</p>
+                  </div>
+                `,
+              }).catch(() => {});
             }
           }
         }

@@ -7,6 +7,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/utils/email_validator.dart';
 import '../../core/utils/phone_country_codes.dart';
 import '../../core/widgets/botanical_background.dart';
+import '../../core/network/session_manager.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/erp_form_dialog.dart';
 
@@ -90,10 +91,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       phoneLengthErrorMessage(_selectedPhoneCountryCode);
 
   // ================= 3. LEAVES POLICY & SALARY DEDUCTIONS =================
-  final _casualLeaveController = TextEditingController(text: '12');
-  final _sickLeaveController = TextEditingController(text: '8');
-  final _paidLeaveController = TextEditingController(text: '15');
-  final _unpaidLimitController = TextEditingController(text: '10');
+  final _casualLeaveController = TextEditingController(text: '0');
+  final _sickLeaveController = TextEditingController(text: '0');
+  final _paidLeaveController = TextEditingController(text: '18');
+  // final _unpaidLimitController = TextEditingController(text: '10'); // unpaid leave limit disabled
   final _unpaidDeductionController = TextEditingController(text: '1166.67');
 
   // ================= 4. SALARY TEMPLATE (STEP 4) =================
@@ -142,6 +143,14 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
   }
 
   Future<void> _fetchSalaryTemplates() async {
+    final perms = await SessionManager.getPermissions();
+    final canViewTemplates = perms['salary_templates_manage'] == true ||
+        perms['salary_calc_view'] == true ||
+        perms['finance_view_reports'] == true ||
+        perms['finance_manage_accounts'] == true;
+    if (!canViewTemplates) return;
+
+    setState(() => _loadingTemplates = true);
     setState(() => _loadingTemplates = true);
     try {
       final res = await ApiClient.get(
@@ -189,7 +198,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
     _casualLeaveController.dispose();
     _sickLeaveController.dispose();
     _paidLeaveController.dispose();
-    _unpaidLimitController.dispose();
+    // _unpaidLimitController.dispose(); // unpaid leave limit disabled
     _unpaidDeductionController.dispose();
 
     _loginEmailController.dispose();
@@ -514,13 +523,13 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
 
         // 3. Leaves & Deductions
         'leave_balance_casual': int.tryParse(
-            _casualLeaveController.text.trim()) ?? 12,
+            _casualLeaveController.text.trim()) ?? 0,
         'leave_balance_sick': int.tryParse(_sickLeaveController.text.trim()) ??
-            8,
+            0,
         'leave_balance_paid': int.tryParse(_paidLeaveController.text.trim()) ??
-            15,
-        'unpaid_leave_limit': int.tryParse(
-            _unpaidLimitController.text.trim()) ?? 10,
+            18,
+        // 'unpaid_leave_limit': int.tryParse( // unpaid leave limit disabled
+        //     _unpaidLimitController.text.trim()) ?? 10,
         'unpaid_leave_per_day_deduction': double.tryParse(
             _unpaidDeductionController.text.trim()) ?? 0.0,
 
@@ -1741,6 +1750,11 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
           'keys': ['tasks_review', 'tasks_approve'],
           'label': 'Review & Approve Tasks',
           'desc': 'Review submitted tasks and approve or reject them',
+        },
+        {
+          'key': 'employee_report',
+          'label': 'Employee Report',
+          'desc': 'View project & general task report for all employees',
         },
       ],
       'Inventory & Manufacturing': [

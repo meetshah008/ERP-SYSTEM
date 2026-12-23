@@ -616,12 +616,12 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                           orElse: () => null,
                         );
 
-                        final casual = selectedEmp != null ? (selectedEmp['leave_balance_casual'] ?? 12) : 12;
-                        final sick = selectedEmp != null ? (selectedEmp['leave_balance_sick'] ?? 8) : 8;
-                        final paid = selectedEmp != null ? (selectedEmp['leave_balance_paid'] ?? 15) : 15;
-                        final totalPaidLeft = (casual is int ? casual : int.tryParse(casual.toString()) ?? 12) +
-                                              (sick is int ? sick : int.tryParse(sick.toString()) ?? 8) +
-                                              (paid is int ? paid : int.tryParse(paid.toString()) ?? 15);
+                        final casual = selectedEmp != null ? (selectedEmp['leave_balance_casual'] ?? 0) : 0;
+                        final sick = selectedEmp != null ? (selectedEmp['leave_balance_sick'] ?? 0) : 0;
+                        final paid = selectedEmp != null ? (selectedEmp['leave_balance_paid'] ?? 18) : 18;
+                        final totalPaidLeft = (casual is int ? casual : int.tryParse(casual.toString()) ?? 0) +
+                                              (sick is int ? sick : int.tryParse(sick.toString()) ?? 0) +
+                                              (paid is int ? paid : int.tryParse(paid.toString()) ?? 18);
 
                         double rate = 1166.67;
                         if (selectedEmp != null && selectedEmp['unpaid_leave_per_day_deduction'] != null) {

@@ -2560,17 +2560,17 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                     ),
                   ),
                 ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    'Monthly gross',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: textSub,
-                    ),
-                  ),
-                ),
+                // Expanded(
+                //   flex: 2,
+                //   child: Text(
+                //     'Monthly gross',
+                //     style: TextStyle(
+                //       fontSize: 12.5,
+                //       fontWeight: FontWeight.w600,
+                //       color: textSub,
+                //     ),
+                //   ),
+                // ),
                 if (_canManageStaff)
                   SizedBox(
                     width: 156,
@@ -2769,17 +2769,17 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                         ),
                       ),
                       // Monthly Gross
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          salaryText,
-                          style: TextStyle(
-                            color: textTitle,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                      // Expanded(
+                      //   flex: 2,
+                      //   child: Text(
+                      //     salaryText,
+                      //     style: TextStyle(
+                      //       color: textTitle,
+                      //       fontSize: 13.5,
+                      //       fontWeight: FontWeight.w600,
+                      //     ),
+                      //   ),
+                      // ),
                       // 3 Action Icons
                       if (_canManageStaff)
                         SizedBox(

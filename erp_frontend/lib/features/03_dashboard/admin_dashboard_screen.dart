@@ -22,6 +22,7 @@ import '../../core/widgets/mobile_carousel.dart';
 import '../05_tasks/project_tasks_screen.dart';
 import '../05_tasks/project_edit_screen.dart';
 import '../05_tasks/task_review_screen.dart';
+import '../05_tasks/employee_report_screen.dart';
 import '../04_hr_module/employee_details_screen.dart';
 import '../04_hr_module/salary_increment_screen.dart';
 import '../04_hr_module/departments_screen.dart';
@@ -1916,7 +1917,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         _hasPermission('tasks_create_assign') ||
                         _hasPermission('tasks_review') ||
                         _hasPermission('tasks_approve') ||
-                        _hasPermission('tasks_create_self'))
+                        _hasPermission('tasks_create_self') ||
+                        _hasPermission('employee_report'))
+
                       _buildExpandableNavGroup(
                         icon: Icons.assignment_outlined,
                         title: 'Projects & Tasks',
@@ -1927,7 +1930,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               Icons.view_kanban_outlined,
                               'Projects & Tasks',
                               isSelected: _selectedMenu == 'Projects & Tasks' &&
-                                  _selectedSubMenu != 'Task Review',
+                                  _selectedSubMenu != 'Task Review' &&
+                                  _selectedSubMenu != 'Employee Report',
                               onTap: () => _openWorkspaceModule('Projects & Tasks'),
                             ),
                           if (widget.role != 'Super Admin' &&
@@ -1960,6 +1964,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               onTap: () => _openWorkspaceModule(
                                 'Projects & Tasks',
                                 subMenu: 'Task Review',
+                              ),
+                            ),
+                          if (_hasPermission('employee_report'))
+                            _buildSubNavItem(
+                              Icons.assessment_outlined,
+                              'Employee Report',
+                              isSelected: (_selectedMenu == 'Projects & Tasks' &&
+                                      _selectedSubMenu == 'Employee Report') ||
+                                  _selectedMenu == 'Employee Report',
+                              onTap: () => _openWorkspaceModule(
+                                'Projects & Tasks',
+                                subMenu: 'Employee Report',
                               ),
                             ),
                         ],
@@ -2342,8 +2358,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (_selectedMenu == 'Accounts & Finance' ||
         _selectedMenu == 'Requests' ||
         _selectedMenu == 'Task Review' ||
+        _selectedMenu == 'Employee Report' ||
         _selectedMenu == 'My Expense Claims' ||
-        (_selectedMenu == 'Projects & Tasks' && _selectedSubMenu == 'Task Review') ||
+        (_selectedMenu == 'Projects & Tasks' &&
+            (_selectedSubMenu == 'Task Review' ||
+                _selectedSubMenu == 'Employee Report')) ||
         (_selectedMenu == 'HR & Employees' && _selectedSubMenu != null)) {
       return _buildSelectedTabContent(isDesktop);
     }
@@ -2426,12 +2445,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           }
           return TaskReviewScreen(onReviewChanged: _fetchNotifications);
         }
+        if (_selectedSubMenu == 'Employee Report') {
+          if (!_hasPermission('employee_report')) {
+            return _buildAccessDeniedView('Employee Report');
+          }
+          return const EmployeeReportScreen();
+        }
         if (!isDesktop) {
           final hasAnyProjectsAccess = _hasPermission('tasks_view') ||
               _hasPermission('tasks_create_assign') ||
               _hasPermission('tasks_create_self') ||
               _hasPermission('tasks_review') ||
-              _hasPermission('tasks_approve');
+              _hasPermission('tasks_approve') ||
+              _hasPermission('employee_report');
+
           if (!hasAnyProjectsAccess) {
             return _buildAccessDeniedView('Projects & Tasks');
           }
@@ -2449,6 +2476,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           return _buildAccessDeniedView('Task Review');
         }
         return TaskReviewScreen(onReviewChanged: _fetchNotifications);
+      case 'Employee Report':
+        if (!_hasPermission('employee_report')) {
+          return _buildAccessDeniedView('Employee Report');
+        }
+        return const EmployeeReportScreen();
       case 'General Tasks':
         if (!_hasPermission('tasks_view') &&
             !_hasPermission('tasks_view_all_general') &&
@@ -3760,6 +3792,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           onTap: () => _pushInWorkspace(
             TaskReviewScreen(onReviewChanged: _fetchNotifications),
           ),
+        ),
+      );
+    }
+    if (_hasPermission('employee_report')) {
+      tiles.add(
+        MobileActionTile(
+          label: 'Employee Report',
+          icon: Icons.assessment_outlined,
+          color: const Color(0xFF0F6F68),
+          isDark: isDark,
+          onTap: () => _pushInWorkspace(const EmployeeReportScreen()),
         ),
       );
     }
@@ -5897,6 +5940,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           onTap: () => _pushInWorkspace(
             TaskReviewScreen(onReviewChanged: _fetchNotifications),
           ),
+        ),
+      );
+    }
+    if (_hasPermission('employee_report')) {
+      tiles.add(
+        _buildMobileHrTile(
+          isDark: isDark,
+          title: 'Employee Report',
+          subtitle: 'Attendance, leaves, tasks & projects',
+          icon: Icons.assessment_outlined,
+          color: const Color(0xFF0F6F68),
+          onTap: () => _pushInWorkspace(const EmployeeReportScreen()),
         ),
       );
     }

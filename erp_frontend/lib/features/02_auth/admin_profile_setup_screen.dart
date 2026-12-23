@@ -38,9 +38,9 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
   final _deptCtrl = TextEditingController(text: 'Management');
   final _phoneCtrl = TextEditingController();
   final _salaryCtrl = TextEditingController(text: '0');
-  final _casualCtrl = TextEditingController(text: '12');
-  final _sickCtrl = TextEditingController(text: '8');
-  final _paidCtrl = TextEditingController(text: '15');
+  final _casualCtrl = TextEditingController(text: '0');
+  final _sickCtrl = TextEditingController(text: '0');
+  final _paidCtrl = TextEditingController(text: '18');
 
   DateTime _joinDate = DateTime.now();
   String _selectedPhoneCountryCode = '+91';
@@ -104,9 +104,9 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
           'salary_base': double.tryParse(_salaryCtrl.text.trim()) ?? 0,
           'weekly_off': _weeklyOff,
           'employment_type': _employmentType,
-          'leave_balance_casual': int.tryParse(_casualCtrl.text.trim()) ?? 12,
-          'leave_balance_sick': int.tryParse(_sickCtrl.text.trim()) ?? 8,
-          'leave_balance_paid': int.tryParse(_paidCtrl.text.trim()) ?? 15,
+          'leave_balance_casual': int.tryParse(_casualCtrl.text.trim()) ?? 0,
+          'leave_balance_sick': int.tryParse(_sickCtrl.text.trim()) ?? 0,
+          'leave_balance_paid': int.tryParse(_paidCtrl.text.trim()) ?? 18,
         }),
       );
 

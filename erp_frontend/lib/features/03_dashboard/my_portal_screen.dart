@@ -75,14 +75,14 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
   final TextEditingController _whyController = TextEditingController();
 
   Map<String, dynamic> _leaveBalance = {
-    'casual_left': 12,
-    'casual_total': 12,
-    'sick_left': 8,
-    'sick_total': 8,
-    'paid_left': 15,
-    'paid_total': 15,
+    'casual_left': 0,
+    'casual_total': 0,
+    'sick_left': 0,
+    'sick_total': 0,
+    'paid_left': 18,
+    'paid_total': 18,
     'unpaid_taken': 0,
-    'unpaid_limit': 10,
+    // 'unpaid_limit': 10, // unpaid leave limit disabled
   };
 
   Map<String, dynamic> _work = {
@@ -117,19 +117,19 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
     final p = widget.initialProfile;
     if (p == null) return;
     _profile = Map<String, dynamic>.from(p);
-    final casual = int.tryParse(p['leave_balance_casual']?.toString() ?? '') ?? 12;
-    final sick = int.tryParse(p['leave_balance_sick']?.toString() ?? '') ?? 8;
-    final paid = int.tryParse(p['leave_balance_paid']?.toString() ?? '') ?? 15;
-    final unpaidLimit = int.tryParse(p['unpaid_leave_limit']?.toString() ?? '') ?? 10;
+    final casual = int.tryParse(p['leave_balance_casual']?.toString() ?? '') ?? 0;
+    final sick = int.tryParse(p['leave_balance_sick']?.toString() ?? '') ?? 0;
+    final paid = int.tryParse(p['leave_balance_paid']?.toString() ?? '') ?? 18;
+    // final unpaidLimit = int.tryParse(p['unpaid_leave_limit']?.toString() ?? '') ?? 10; // unpaid leave limit disabled
     _leaveBalance = {
       'casual_left': casual,
-      'casual_total': math.max(12, casual),
+      'casual_total': math.max(0, casual),
       'sick_left': sick,
-      'sick_total': math.max(8, sick),
+      'sick_total': math.max(0, sick),
       'paid_left': paid,
-      'paid_total': math.max(15, paid),
+      'paid_total': math.max(18, paid),
       'unpaid_taken': 0,
-      'unpaid_limit': unpaidLimit,
+      // 'unpaid_limit': unpaidLimit, // unpaid leave limit disabled
     };
   }
 
@@ -533,17 +533,17 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
       },
       {
         'label': 'Paid / annual',
-        'val': _leaveBalance['paid_left'] ?? 15,
-        'max': _leaveBalance['paid_total'] ?? 15,
+        'val': _leaveBalance['paid_left'] ?? 18,
+        'max': _leaveBalance['paid_total'] ?? 18,
         'color': _em,
-        'sub': 'of ${_leaveBalance['paid_total'] ?? 15} days left',
+        'sub': 'of ${_leaveBalance['paid_total'] ?? 18} days left',
       },
       {
         'label': 'Unpaid taken',
         'val': _leaveBalance['unpaid_taken'] ?? 0,
-        'max': _leaveBalance['unpaid_limit'] ?? 10,
+        'max': 30,
         'color': _red,
-        'sub': 'of ${_leaveBalance['unpaid_limit'] ?? 10} allowed',
+        'sub': 'days unpaid',
       },
     ];
 

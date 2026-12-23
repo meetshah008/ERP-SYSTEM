@@ -2,6 +2,7 @@ const db = require('../../config/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { getDefaultPermissions } = require('../../utils/permissions');
+const { sendEmail } = require('../../utils/email_service');
 const { getEmailValidationError } = require('../../utils/email_validator');
 
 // 1. REGISTER COMPANY (First-Time Setup Wizard)
@@ -326,9 +327,9 @@ exports.completeAdminProfile = async (req, res) => {
     const cleanDesig = (designation && String(designation).trim()) ? String(designation).trim() : 'System Administrator';
     const cleanSalary = salary_base !== undefined && salary_base !== '' && salary_base !== null ? parseFloat(salary_base) : 0;
     const cleanJoinDate = join_date || new Date().toISOString().split('T')[0];
-    const cleanCasual = leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual, 10) : 12;
-    const cleanSick = leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick, 10) : 8;
-    const cleanPaid = leave_balance_paid !== undefined && leave_balance_paid !== '' ? parseInt(leave_balance_paid, 10) : 15;
+    const cleanCasual = leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual, 10) : 0;
+    const cleanSick = leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick, 10) : 0;
+    const cleanPaid = leave_balance_paid !== undefined && leave_balance_paid !== '' ? parseInt(leave_balance_paid, 10) : 18;
     const perDayDeduction = cleanSalary > 0 ? Number((cleanSalary / 30).toFixed(2)) : 0;
 
     let employeeId;
@@ -410,4 +411,114 @@ exports.completeAdminProfile = async (req, res) => {
     console.error('completeAdminProfile error:', error);
     return res.status(500).json({ success: false, message: 'Failed to save admin profile.', error: error.message });
   }
-};
+  };
+  async function ensurePasswordResetOtpTable() {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS PASSWORD_RESET_OTP (
+        otp_id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        otp_code VARCHAR(10) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        used TINYINT(1) DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+  }
+
+  // 4. FORGOT PASSWORD (SEND 6-DIGIT OTP)
+  exports.forgotPassword = async (req, res) => {
+    try {
+      const { email } = req.body || {};
+      if (!email || !String(email).trim()) {
+        return res.status(400).json({ success: false, message: 'Email is required.' });
+      }
+      const emailErr = getEmailValidationError(email);
+      if (emailErr) {
+        return res.status(400).json({ success: false, message: emailErr });
+      }
+
+      const cleanEmail = String(email).trim();
+      const [users] = await db.query(
+        'SELECT user_id, email, is_active FROM USER WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [cleanEmail]
+      );
+      if (users.length === 0) {
+        return res.status(404).json({ success: false, message: 'No account found with this email.' });
+      }
+      const user = users[0];
+      if (!user.is_active) {
+        return res.status(403).json({ success: false, message: 'This account has been deactivated.' });
+      }
+
+      await ensurePasswordResetOtpTable();
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+
+      await db.query('UPDATE PASSWORD_RESET_OTP SET used = 1 WHERE LOWER(email) = LOWER(?)', [user.email]);
+      await db.query(
+        `INSERT INTO PASSWORD_RESET_OTP (user_id, email, otp_code, expires_at)
+         VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
+        [user.user_id, user.email, otp]
+      );
+
+      const mailRes = await sendEmail({
+        to: user.email,
+        subject: 'ERP - Password Reset OTP',
+        skipQueue: true,
+        text: `Your password reset OTP is ${otp}. It is valid for 15 minutes.`,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 16px;">
+            <h2>Password Reset Request</h2>
+            <p>Use the OTP below to reset your ERP password:</p>
+            <h1 style="letter-spacing: 4px; color: #059669;">${otp}</h1>
+            <p>This OTP is valid for <b>15 minutes</b>.</p>
+          </div>
+        `,
+      });
+
+      if (!mailRes.sent) {
+        return res.status(500).json({ success: false, message: `Failed to send email: ${mailRes.reason}` });
+      }
+
+      return res.status(200).json({ success: true, message: 'OTP sent to your email.' });
+    } catch (err) {
+      console.error('forgotPassword error:', err);
+      return res.status(500).json({ success: false, message: 'Failed to process forgot password.' });
+    }
+  };
+
+  // 5. RESET PASSWORD (VERIFY OTP & UPDATE PASSWORD)
+  exports.resetPassword = async (req, res) => {
+    try {
+      const { email, otp, new_password } = req.body || {};
+      if (!email || !otp || !new_password) {
+        return res.status(400).json({ success: false, message: 'Email, OTP, and new password are required.' });
+      }
+      if (String(new_password).trim().length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+      }
+
+      await ensurePasswordResetOtpTable();
+      const [rows] = await db.query(
+        `SELECT otp_id, user_id
+         FROM PASSWORD_RESET_OTP
+         WHERE LOWER(email) = LOWER(?) AND otp_code = ? AND used = 0 AND expires_at >= NOW()
+         ORDER BY otp_id DESC LIMIT 1`,
+        [String(email).trim(), String(otp).trim()]
+      );
+
+      if (rows.length === 0) {
+        return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
+      }
+
+      const hashed = await bcrypt.hash(String(new_password).trim(), 10);
+      await db.query('UPDATE USER SET password_hash = ? WHERE user_id = ?', [hashed, rows[0].user_id]);
+      await db.query('UPDATE PASSWORD_RESET_OTP SET used = 1 WHERE otp_id = ?', [rows[0].otp_id]);
+
+      return res.status(200).json({ success: true, message: 'Password reset successful! Please login.' });
+    } catch (err) {
+      console.error('resetPassword error:', err);
+      return res.status(500).json({ success: false, message: 'Failed to reset password.' });
+    }
+  };
+

@@ -1,3 +1,4 @@
+const { sendEmail } = require('../../utils/email_service');
 const db = require('../../config/db');
 const xlsx = require('xlsx');
 const jwt = require('jsonwebtoken');
@@ -122,7 +123,7 @@ exports.addEmployee = async (req, res) => {
       leave_balance_casual,
       leave_balance_sick,
       leave_balance_paid,
-      unpaid_leave_limit,
+      // unpaid_leave_limit, // unpaid leave limit disabled
       unpaid_leave_per_day_deduction,
       manager_module,
       reporting_manager_id,
@@ -209,9 +210,9 @@ exports.addEmployee = async (req, res) => {
       "ALTER TABLE EMPLOYEE ADD COLUMN employment_type VARCHAR(50) DEFAULT 'Permanent'",
       "ALTER TABLE EMPLOYEE ADD COLUMN weekly_off VARCHAR(50) DEFAULT 'Sunday'",
       "ALTER TABLE EMPLOYEE ADD COLUMN salary_base DECIMAL(12,2) DEFAULT 35000.00",
-      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_casual INT DEFAULT 12",
-      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_sick INT DEFAULT 8",
-      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_paid INT DEFAULT 15",
+      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_casual INT DEFAULT 0",
+      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_sick INT DEFAULT 0",
+      "ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_paid INT DEFAULT 18",
       "ALTER TABLE EMPLOYEE ADD COLUMN role VARCHAR(50) DEFAULT 'Employee'",
       "ALTER TABLE EMPLOYEE ADD COLUMN age INT NULL",
       "ALTER TABLE EMPLOYEE ADD COLUMN gender VARCHAR(20) DEFAULT 'Male'",
@@ -222,7 +223,7 @@ exports.addEmployee = async (req, res) => {
       "ALTER TABLE EMPLOYEE ADD COLUMN aadhar_number VARCHAR(30) NULL",
       "ALTER TABLE EMPLOYEE ADD COLUMN pan_number VARCHAR(30) NULL",
       "ALTER TABLE EMPLOYEE ADD COLUMN emergency_contact VARCHAR(50) NULL",
-      "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_limit INT DEFAULT 10",
+      // "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_limit INT DEFAULT 10", // unpaid leave limit disabled
       "ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00",
       "ALTER TABLE EMPLOYEE ADD COLUMN reporting_manager_id INT NULL"
     ];
@@ -284,8 +285,8 @@ exports.addEmployee = async (req, res) => {
        (company_id, branch_id, department_id, reporting_manager_id, emp_code, full_name, designation, role, phone, email, join_date, status,
         employment_type, weekly_off, salary_base,
         age, gender, dob, city, state, address, aadhar_number, pan_number, bank_name, bank_account_no, bank_ifsc, emergency_contact,
-        leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_limit, unpaid_leave_per_day_deduction)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        leave_balance_casual, leave_balance_sick, leave_balance_paid, unpaid_leave_per_day_deduction)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         effCompanyId,
         effBranchId,
@@ -314,10 +315,10 @@ exports.addEmployee = async (req, res) => {
         bank_account_no || null,
         bank_ifsc ? String(bank_ifsc).trim().toUpperCase() : null,
         emergency_contact || null,
-        leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual) : 12,
-        leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick) : 8,
-        leave_balance_paid !== undefined && leave_balance_paid !== '' ? parseInt(leave_balance_paid) : 15,
-        unpaid_leave_limit !== undefined && unpaid_leave_limit !== '' ? parseInt(unpaid_leave_limit) : 10,
+        leave_balance_casual !== undefined && leave_balance_casual !== '' ? parseInt(leave_balance_casual) : 0,
+        leave_balance_sick !== undefined && leave_balance_sick !== '' ? parseInt(leave_balance_sick) : 0,
+        leave_balance_paid !== undefined && leave_balance_paid !== '' ? parseInt(leave_balance_paid) : 18,
+//        unpaid_leave_limit !== undefined && unpaid_leave_limit !== '' ? parseInt(unpaid_leave_limit) : 10,
         calculatedPerDayDeduction
       ]
     );
@@ -469,7 +470,7 @@ exports.getEmployees = async (req, res) => {
     try {
       const [rows] = await db.query(
         `SELECT e.employee_id, e.user_id, e.emp_code, e.biometric_emp_code, e.full_name, e.designation, e.status,
-                e.phone, e.email, e.exit_date, e.exit_reason, e.department_id, e.hr_category_id, e.branch_id, e.company_id,
+                e.phone, e.email, e.exit_date, e.exit_reason, e.department_id,  e.hr_category_id, e.branch_id, e.company_id,
                 e.reporting_manager_id,
                 mgr.full_name AS reporting_manager_name,
                 mgr.emp_code AS reporting_manager_code,
@@ -1082,10 +1083,10 @@ exports.applyLeave = async (req, res) => {
     const [empRows] = await db.query(
       `SELECT employee_id, company_id, full_name, emp_code, user_id, salary_base,
               reporting_manager_id,
-              COALESCE(leave_balance_casual, 12) AS leave_balance_casual,
-              COALESCE(leave_balance_sick, 8) AS leave_balance_sick,
-              COALESCE(leave_balance_paid, 15) AS leave_balance_paid,
-              COALESCE(unpaid_leave_limit, 10) AS unpaid_leave_limit,
+              COALESCE(leave_balance_casual, 0) AS leave_balance_casual,
+              COALESCE(leave_balance_sick, 0) AS leave_balance_sick,
+              COALESCE(leave_balance_paid, 18) AS leave_balance_paid,
+--             COALESCE(unpaid_leave_limit, 10) AS unpaid_leave_limit,
               COALESCE(unpaid_leave_per_day_deduction, 0.00) AS unpaid_leave_per_day_deduction
        FROM EMPLOYEE WHERE employee_id = ?`,
       [employee_id]
@@ -1223,19 +1224,19 @@ exports.getLeaves = async (req, res) => {
       } catch (_) {}
     }
     try {
-      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_casual INT DEFAULT 12");
-      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_sick INT DEFAULT 8");
-      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_paid INT DEFAULT 15");
-      await db.query("ALTER TABLE employee ADD COLUMN unpaid_leave_limit INT DEFAULT 10");
+      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_casual INT DEFAULT 0");
+      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_sick INT DEFAULT 0");
+      await db.query("ALTER TABLE employee ADD COLUMN leave_balance_paid INT DEFAULT 18");
+//      await db.query("ALTER TABLE employee ADD COLUMN unpaid_leave_limit INT DEFAULT 10");
       await db.query("ALTER TABLE employee ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00");
       await db.query("ALTER TABLE employee ADD COLUMN unpaid_leaves_taken INT DEFAULT 0");
       await db.query("ALTER TABLE employee ADD COLUMN total_leave_deduction DECIMAL(12,2) DEFAULT 0.00");
     } catch (_) {
       try {
-        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_casual INT DEFAULT 12");
-        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_sick INT DEFAULT 8");
-        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_paid INT DEFAULT 15");
-        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_limit INT DEFAULT 10");
+        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_casual INT DEFAULT 0");
+        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_sick INT DEFAULT 0");
+        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN leave_balance_paid INT DEFAULT 18");
+//        await db.query("ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_limit INT DEFAULT 10");
         await db.query("ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leave_per_day_deduction DECIMAL(12,2) DEFAULT 0.00");
         await db.query("ALTER TABLE EMPLOYEE ADD COLUMN unpaid_leaves_taken INT DEFAULT 0");
         await db.query("ALTER TABLE EMPLOYEE ADD COLUMN total_leave_deduction DECIMAL(12,2) DEFAULT 0.00");
@@ -1253,9 +1254,9 @@ exports.getLeaves = async (req, res) => {
               COALESCE(l.deduction_amount, 0.00) as deduction_amount,
               e.emp_code, e.full_name, e.designation, e.user_id, e.reporting_manager_id,
               mgr.full_name as reporting_manager_name,
-              COALESCE(e.leave_balance_casual, 12) as leave_balance_casual,
-              COALESCE(e.leave_balance_sick, 8) as leave_balance_sick,
-              COALESCE(e.leave_balance_paid, 15) as leave_balance_paid,
+              COALESCE(e.leave_balance_casual, 0) as leave_balance_casual,
+              COALESCE(e.leave_balance_sick, 0) as leave_balance_sick,
+              COALESCE(e.leave_balance_paid, 18) as leave_balance_paid,
               COALESCE(e.unpaid_leave_per_day_deduction, (e.salary_base / 30.0), 0.00) as unpaid_leave_per_day_deduction,
               d.name as department_name
        FROM LEAVE_REQUEST l
@@ -1490,6 +1491,29 @@ exports.updateLeaveStatus = async (req, res) => {
             targetUid
           ]);
         }
+                if (applicant.email) {
+                  const isApproved = status === 'APPROVED';
+                  let mailMsg = `Your request for ${applicant.total_days} day(s) ${applicant.leave_type} has been ${status}.`;
+                  if (isApproved) {
+                    if (applicant.unpaid_days > 0) {
+                      mailMsg += ` (${applicant.paid_days} Paid day(s) + ${applicant.unpaid_days} Unpaid day(s). Salary Cut: ₹${applicant.deduction_amount})`;
+                    } else {
+                      mailMsg += ' (100% Paid Leave, ₹0 Salary Cut)';
+                    }
+                  }
+                  sendEmail({
+                    to: applicant.email,
+                    subject: isApproved ? 'ERP - Leave Approved' : 'ERP - Leave Rejected',
+                    text: mailMsg,
+                    html: `
+                      <div style="font-family: Arial, sans-serif; padding: 16px;">
+                        <h2>${isApproved ? 'Leave Approved ✅' : 'Leave Rejected ❌'}</h2>
+                        <p>Hi ${applicant.full_name || 'Employee'},</p>
+                        <p>${mailMsg}</p>
+                      </div>
+                    `,
+                  }).catch(() => {});
+                }
       }
     } catch (_) {}
 
@@ -2312,7 +2336,7 @@ exports.updateEmployeeStatus = async (req, res) => {
         bank_account_no,
         bank_ifsc,
         emergency_contact,
-        unpaid_leave_limit,
+        // unpaid_leave_limit, // unpaid leave limit disabled
         unpaid_leave_per_day_deduction,
         role,
         manager_module,
@@ -2389,7 +2413,7 @@ exports.updateEmployeeStatus = async (req, res) => {
                bank_account_no = COALESCE(?, bank_account_no),
                bank_ifsc = COALESCE(?, bank_ifsc),
                emergency_contact = COALESCE(?, emergency_contact),
-               unpaid_leave_limit = COALESCE(?, unpaid_leave_limit),
+            -- unpaid_leave_limit = COALESCE(?, unpaid_leave_limit), -- unpaid leave limit disabled
                unpaid_leave_per_day_deduction = COALESCE(?, unpaid_leave_per_day_deduction),
                reporting_manager_id = CASE WHEN ? = 1 THEN ? ELSE reporting_manager_id END
              WHERE employee_id = ?
@@ -2420,7 +2444,7 @@ exports.updateEmployeeStatus = async (req, res) => {
              bank_account_no,
              bank_ifsc,
              emergency_contact,
-             unpaid_leave_limit,
+             // unpaid_leave_limit, // unpaid leave limit disabled
              unpaid_leave_per_day_deduction,
              hasReportingManagerField ? 1 : 0,
              hasReportingManagerField ? cleanManagerId : null,
@@ -2816,7 +2840,7 @@ exports.updateEmployeeStatus = async (req, res) => {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 
-      // Backward compatibility: Agar purani table me naye targeting columns nahi hain to safely add karein
+
       try {
         await db.query(`ALTER TABLE NOTIFICATION ADD COLUMN target_user_id INT DEFAULT NULL;`);
       } catch (_) {}
@@ -3633,9 +3657,9 @@ async function seedAttendanceMastersIfEmpty(companyId) {
   const [lt] = await db.query('SELECT COUNT(*) AS cnt FROM att_master_leave_type WHERE company_id = ?', [companyId]);
   if (Number(lt[0]?.cnt || 0) === 0) {
       const leaves = [
-        ['CL', 'Casual Leave', 12, 1],
-        ['SL', 'Sick Leave', 8, 1],
-        ['PL', 'Paid Leave', 15, 1],
+        ['CL', 'Casual Leave', 0, 1],
+        ['SL', 'Sick Leave', 0, 1],
+        ['PL', 'Paid Leave', 18, 1],
         ['SHL', 'Short Leave', 12, 1],
       ];
     for (const [code, name, quota, paid] of leaves) {
@@ -3954,7 +3978,7 @@ async function resolvePortalIdentity(req) {
       `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.email, e.employment_type,
               e.reporting_manager_id, mgr.full_name AS reporting_manager_name, mgr.emp_code AS reporting_manager_code,
               e.leave_balance_casual, e.leave_balance_sick, e.leave_balance_paid,
-              e.unpaid_leave_limit, e.unpaid_leave_per_day_deduction, e.salary_base,
+              e.unpaid_leave_per_day_deduction, e.salary_base,
               d.name AS department_name, r.name AS role_name
        FROM EMPLOYEE e
        LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id
@@ -3973,7 +3997,7 @@ async function resolvePortalIdentity(req) {
       `SELECT e.employee_id, e.emp_code, e.full_name, e.designation, e.email, e.employment_type,
               e.reporting_manager_id, mgr.full_name AS reporting_manager_name, mgr.emp_code AS reporting_manager_code,
               e.leave_balance_casual, e.leave_balance_sick, e.leave_balance_paid,
-              e.unpaid_leave_limit, e.unpaid_leave_per_day_deduction, e.salary_base,
+              e.unpaid_leave_per_day_deduction, e.salary_base,
               d.name AS department_name, r.name AS role_name
        FROM EMPLOYEE e
        LEFT JOIN EMPLOYEE mgr ON e.reporting_manager_id = mgr.employee_id

@@ -175,4 +175,58 @@ class ApiClient {
     }
     return {'success': false, 'message': 'Network Connection Error: $lastError'};
   }
+
+  // 3. Forgot Password (Send OTP)
+  static Future<Map<String, dynamic>> asyncForgotPassword(String email) async {
+    final hostsToTry = <String>[
+      _currentHost,
+      ..._candidateHosts.where((h) => h != _currentHost),
+    ];
+    String lastError = '';
+    for (final host in hostsToTry) {
+      try {
+        final response = await http.post(
+          Uri.parse('$host/api/auth/forgot-password'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email}),
+        ).timeout(const Duration(seconds: 15));
+        _currentHost = host;
+        return jsonDecode(response.body);
+      } catch (e) {
+        lastError = e.toString();
+      }
+    }
+    return {'success': false, 'message': 'Network Connection Error: $lastError'};
+  }
+
+  // 4. Reset Password (Verify OTP & Update Password)
+  static Future<Map<String, dynamic>> asyncResetPassword(
+    String email,
+    String otp,
+    String newPassword,
+  ) async {
+    final hostsToTry = <String>[
+      _currentHost,
+      ..._candidateHosts.where((h) => h != _currentHost),
+    ];
+    String lastError = '';
+    for (final host in hostsToTry) {
+      try {
+        final response = await http.post(
+          Uri.parse('$host/api/auth/reset-password'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': email,
+            'otp': otp,
+            'new_password': newPassword,
+          }),
+        ).timeout(const Duration(seconds: 15));
+        _currentHost = host;
+        return jsonDecode(response.body);
+      } catch (e) {
+        lastError = e.toString();
+      }
+    }
+    return {'success': false, 'message': 'Network Connection Error: $lastError'};
+  }
 }

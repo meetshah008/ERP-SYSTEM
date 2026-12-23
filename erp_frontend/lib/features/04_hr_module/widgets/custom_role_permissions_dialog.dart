@@ -93,6 +93,11 @@ Future<Map<String, bool>?> showCustomRolePermissionsDialog(
         'label': 'Review & Approve Tasks',
         'desc': 'Review submitted tasks and approve or reject them',
       },
+      {
+        'key': 'employee_report',
+        'label': 'Employee Report',
+        'desc': 'View project & general task report for all employees',
+      },
     ],
     'Inventory & Manufacturing': [
       {'key': 'inventory_view_stock', 'label': 'View Inventory & Stock', 'desc': 'Check raw material & stock levels'},

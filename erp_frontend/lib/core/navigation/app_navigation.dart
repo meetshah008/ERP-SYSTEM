@@ -267,6 +267,22 @@ abstract final class AppNavCatalog {
           permissionKey: 'tasks_review',
           targetMenu: 'Task Review',
         ),
+        AppNavItem(
+          id: 'employee_report',
+          label: 'Employee Report',
+          icon: Icons.assessment_outlined,
+          module: AppNavModule.projects,
+          permissionKey: 'employee_report',
+          targetMenu: 'Employee Report',
+        ),
+        AppNavItem(
+          id: 'employee_report',
+          label: 'Employee Report',
+          icon: Icons.assessment_outlined,
+          module: AppNavModule.projects,
+          permissionKey: 'employee_report',
+          targetMenu: 'Employee Report',
+        ),
       ],
     ),
     const AppNavGroup(

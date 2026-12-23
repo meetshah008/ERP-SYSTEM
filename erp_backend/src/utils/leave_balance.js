@@ -1,8 +1,8 @@
 const DEFAULT_LEAVE_QUOTAS = {
-  casual: 12,
-  sick: 8,
-  paid: 15,
-  unpaidLimit: 10,
+  casual: 0,
+  sick: 0,
+  paid: 18,
+//  unpaidLimit: 10,
 };
 
 const MODULE_PERMISSION_MAP = {
@@ -72,7 +72,7 @@ function buildLeaveBalanceSummary(empRow = {}, approvedLeaveRows = []) {
   const casualLeft = toNonNegInt(empRow.leave_balance_casual, DEFAULT_LEAVE_QUOTAS.casual);
   const sickLeft = toNonNegInt(empRow.leave_balance_sick, DEFAULT_LEAVE_QUOTAS.sick);
   const paidLeft = toNonNegInt(empRow.leave_balance_paid, DEFAULT_LEAVE_QUOTAS.paid);
-  const unpaidLimit = toNonNegInt(empRow.unpaid_leave_limit, DEFAULT_LEAVE_QUOTAS.unpaidLimit);
+  // const unpaidLimit = toNonNegInt(empRow.unpaid_leave_limit, DEFAULT_LEAVE_QUOTAS.unpaidLimit); // unpaid leave limit disabled
 
   let casualTaken = 0;
   let sickTaken = 0;
@@ -112,7 +112,7 @@ function buildLeaveBalanceSummary(empRow = {}, approvedLeaveRows = []) {
     paid_total: Math.max(DEFAULT_LEAVE_QUOTAS.paid, paidLeft + paidTaken),
     paid_taken: paidTaken,
     unpaid_taken: unpaidTaken,
-    unpaid_limit: unpaidLimit,
+    // unpaid_limit: unpaidLimit, // unpaid leave limit disabled
     approved_leave_days_this_year: casualTaken + sickTaken + paidTaken + unpaidTaken,
   };
 }

@@ -48,7 +48,13 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/expense-claims', require('./modules/04_finance/salary_payroll/expenseClaims.routes'));
 
+
+const { startDueDateReminderScheduler } = require('./utils/due_reminder_job');
+const { startEmailQueueWorker } = require('./utils/email_service');
+
 // Start Server
 app.listen(PORT, () => {
   console.log(`🚀 ERP Backend Server running on http://localhost:${PORT}`);
+  startDueDateReminderScheduler();
+  startEmailQueueWorker();
 });
