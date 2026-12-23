@@ -361,17 +361,18 @@ async function sendTaskDueReminders() {
     LEFT JOIN project p
       ON t.project_id = p.project_id
 
-    JOIN EMPLOYEE e ON (
-      e.employee_id = t.assigned_to
-      OR EXISTS (
-        SELECT 1
-        FROM task_assignees ta
-        WHERE ta.task_id = t.task_id
-          AND ta.employee_id = e.employee_id
-      )
-    )
+    JOIN EMPLOYEE e
 
-    WHERE t.due_date IS NOT NULL
+    WHERE (
+        e.employee_id = t.assigned_to
+        OR EXISTS (
+          SELECT 1
+          FROM task_assignees ta
+          WHERE ta.task_id = t.task_id
+            AND ta.employee_id = e.employee_id
+        )
+      )
+      AND t.due_date IS NOT NULL
       AND DATE(t.due_date) = DATE_ADD(CURDATE(), INTERVAL 2 DAY)
 
       AND UPPER(COALESCE(t.status, ''))
@@ -448,18 +449,19 @@ async function sendProjectDueReminders() {
 
     FROM project p
 
-    JOIN EMPLOYEE e ON (
-      e.employee_id = p.head_user_id
-      OR e.employee_id = p.project_leader_id
-      OR EXISTS (
-        SELECT 1
-        FROM project_member pm
-        WHERE pm.project_id = p.project_id
-          AND pm.employee_id = e.employee_id
-      )
-    )
+    JOIN EMPLOYEE e
 
-    WHERE p.target_end_date IS NOT NULL
+    WHERE (
+        e.employee_id = p.head_user_id
+        OR e.employee_id = p.project_leader_id
+        OR EXISTS (
+          SELECT 1
+          FROM project_member pm
+          WHERE pm.project_id = p.project_id
+            AND pm.employee_id = e.employee_id
+        )
+      )
+      AND p.target_end_date IS NOT NULL
       AND DATE(p.target_end_date) = DATE_ADD(CURDATE(), INTERVAL 2 DAY)
 
       AND LOWER(COALESCE(p.status, ''))
