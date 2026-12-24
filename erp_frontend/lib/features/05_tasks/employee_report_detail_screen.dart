@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 class EmployeeReportDetailScreen extends StatefulWidget {
   final int employeeId;
@@ -100,6 +103,93 @@ class _EmployeeReportDetailScreenState
   }
 
   int _toInt(dynamic v) => int.tryParse('${v ?? 0}') ?? 0;
+
+  Future<void> _downloadPdf() async {
+    final name = (_employee['full_name'] ?? 'Employee').toString();
+    final code = (_employee['emp_code'] ?? '').toString();
+    final role = (_employee['role_name'] ?? _employee['designation'] ?? '').toString();
+    final dept = (_employee['department_name'] ?? 'General').toString();
+    final monthLabel = _selectedMonth == 'all'
+        ? 'All Months'
+        : _monthNames[(int.tryParse(_selectedMonth) ?? 1) - 1];
+
+    final doc = pw.Document();
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('Employee Report', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+            pw.Text(name, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+            pw.Text('$code  |  $role  |  $dept', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.Text('Period: $monthLabel $_selectedYear', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.Divider(height: 24),
+            pw.Text('Tasks', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600),
+              children: [
+                _pdfHeaderRow(),
+                _pdfRow('In Progress', _toInt(_tasks['in_progress'])),
+                _pdfRow('For Review', _toInt(_tasks['for_review'])),
+                _pdfRow('Done', _toInt(_tasks['done'])),
+                _pdfRow('Overdue', _toInt(_tasks['overdue']), isOverdue: true),
+              ],
+            ),
+            pw.SizedBox(height: 20),
+            pw.Text('Projects', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600),
+              children: [
+                _pdfHeaderRow(),
+                _pdfRow('Planning', _toInt(_projects['planning'])),
+                _pdfRow('On Hold', _toInt(_projects['on_hold'])),
+                _pdfRow('Completed', _toInt(_projects['completed'])),
+                _pdfRow('Overdue', _toInt(_projects['overdue']), isOverdue: true),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final safeName = name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final fileName = 'employee_report_${safeName}_${_selectedYear}_${monthLabel.replaceAll(' ', '_')}.pdf';
+    await Printing.sharePdf(bytes: await doc.save(), filename: fileName);
+  }
+
+  pw.TableRow _pdfHeaderRow() {
+    return pw.TableRow(
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.all(6),
+          child: pw.Text('Status', style: pw.TextStyle(fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.all(6),
+          child: pw.Text('Count', style: pw.TextStyle(fontWeight: pw.FontWeight.bold), textAlign: pw.TextAlign.center),
+        ),
+      ],
+    );
+  }
+
+  pw.TableRow _pdfRow(String status, int count, {bool isOverdue = false}) {
+    final textColor = (isOverdue && count > 0) ? PdfColors.red : PdfColors.black;
+    final style = pw.TextStyle(
+      color: textColor,
+      fontWeight: (isOverdue && count > 0) ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
+    return pw.TableRow(
+      children: [
+        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(status, style: style)),
+        pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('$count', style: style)),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +321,11 @@ class _EmployeeReportDetailScreenState
                           ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    onPressed: _loading ? null : _downloadPdf,
+                    tooltip: 'Download PDF',
+                    icon: Icon(Icons.picture_as_pdf_rounded, color: subColor),
                   ),
                   IconButton(
                     onPressed: _fetchDetails,

@@ -84,6 +84,47 @@ async function sendEmail({ to, subject, html, text, skipQueue = false }) {
     return { sent: false, reason: 'Recipient email missing' };
   }
 
+
+  // If Vercel Mail Relay is configured (for Render), send via HTTPS (port 443)
+  const relayUrl = process.env.MAIL_RELAY_URL;
+  const relaySecret = process.env.MAIL_RELAY_SECRET;
+  if (relayUrl && relaySecret) {
+    try {
+      const resp = await fetch(relayUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-relay-secret': relaySecret,
+        },
+        body: JSON.stringify({
+          to: String(to).trim(),
+          subject,
+          text: text || '',
+          html: html || text || '',
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.sent) {
+        return { sent: true, messageId: data.messageId };
+      }
+      const errMsg = data.reason || `Relay HTTP ${resp.status}`;
+      console.error('❌ Mail relay error:', errMsg);
+      if (!skipQueue) {
+        await enqueueEmail({ to, subject, text, html, reason: errMsg });
+        return { sent: false, queued: true, reason: errMsg };
+      }
+      return { sent: false, reason: errMsg };
+    } catch (err) {
+      console.error('❌ Mail relay network error:', err.message);
+      if (!skipQueue && isQueueableSmtpError(err)) {
+        await enqueueEmail({ to, subject, text, html, reason: err.message });
+        return { sent: false, queued: true, reason: err.message };
+      }
+      return { sent: false, reason: err.message };
+    }
+  }
+
+
   const mailTransporter = getTransporter();
   if (!mailTransporter) {
     console.warn('⚠️ SMTP settings missing in .env — email skipped:', to, subject);

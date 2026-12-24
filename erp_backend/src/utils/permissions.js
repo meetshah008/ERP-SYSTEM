@@ -35,6 +35,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       tasks_log_timesheet: true,
       tasks_review: true,
       tasks_approve: true,
+      employee_report: true,
       inventory_view_stock: true,
       inventory_manage_material: true,
       manufacturing_view_bom: true,
@@ -119,6 +120,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
       tasks_delete: false,          // Super Admin only
       tasks_review: true,
       tasks_approve: true,
+      employee_report: isProjects,
 
       // Inventory Module:
       inventory_view_stock: isInventory || isManufacturing,
@@ -189,6 +191,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     tasks_log_timesheet: true,            // Log Work Timesheets
     tasks_review: true,                   // Chosen reviewers / assigners can approve
     tasks_approve: true,
+    employee_report: false,
     inventory_view_stock: false,
     inventory_manage_material: false,
     manufacturing_view_bom: false,
