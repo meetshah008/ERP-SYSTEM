@@ -85,37 +85,43 @@ async function sendEmail({ to, subject, html, text, skipQueue = false }) {
   }
 
 
-  // If Vercel Mail Relay is configured (for Render), send via HTTPS (port 443)
-  const relayUrl = process.env.MAIL_RELAY_URL;
-  const relaySecret = process.env.MAIL_RELAY_SECRET;
-  if (relayUrl && relaySecret) {
+  // If Brevo API key is set (e.g. on Render where SMTP ports are blocked), send via HTTPS (port 443)
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
     try {
-      const resp = await fetch(relayUrl, {
+      const senderRaw = process.env.SMTP_FROM || process.env.SMTP_USER || '';
+      const match = senderRaw.match(/^(.*)<(.+)>$/);
+      const sender = match
+        ? { name: match[1].trim(), email: match[2].trim() }
+        : { name: 'ERP', email: senderRaw.trim() };
+
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-relay-secret': relaySecret,
+          'api-key': brevoKey,
         },
         body: JSON.stringify({
-          to: String(to).trim(),
+          sender,
+          to: [{ email: String(to).trim() }],
           subject,
-          text: text || '',
-          html: html || text || '',
+          textContent: text || '',
+          htmlContent: html || text || '',
         }),
       });
       const data = await resp.json().catch(() => ({}));
-      if (resp.ok && data.sent) {
+      if (resp.ok) {
         return { sent: true, messageId: data.messageId };
       }
-      const errMsg = data.reason || `Relay HTTP ${resp.status}`;
-      console.error('❌ Mail relay error:', errMsg);
+      const errMsg = data.message || `Brevo HTTP ${resp.status}`;
+      console.error('❌ Brevo error:', errMsg);
       if (!skipQueue) {
         await enqueueEmail({ to, subject, text, html, reason: errMsg });
         return { sent: false, queued: true, reason: errMsg };
       }
       return { sent: false, reason: errMsg };
     } catch (err) {
-      console.error('❌ Mail relay network error:', err.message);
+      console.error('❌ Brevo network error:', err.message);
       if (!skipQueue && isQueueableSmtpError(err)) {
         await enqueueEmail({ to, subject, text, html, reason: err.message });
         return { sent: false, queued: true, reason: err.message };

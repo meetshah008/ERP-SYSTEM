@@ -11,6 +11,15 @@ const {
   canApproveTask,
 } = require('../../utils/task_workflow');
 
+function normalizeTaskPriority(raw, fallback = 'Medium') {
+  const key = String(raw || '').trim().toUpperCase();
+  if (key === 'LOW') return 'Low';
+  if (key === 'HIGH') return 'High';
+  if (key === 'URGENT' || key === 'CRITICAL') return 'Urgent';
+  if (key === 'MEDIUM' || key === 'NORMAL') return 'Medium';
+  return fallback;
+}
+
 async function resolveRequesterEmployee(req) {
   // 1. Direct req.user
   if (req.user && (req.user.employeeId || req.user.employee_id)) {
