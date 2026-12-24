@@ -51,6 +51,14 @@ function normalizeProjectStatus(raw, fallback = 'Active') {
       return fallback;
   }
 }
+function normalizeProjectPriority(raw, fallback = 'Medium') {
+  const key = String(raw || '').trim().toUpperCase();
+  if (key === 'LOW') return 'Low';
+  if (key === 'HIGH') return 'High';
+  if (key === 'URGENT' || key === 'CRITICAL') return 'Urgent';
+  if (key === 'MEDIUM' || key === 'NORMAL') return 'Medium';
+  return fallback;
+}
 
 async function grantProjectLeaderTaskPermission(employeeId) {
   if (!employeeId) return;
@@ -123,7 +131,7 @@ exports.createProject = async (req, res) => {
         department_id || null,
         head_user_id || null,
         project_leader_id || null,
-        priority || 'Medium',
+        normalizeProjectPriority(priority, 'Medium'),
         start_date || null,
         target_end_date || null,
         initialStatus
