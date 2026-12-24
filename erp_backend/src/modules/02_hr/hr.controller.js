@@ -1440,6 +1440,7 @@ exports.updateLeaveStatus = async (req, res) => {
     }
 
     // Update status in LEAVE_REQUEST
+        try { await db.query('ALTER TABLE LEAVE_REQUEST ADD COLUMN approved_by INT NULL'); } catch (_) {}
     await db.query(
       `UPDATE LEAVE_REQUEST
        SET status = ?, approved_by = ?

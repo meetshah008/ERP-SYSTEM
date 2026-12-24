@@ -446,7 +446,7 @@ exports.createProjectTask = async (req, res) => {
     const [taskRes] = await db.query(`
       INSERT INTO task (project_id, assigned_to, title, description, priority, status, due_date, estimated_hours)
       VALUES (?, ?, ?, ?, ?, 'TODO', ?, ?)
-    `, [id, assigned_to, title, description || '', priority || 'MEDIUM', due_date || null, estimated_hours || 0]);
+    `, [id, assigned_to, title, description || '',normalizeProjectPriority(priority, 'Medium'), due_date || null, estimated_hours || 0]);
 
     const taskId = taskRes.insertId;
 
@@ -717,7 +717,7 @@ exports.updateProject = async (req, res) => {
         department_id !== undefined ? department_id : null,
         head_user_id !== undefined ? head_user_id : null,
         project_leader_id !== undefined ? project_leader_id : null,
-        priority || null,
+        priority ? normalizeProjectPriority(priority, 'Medium') : null,
         status ? normalizeProjectStatus(status, null) : null,
         start_date ? String(start_date).split('T')[0] : null,
         target_end_date ? String(target_end_date).split('T')[0] : null,

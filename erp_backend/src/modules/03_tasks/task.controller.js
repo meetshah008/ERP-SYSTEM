@@ -142,7 +142,7 @@ exports.createTask = async (req, res) => {
     const [result] = await db.query(
       `INSERT INTO task (company_id, assigned_to, assigned_by, project_id, title, description, priority, status, due_date, estimated_hours, is_private)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [effCompanyId, primaryAssignee, assignedBy, project_id || null, title, description || '', priority || 'MEDIUM', initialStatus, due_date || null, estimated_hours || 0, is_private ? 1 : 0]
+      [effCompanyId, primaryAssignee, assignedBy, project_id || null, title, description || '', normalizeTaskPriority(priority, 'Medium'), initialStatus, due_date || null, estimated_hours || 0, is_private ? 1 : 0]
     );
 
     const taskId = result.insertId;
@@ -632,7 +632,7 @@ exports.updateTaskPriority = async (req, res) => {
       }
     }
 
-    await db.query('UPDATE task SET priority = ? WHERE task_id = ?', [rawPriority, id]);
+    await db.query('UPDATE task SET priority = ? WHERE task_id = ?', [normalizeTaskPriority(rawPriority, 'Medium'), id]);
     return res.status(200).json({ success: true, message: `Task priority changed to ${rawPriority}!` });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -740,7 +740,7 @@ exports.updateTask = async (req, res) => {
         project_id !== undefined ? project_id : null,
         title,
         description !== undefined ? description : '',
-        priority || null,
+        priority ? normalizeTaskPriority(priority, 'Medium') : null,
         targetStatus,
         due_date !== undefined ? due_date : null,
         estimated_hours !== undefined ? estimated_hours : 0,
