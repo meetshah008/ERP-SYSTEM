@@ -554,6 +554,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             'status': _selectedStatus,
             'due_date': dueDateStr,
             'reviewers': _selectedReviewerIds,
+            'subtasks': subtasks,
           }),
         );
 

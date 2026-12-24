@@ -652,7 +652,7 @@ exports.updateTaskPriority = async (req, res) => {
 exports.updateTask = async (req, res) => {
   try {
     const { id } = req.params;
-    const { assigned_to, assignees, reviewers, project_id, title, description, priority, status, due_date, estimated_hours } = req.body;
+    const { assigned_to, assignees, reviewers, project_id, title, description, priority, status, due_date, estimated_hours, subtasks } = req.body;
 
     // Fetch existing task
     const [existingTasks] = await db.query('SELECT task_id, assigned_to, assigned_by, status FROM task WHERE task_id = ?', [id]);
@@ -772,6 +772,28 @@ exports.updateTask = async (req, res) => {
         }
       } catch (err) {
         console.warn('Could not sync task reviewers:', err.message);
+      }
+    }
+
+    // Sync task_subtask table when subtasks list is provided
+    if (Array.isArray(subtasks)) {
+      const [existingSubs] = await db.query(
+        'SELECT title, is_completed FROM task_subtask WHERE task_id = ?',
+        [id]
+      );
+      const completedMap = new Map(
+        existingSubs.map(s => [String(s.title || '').trim(), s.is_completed ? 1 : 0])
+      );
+      await db.query('DELETE FROM task_subtask WHERE task_id = ?', [id]);
+      for (const st of subtasks) {
+        const clean = String(st || '').trim();
+        if (clean) {
+          const wasDone = completedMap.get(clean) || 0;
+          await db.query(
+            'INSERT INTO task_subtask (task_id, title, is_completed) VALUES (?, ?, ?)',
+            [id, clean, wasDone]
+          );
+        }
       }
     }
 
