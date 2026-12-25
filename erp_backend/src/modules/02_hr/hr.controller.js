@@ -3351,8 +3351,8 @@ async function getOrCreateAttendanceSettings(companyId) {
              1, 480, 0, 240,
              'Absent', 'Missing', 'Weekly Off', 'On Leave',
              1, 15, 'Half-Day',
-             //1, 30, 1.50, 0.00,  account module deactived
-             //1, 1)
+                          -- 1, 30, 1.50, 0.00,  account module deactived
+                          -- 1, 1)
              0, 30, 1.50, 0.00,
              1, 0)`,
 
