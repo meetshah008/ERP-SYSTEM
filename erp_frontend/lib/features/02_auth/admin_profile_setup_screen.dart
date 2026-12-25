@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/utils/phone_country_codes.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../03_dashboard/admin_dashboard_screen.dart';
 
 class AdminProfileSetupScreen extends StatefulWidget {
@@ -236,19 +237,20 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             SizedBox(
-                              width: 102,
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _selectedPhoneCountryCode,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: 'Code',
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
+                              width: 112,
+                              child: AppDropdown<String>(
+                                hint: 'Code',
+                                icon: Icons.phone_outlined,
+                                value: _selectedPhoneCountryCode,
+                                showSearch: true,
+                                searchHint: 'Search country or code...',
+                                minPanelWidth: 260,
+                                height: 50,
                                 items: kPhoneCountryCodes
-                                    .map((c) => DropdownMenuItem<String>(
+                                    .map((c) => AppDropdownItem<String>(
                                           value: c.code,
-                                          child: Text(c.shortLabel, overflow: TextOverflow.ellipsis),
+                                          label: c.shortLabel,
+                                          searchText: '${c.shortLabel} ${c.code}',
                                         ))
                                     .toList(),
                                 onChanged: (val) {
@@ -289,25 +291,23 @@ class _AdminProfileSetupScreenState extends State<AdminProfileSetupScreen> {
                       ]),
                       const SizedBox(height: 12),
                       _rowFields([
-                        DropdownButtonFormField<String>(
-                          initialValue: _employmentType,
-                          decoration: InputDecoration(
-                            labelText: 'Employment Type',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
+                        AppDropdown<String>(
+                          label: 'Employment Type',
+                          icon: Icons.badge_outlined,
+                          value: _employmentType,
+                          showSearch: false,
                           items: const ['Permanent', 'Contract', 'Probation']
-                              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                              .map((e) => AppDropdownItem<String>(value: e, label: e))
                               .toList(),
                           onChanged: (v) => setState(() => _employmentType = v ?? 'Permanent'),
                         ),
-                        DropdownButtonFormField<String>(
-                          initialValue: _weeklyOff,
-                          decoration: InputDecoration(
-                            labelText: 'Weekly Off',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
+                        AppDropdown<String>(
+                          label: 'Weekly Off',
+                          icon: Icons.weekend_outlined,
+                          value: _weeklyOff,
+                          showSearch: false,
                           items: const ['Sunday', 'Saturday', 'Monday']
-                              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                              .map((e) => AppDropdownItem<String>(value: e, label: e))
                               .toList(),
                           onChanged: (v) => setState(() => _weeklyOff = v ?? 'Sunday'),
                         ),

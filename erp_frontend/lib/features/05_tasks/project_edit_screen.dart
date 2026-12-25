@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/botanical_background.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/network/api_client.dart';
 
 class ProjectEditScreen extends StatefulWidget {
@@ -314,18 +315,17 @@ class _ProjectEditScreenState extends State<ProjectEditScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   _buildLabel('Lifecycle Status', isDark),
-                                  DropdownButtonFormField<String>(
+                                  AppDropdown<String>(
+                                    icon: Icons.flag_outlined,
                                     value: _selectedStatus,
-                                    isExpanded: true,
-                                    dropdownColor: cardBg,
-                                    style: TextStyle(color: textTitle, fontSize: 13.5, fontWeight: FontWeight.w600),
-                                    decoration: _inputDecoration('Status', Icons.flag_outlined, isDark),
+                                    showSearch: false,
+                                    isDark: isDark,
                                     items: const [
-                                      DropdownMenuItem(value: 'Active', child: Text('Active (In Progress)')),
-                                      DropdownMenuItem(value: 'Planning', child: Text('Planning Stage')),
-                                      DropdownMenuItem(value: 'On Hold', child: Text('On Hold (Paused)')),
-                                      DropdownMenuItem(value: 'Completed', child: Text('Completed (Delivered)')),
-                                      DropdownMenuItem(value: 'Archived', child: Text('Archived')),
+                                      AppDropdownItem(value: 'Active', label: 'Active (In Progress)'),
+                                      AppDropdownItem(value: 'Planning', label: 'Planning Stage'),
+                                      AppDropdownItem(value: 'On Hold', label: 'On Hold (Paused)'),
+                                      AppDropdownItem(value: 'Completed', label: 'Completed (Delivered)'),
+                                      AppDropdownItem(value: 'Archived', label: 'Archived'),
                                     ],
                                     onChanged: (val) {
                                       if (val != null) setState(() => _selectedStatus = val);

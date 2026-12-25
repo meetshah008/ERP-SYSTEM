@@ -2,6 +2,7 @@ const db = require('../../config/db');
 const { resolveCompanyId, resolveRequesterInfo } = require('../../utils/tenant');
 const { sendEmail } = require('../../utils/email_service');
 
+
 // Notification table check and send helper
 const sendNotification = async ({ companyId = 1, title, message, type, referenceId, targetUserId }) => {
   try {

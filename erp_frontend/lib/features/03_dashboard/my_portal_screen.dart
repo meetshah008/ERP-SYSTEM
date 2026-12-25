@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/session_manager.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 class MyPortalScreen extends StatefulWidget {
   final String displayName;
@@ -871,31 +872,27 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<int>(
+                AppDropdown<int>(
+                  label: 'Month',
+                  icon: Icons.calendar_month_rounded,
                   value: selectedMonth,
-                  decoration: const InputDecoration(
-                    labelText: 'Month',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                  showSearch: false,
                   items: List.generate(
                     12,
-                    (i) => DropdownMenuItem(value: i + 1, child: Text(months[i])),
+                    (i) => AppDropdownItem<int>(value: i + 1, label: months[i]),
                   ),
                   onChanged: (v) {
                     if (v != null) setS(() => selectedMonth = v);
                   },
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
+                AppDropdown<int>(
+                  label: 'Year',
+                  icon: Icons.date_range_rounded,
                   value: selectedYear,
-                  decoration: const InputDecoration(
-                    labelText: 'Year',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                  showSearch: false,
                   items: years
-                      .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                      .map((y) => AppDropdownItem<int>(value: y, label: '$y'))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setS(() => selectedYear = v);
@@ -983,18 +980,13 @@ class _MyPortalScreenState extends State<MyPortalScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Leave type', style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 13)),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedType,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: _soft,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      ),
+                    AppDropdown<String>(
+                      label: 'Leave type',
+                      icon: Icons.event_note_rounded,
+                      value: selectedType,
+                      showSearch: false,
                       items: ['Casual Leave', 'Sick Leave', 'Paid Leave', 'Unpaid Leave']
-                          .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                          .map((t) => AppDropdownItem<String>(value: t, label: t))
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setModalState(() => selectedType = v);

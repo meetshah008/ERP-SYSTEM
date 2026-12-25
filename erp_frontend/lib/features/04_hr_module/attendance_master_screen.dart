@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/network/api_client.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 class AttendanceMasterScreen extends StatefulWidget {
   final bool embedded;
@@ -321,19 +322,14 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                       ),
                                     );
 
-                                    final yearDropdown = DropdownButtonFormField<String>(
+                                    final yearDropdown = AppDropdown<String>(
+                                      hint: 'Year',
+                                      icon: Icons.date_range_rounded,
                                       value: _selectedYear,
-                                      dropdownColor: cardBg,
-                                      style: TextStyle(color: textTitle, fontSize: 13),
-                                      decoration: InputDecoration(
-                                        labelText: 'Year',
-                                        isDense: true,
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                          borderSide: BorderSide(color: borderColor),
-                                        ),
-                                      ),
+                                      showSearch: false,
+                                      isDark: Theme.of(context).brightness == Brightness.dark,
+                                      height: 42,
+                                      minPanelWidth: 120,
                                       items: [
                                         ...List.generate(
                                           (DateTime.now().year + 2 - 2024).clamp(1, 50),
@@ -341,27 +337,21 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                         ),
                                         'All',
                                       ]
-                                          .map((y) => DropdownMenuItem(value: y, child: Text(y)))
+                                          .map((y) => AppDropdownItem<String>(value: y, label: y))
                                           .toList(),
                                       onChanged: (v) => setState(() => _selectedYear = v ?? DateTime.now().year.toString()),
                                     );
 
-                                    final typeDropdown = DropdownButtonFormField<String>(
+                                    final typeDropdown = AppDropdown<String>(
+                                      hint: 'Type',
+                                      icon: Icons.category_outlined,
                                       value: _selectedTypeFilter,
-                                      isExpanded: true,
-                                      dropdownColor: cardBg,
-                                      style: TextStyle(color: textTitle, fontSize: 13),
-                                      decoration: InputDecoration(
-                                        labelText: 'Type',
-                                        isDense: true,
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(EnterpriseRadius.md)),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(EnterpriseRadius.md),
-                                          borderSide: BorderSide(color: borderColor),
-                                        ),
-                                      ),
+                                      showSearch: false,
+                                      isDark: Theme.of(context).brightness == Brightness.dark,
+                                      height: 42,
+                                      minPanelWidth: 190,
                                       items: ['All', 'National Holiday', 'Public Holiday', 'Optional Holiday']
-                                          .map((t) => DropdownMenuItem(value: t, child: Text(t, overflow: TextOverflow.ellipsis)))
+                                          .map((t) => AppDropdownItem<String>(value: t, label: t))
                                           .toList(),
                                       onChanged: (v) => setState(() => _selectedTypeFilter = v ?? 'All'),
                                     );
@@ -439,9 +429,9 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                                       runSpacing: 10,
                                       crossAxisAlignment: WrapCrossAlignment.center,
                                       children: [
-                                        SizedBox(width: 240, child: searchField),
-                                        SizedBox(width: 120, child: yearDropdown),
-                                        SizedBox(width: 170, child: typeDropdown),
+                                        SizedBox(width: 220, child: searchField),
+                                        SizedBox(width: 115, child: yearDropdown),
+                                        SizedBox(width: 165, child: typeDropdown),
                                         loadBtn,
                                         importBtn,
                                         ElevatedButton.icon(
@@ -784,13 +774,14 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
+                  AppDropdown<String>(
+                    label: 'Holiday Type',
+                    icon: Icons.category_outlined,
                     value: selectedType,
-                    dropdownColor: cardBg,
-                    style: TextStyle(color: textTitle),
-                    decoration: const InputDecoration(labelText: 'Holiday Type', border: OutlineInputBorder()),
+                    showSearch: false,
+                    isDark: Theme.of(context).brightness == Brightness.dark,
                     items: ['Public Holiday', 'National Holiday', 'Optional Holiday']
-                        .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                        .map((t) => AppDropdownItem<String>(value: t, label: t))
                         .toList(),
                     onChanged: (v) => setDlgState(() => selectedType = v ?? 'Public Holiday'),
                   ),

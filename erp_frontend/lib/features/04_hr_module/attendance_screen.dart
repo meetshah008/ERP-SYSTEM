@@ -9,6 +9,7 @@ import '../../core/widgets/botanical_background.dart';
 import '../../core/network/session_manager.dart';
 import 'biometric_import_screen.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 /// True when a punch value cannot be used for work-duration calculation.
 bool isMissingAttendanceTime(dynamic value) {
@@ -744,32 +745,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   // Status Dropdown
                   Text('Attendance Status', style: TextStyle(color: textTitle, fontSize: 12, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: selectedStatus,
-                        isExpanded: true,
-                        dropdownColor: dialogBg,
-                        style: TextStyle(color: textTitle, fontSize: 13),
-                        items: ['Present', 'Late', 'Half-Day', 'Short Leave', 'Missing', 'Weekly Off', 'Absent'].map((s) {
-                          return DropdownMenuItem(value: s, child: Text(s));
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setDialogState(() {
-                              selectedStatus = val;
-                              statusManuallyChanged = true;
-                            });
-                          }
-                        },
-                      ),
-                    ),
+                  AppDropdown<String>(
+                    icon: Icons.fact_check_outlined,
+                    value: selectedStatus,
+                    showSearch: false,
+                    isDark: isDark,
+                    items: ['Present', 'Late', 'Half-Day', 'Short Leave', 'Missing', 'Weekly Off', 'Absent']
+                        .map((s) => AppDropdownItem<String>(value: s, label: s))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() {
+                          selectedStatus = val;
+                          statusManuallyChanged = true;
+                        });
+                      }
+                    },
                   ),
                   const SizedBox(height: 14),
 
@@ -1414,75 +1405,61 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          Container(
-            height: isMobileView ? 38 : 36,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(dropdownRadius),
-              border: Border.all(color: cardBorder),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: _selectedMonth,
-                isDense: true,
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: textTitle, fontSize: 12),
-                items: [
-                  const DropdownMenuItem(value: 0, child: Text('All Months')),
-                  ...List.generate(12, (i) => i + 1).map((m) {
-                    return DropdownMenuItem(value: m, child: Text(_monthNames[m - 1]));
-                  }),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedMonth = val;
-                      _customDateRange = null;
-                    });
-                    _fetchAttendance();
-                  }
-                },
-              ),
+          SizedBox(
+            width: isMobileView ? 150 : 145,
+            child: AppDropdown<int>(
+              icon: Icons.calendar_month_rounded,
+              height: isMobileView ? 38 : 36,
+              minPanelWidth: 180,
+              value: _selectedMonth,
+              showSearch: false,
+              isDark: isDark,
+              items: [
+                const AppDropdownItem<int>(value: 0, label: 'All Months'),
+                ...List.generate(12, (i) => i + 1).map(
+                  (m) => AppDropdownItem<int>(value: m, label: _monthNames[m - 1]),
+                ),
+              ],
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() {
+                    _selectedMonth = val;
+                    _customDateRange = null;
+                  });
+                  _fetchAttendance();
+                }
+              },
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            height: isMobileView ? 38 : 36,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(dropdownRadius),
-              border: Border.all(color: cardBorder),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: _selectedYear,
-                isDense: true,
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: textTitle, fontSize: 12),
-                items: (() {
-                  final maxY = DateTime.now().year + 1;
-                  final years = <int>{
-                    for (int y = 2024; y <= maxY; y++) y,
-                    _selectedYear,
-                  }.toList()..sort();
-                  return years.map((y) {
-                    return DropdownMenuItem(value: y, child: Text('$y'));
-                  }).toList();
-                })(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedYear = val;
-                      _customDateRange = null;
-                    });
-                    _fetchAttendance();
-                  }
-                },
-              ),
+          SizedBox(
+            width: isMobileView ? 115 : 110,
+            child: AppDropdown<int>(
+              icon: Icons.date_range_rounded,
+              height: isMobileView ? 38 : 36,
+              minPanelWidth: 140,
+              value: _selectedYear,
+              showSearch: false,
+              isDark: isDark,
+              items: (() {
+                final maxY = DateTime.now().year + 1;
+                final years = <int>{
+                  for (int y = 2024; y <= maxY; y++) y,
+                  _selectedYear,
+                }.toList()..sort();
+                return years
+                    .map((y) => AppDropdownItem<int>(value: y, label: '$y'))
+                    .toList();
+              })(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() {
+                    _selectedYear = val;
+                    _customDateRange = null;
+                  });
+                  _fetchAttendance();
+                }
+              },
             ),
           ),
           const SizedBox(width: 8),

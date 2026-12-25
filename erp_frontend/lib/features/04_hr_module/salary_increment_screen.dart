@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 class SalaryIncrementScreen extends StatefulWidget {
   const SalaryIncrementScreen({super.key});
@@ -545,25 +546,18 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
+          AppDropdown<String?>(
+            hint: 'All departments',
+            icon: Icons.business_outlined,
+            value: _deptFilter,
+            allowNone: true,
+            noneLabel: 'All departments',
+            showSearch: depts.length > 8,
             height: 44,
-            child: DropdownButtonFormField<String?>(
-              initialValue: _deptFilter,
-              isExpanded: true,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.4)),
-              ),
-              items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('All departments', style: TextStyle(fontSize: 13.5))),
-                ...depts.map((d) => DropdownMenuItem<String?>(value: d, child: Text(d, style: const TextStyle(fontSize: 13.5), overflow: TextOverflow.ellipsis))),
-              ],
-              onChanged: (v) => setState(() => _deptFilter = v),
-            ),
+            items: depts
+                .map((d) => AppDropdownItem<String?>(value: d, label: d))
+                .toList(),
+            onChanged: (v) => setState(() => _deptFilter = v),
           ),
           const SizedBox(height: 14),
           if (filtered.isEmpty)
@@ -605,22 +599,18 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
             ),
             SizedBox(
               width: 210,
-              height: 38,
-              child: DropdownButtonFormField<String?>(
-                initialValue: _deptFilter,
-                isDense: true,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('All Departments', style: TextStyle(fontSize: 12.5))),
-                  ...depts.map((d) => DropdownMenuItem<String?>(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))),
-                ],
+              child: AppDropdown<String?>(
+                hint: 'All Departments',
+                icon: Icons.business_outlined,
+                value: _deptFilter,
+                allowNone: true,
+                noneLabel: 'All Departments',
+                showSearch: depts.length > 8,
+                height: 38,
+                minPanelWidth: 220,
+                items: depts
+                    .map((d) => AppDropdownItem<String?>(value: d, label: d))
+                    .toList(),
                 onChanged: (v) => setState(() => _deptFilter = v),
               ),
             ),
@@ -897,26 +887,18 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
+          AppDropdown<String?>(
+            hint: 'All years',
+            icon: Icons.date_range_rounded,
+            value: _historyYearFilter,
+            allowNone: true,
+            noneLabel: 'All years',
+            showSearch: false,
             height: 44,
-            child: DropdownButtonFormField<String?>(
-              key: ValueKey('hist_yr_mobile_$_historyYearFilter'),
-              initialValue: _historyYearFilter,
-              isExpanded: true,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF16A34A), width: 1.4)),
-              ),
-              items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('All years', style: TextStyle(fontSize: 13.5))),
-                ...years.map((y) => DropdownMenuItem<String?>(value: y, child: Text('Year $y', style: const TextStyle(fontSize: 13.5)))),
-              ],
-              onChanged: (v) => setState(() => _historyYearFilter = v),
-            ),
+            items: years
+                .map((y) => AppDropdownItem<String?>(value: y, label: 'Year $y'))
+                .toList(),
+            onChanged: (v) => setState(() => _historyYearFilter = v),
           ),
           const SizedBox(height: 14),
           if (filteredHist.isEmpty)
@@ -958,23 +940,18 @@ class _SalaryIncrementScreenState extends State<SalaryIncrementScreen>
             ),
             SizedBox(
               width: 170,
-              height: 38,
-              child: DropdownButtonFormField<String?>(
-                key: ValueKey('hist_yr_$_historyYearFilter'),
-                initialValue: _historyYearFilter,
-                isDense: true,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('All Years', style: TextStyle(fontSize: 12.5))),
-                  ...years.map((y) => DropdownMenuItem<String?>(value: y, child: Text('Year $y', style: const TextStyle(fontSize: 12.5)))),
-                ],
+              child: AppDropdown<String?>(
+                hint: 'All Years',
+                icon: Icons.date_range_rounded,
+                value: _historyYearFilter,
+                allowNone: true,
+                noneLabel: 'All Years',
+                showSearch: false,
+                height: 38,
+                minPanelWidth: 180,
+                items: years
+                    .map((y) => AppDropdownItem<String?>(value: y, label: 'Year $y'))
+                    .toList(),
                 onChanged: (v) => setState(() => _historyYearFilter = v),
               ),
             ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/botanical_background.dart';
 import 'employee_details_screen.dart';
 import 'employee_onboarding_screen.dart';
@@ -1510,6 +1511,9 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                                       )
                                     : null,
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
                                 isDense: true,
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -1601,6 +1605,9 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                                           )
                                         : null,
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
                                     isDense: true,
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -2879,9 +2886,6 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
     Color textTitle, {
     bool isCompact = false,
   }) {
-    final hasSelection = _selectedDepartmentId != null;
-    const activeColor = Color(0xFF0284C7);
-
     // Safe lookup for valid dropdown value
     int? currentDeptValue = _selectedDepartmentId;
     final allValidValues = <int?>[
@@ -2893,164 +2897,55 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
       currentDeptValue = null;
     }
 
-    return Container(
+    final deptItems = <AppDropdownItem<int?>>[
+      ..._availableDepartments.map((dept) {
+        final deptId = dept['id'] as int;
+        final count = _employees
+            .where(
+              (e) =>
+                  int.tryParse(e['department_id']?.toString() ?? '') == deptId,
+            )
+            .length;
+        return AppDropdownItem<int?>(
+          value: deptId,
+          label: isCompact ? '${dept['name']}' : '${dept['name']} ($count)',
+          searchText: '$deptId ${dept['name']}',
+        );
+      }),
+      if (_employees.any((e) => e['department_id'] == null))
+        AppDropdownItem<int?>(
+          value: -1,
+          label: isCompact
+              ? 'Unassigned'
+              : 'Unassigned (${_employees.where((e) => e['department_id'] == null).length})',
+          searchText: 'unassigned',
+        ),
+    ];
+
+    final dropdown = AppDropdown<int?>(
+      icon: Icons.domain_rounded,
+      hint: isCompact
+          ? 'All Depts'
+          : 'All Departments (${_employees.length})',
+      searchHint: 'Search department by name or ID...',
+      value: currentDeptValue,
+      items: deptItems,
+      allowNone: true,
+      noneLabel: isCompact
+          ? 'All Depts'
+          : 'All Departments (${_employees.length})',
+      isDark: isDark,
       height: isCompact ? 36 : 38,
-      padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? (hasSelection
-                  ? activeColor.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.05))
-            : (hasSelection
-                  ? const Color(0xFFE0F2FE)
-                  : Colors.white.withValues(alpha: 0.85)),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: hasSelection
-              ? activeColor
-              : (isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
-          width: hasSelection ? 1.4 : 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<int?>(
-          value: currentDeptValue,
-          isExpanded: isCompact,
-          icon: Padding(
-            padding: EdgeInsets.only(left: isCompact ? 2 : 6),
-            child: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: isCompact ? 16 : 18,
-              color: hasSelection
-                  ? activeColor
-                  : (isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B)),
-            ),
-          ),
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          style: TextStyle(
-            color: hasSelection
-                ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
-                : textTitle,
-            fontSize: isCompact ? 11.5 : 12,
-            fontWeight: hasSelection ? FontWeight.bold : FontWeight.w600,
-          ),
-          items: [
-            DropdownMenuItem<int?>(
-              value: null,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!isCompact) ...[
-                    Icon(
-                      Icons.domain_rounded,
-                      size: 15,
-                      color: hasSelection
-                          ? activeColor
-                          : (isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF64748B)),
-                    ),
-                    const SizedBox(width: 7),
-                  ],
-                  Flexible(
-                    child: Text(
-                      isCompact
-                          ? 'All Depts'
-                          : 'All Departments (${_employees.length})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            ..._availableDepartments.map((dept) {
-              final deptId = dept['id'] as int;
-              final count = _employees
-                  .where(
-                    (e) =>
-                        int.tryParse(e['department_id']?.toString() ?? '') ==
-                        deptId,
-                  )
-                  .length;
-              return DropdownMenuItem<int?>(
-                value: deptId,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!isCompact) ...[
-                      const Icon(
-                        Icons.apartment_rounded,
-                        size: 15,
-                        color: activeColor,
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    Flexible(
-                      child: Text(
-                        isCompact
-                            ? '${dept['name']}'
-                            : '${dept['name']} ($count)',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            if (_employees.any((e) => e['department_id'] == null))
-              DropdownMenuItem<int?>(
-                value: -1,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!isCompact) ...[
-                      const Icon(
-                        Icons.help_outline_rounded,
-                        size: 15,
-                        color: Color(0xFF64748B),
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    Flexible(
-                      child: Text(
-                        isCompact
-                            ? 'Unassigned'
-                            : 'Unassigned (${_employees.where((e) => e['department_id'] == null).length})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          onChanged: (val) {
-            setState(() => _selectedDepartmentId = val);
-          },
-        ),
-      ),
+      minPanelWidth: 240,
+      onChanged: (val) {
+        setState(() => _selectedDepartmentId = val);
+      },
     );
+
+    return isCompact ? dropdown : SizedBox(width: 220, child: dropdown);
   }
 
   Widget _buildStatusDropdown(bool isDark, Color cardBorder, Color textTitle) {
-    final hasSelection = _selectedFilter != 'ALL';
-    final Color activeColor = switch (_selectedFilter) {
-      'active' => const Color(0xFF10B981),
-      'draft' => const Color(0xFF3B82F6),
-      'suspended' => const Color(0xFFF59E0B),
-      'terminated' => Colors.redAccent,
-      _ => const Color(0xFF059669),
-    };
-
     const options = <MapEntry<String, String>>[
       MapEntry('ALL', 'All Status'),
       MapEntry('active', 'Active'),
@@ -3059,67 +2954,31 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
       MapEntry('terminated', 'Terminated'),
     ];
 
-    return Container(
+    return AppDropdown<String>(
+      icon: Icons.verified_user_outlined,
+      hint: 'All Status',
+      searchHint: 'Search status...',
+      value: options.any((o) => o.key == _selectedFilter)
+          ? _selectedFilter
+          : 'ALL',
+      items: options
+          .map(
+            (o) => AppDropdownItem<String>(
+              value: o.key,
+              label: o.value,
+              searchText: '${o.key} ${o.value}',
+            ),
+          )
+          .toList(),
+      isDark: isDark,
       height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: isDark
-            ? (hasSelection
-                  ? activeColor.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.05))
-            : (hasSelection
-                  ? activeColor.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.85)),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: hasSelection
-              ? activeColor
-              : (isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
-          width: hasSelection ? 1.4 : 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: options.any((o) => o.key == _selectedFilter)
-              ? _selectedFilter
-              : 'ALL',
-          isExpanded: true,
-          icon: Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 16,
-            color: hasSelection
-                ? activeColor
-                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-          ),
-          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          style: TextStyle(
-            color: hasSelection ? activeColor : textTitle,
-            fontSize: 11.5,
-            fontWeight: hasSelection ? FontWeight.bold : FontWeight.w600,
-          ),
-          items: options
-              .map(
-                (o) => DropdownMenuItem<String>(
-                  value: o.key,
-                  child: Text(o.value, overflow: TextOverflow.ellipsis),
-                ),
-              )
-              .toList(),
-          onChanged: (val) {
-            if (val != null) {
-              setState(() => _selectedFilter = val);
-            }
-          },
-        ),
-      ),
+      minPanelWidth: 190,
+      showSearch: false,
+      onChanged: (val) {
+        if (val != null) {
+          setState(() => _selectedFilter = val);
+        }
+      },
     );
   }
 }

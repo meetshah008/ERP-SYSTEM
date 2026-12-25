@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/network/api_client.dart';
@@ -329,32 +330,20 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : const Color(0xFFFFFFFF),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: selectedStatus,
-                        isExpanded: true,
-                        dropdownColor: dialogBg,
-                        style: TextStyle(color: textTitle, fontSize: 13),
-                        items: ['Present', 'Late', 'Half-Day', 'Absent']
-                            .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)),
-                            )
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null)
-                            setDialogState(() => selectedStatus = val);
-                        },
-                      ),
-                    ),
+                  AppDropdown<String>(
+                    icon: Icons.event_available_outlined,
+                    hint: 'Status',
+                    value: selectedStatus,
+                    showSearch: false,
+                    isDark: isDark,
+                    items: const ['Present', 'Late', 'Half-Day', 'Absent']
+                        .map((s) => AppDropdownItem<String>(value: s, label: s))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedStatus = val);
+                      }
+                    },
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -3948,88 +3937,71 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
             LayoutBuilder(
               builder: (context, constraints) {
                 final filterControls = <Widget>[
-                  Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        value: _attMonth,
-                        isDense: true,
-                        dropdownColor: isDark
-                            ? const Color(0xFF0F172A)
-                            : Colors.white,
-                        style: TextStyle(color: textTitle, fontSize: 12),
-                        items: [
-                          const DropdownMenuItem(
-                            value: 0,
-                            child: Text('All Months'),
+                  SizedBox(
+                    width: 155,
+                    child: AppDropdown<int>(
+                      icon: Icons.calendar_month_outlined,
+                      hint: 'All Months',
+                      value: _attMonth,
+                      showSearch: false,
+                      isDark: isDark,
+                      height: 36,
+                      items: [
+                        const AppDropdownItem<int>(
+                          value: 0,
+                          label: 'All Months',
+                        ),
+                        ...List.generate(12, (i) => i + 1).map(
+                          (m) => AppDropdownItem<int>(
+                            value: m,
+                            label: _attMonthNames[m - 1],
                           ),
-                          ...List.generate(12, (i) => i + 1).map((m) {
-                            return DropdownMenuItem(
-                              value: m,
-                              child: Text(_attMonthNames[m - 1]),
-                            );
-                          }),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _attMonth = val;
-                              _attCustomRange = null;
-                            });
-                            _fetchEmployeeAttendance();
-                          }
-                        },
-                      ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _attMonth = val;
+                            _attCustomRange = null;
+                          });
+                          _fetchEmployeeAttendance();
+                        }
+                      },
                     ),
                   ),
-                  Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        value: _attYear,
-                        isDense: true,
-                        dropdownColor: isDark
-                            ? const Color(0xFF0F172A)
-                            : Colors.white,
-                        style: TextStyle(color: textTitle, fontSize: 12),
-                        items: (() {
-                          final maxY = DateTime.now().year + 1;
-                          final years = <int>{
-                            for (int y = 2024; y <= maxY; y++) y,
-                            _attYear,
-                          }.toList()..sort();
-                          return years
-                              .map(
-                                (y) => DropdownMenuItem(value: y, child: Text('$y')),
-                              )
-                              .toList();
-                        })(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _attYear = val;
-                              _attCustomRange = null;
-                            });
-                            _fetchEmployeeAttendance();
-                          }
-                        },
-                      ),
+                  SizedBox(
+                    width: 115,
+                    child: AppDropdown<int>(
+                      icon: Icons.date_range_outlined,
+                      hint: 'Year',
+                      value: _attYear,
+                      showSearch: false,
+                      isDark: isDark,
+                      height: 36,
+                      items: (() {
+                        final maxY = DateTime.now().year + 1;
+                        final years = <int>{
+                          for (int y = 2024; y <= maxY; y++) y,
+                          _attYear,
+                        }.toList()..sort();
+                        return years
+                            .map(
+                              (y) => AppDropdownItem<int>(
+                                value: y,
+                                label: '$y',
+                              ),
+                            )
+                            .toList();
+                      })(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _attYear = val;
+                            _attCustomRange = null;
+                          });
+                          _fetchEmployeeAttendance();
+                        }
+                      },
                     ),
                   ),
                   SizedBox(
@@ -6368,32 +6340,23 @@ class _EmployeeDetailsScreenState extends State<EmployeeDetailsScreen>
           ),
         ),
         const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<T>(
-              value: value,
-              isExpanded: true,
-              dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-              icon: Icon(
-                Icons.arrow_drop_down,
-                color: isDark ? Colors.white54 : Colors.black45,
-              ),
-              style: TextStyle(
-                color: isDark ? Colors.white : const Color(0xFF0F172A),
-                fontSize: 12.5,
-              ),
-              items: items,
-              onChanged: onChanged,
-            ),
-          ),
+        AppDropdown<T>(
+          icon: icon,
+          hint: label,
+          value: value,
+          showSearch: items.length > 8,
+          isDark: isDark,
+          items: items.map((item) {
+            final itemLabel = item.child is Text
+                ? ((item.child as Text).data ?? '${item.value}')
+                : '${item.value}';
+            return AppDropdownItem<T>(
+              value: item.value as T,
+              label: itemLabel,
+              searchText: '${item.value} $itemLabel',
+            );
+          }).toList(),
+          onChanged: onChanged,
         ),
       ],
     );

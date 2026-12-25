@@ -539,7 +539,7 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
 
     if (canPopMobile) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+        backgroundColor: isDark ? const Color(0xFF09090B) : Colors.white,
         body: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
@@ -550,17 +550,20 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
       );
     }
 
-    return SafeArea(
-      top: isMobile,
-      bottom: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          isMobile ? 16 : 28,
-          isMobile ? 12 : 24,
-          isMobile ? 16 : 28,
-          isMobile ? 88 : 32,
+    return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF09090B) : Colors.white,
+      body: SafeArea(
+        top: isMobile,
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            isMobile ? 16 : 28,
+            isMobile ? 12 : 24,
+            isMobile ? 16 : 28,
+            isMobile ? 88 : 32,
+          ),
+          child: content,
         ),
-        child: content,
       ),
     );
   }

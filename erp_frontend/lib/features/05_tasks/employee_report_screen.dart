@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_dropdown.dart';
 import 'employee_report_detail_screen.dart';
 
 class EmployeeReportScreen extends StatefulWidget {
@@ -98,7 +99,7 @@ class _EmployeeReportScreenState extends State<EmployeeReportScreen> {
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.sizeOf(context).width < 760;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final bg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
@@ -136,26 +137,15 @@ class _EmployeeReportScreenState extends State<EmployeeReportScreen> {
       ),
     );
 
-    final yearDropdown = DropdownButtonFormField<int>(
+    final yearDropdown = AppDropdown<int>(
+      icon: Icons.date_range_rounded,
       value: _yearOptions.contains(_selectedYear) ? _selectedYear : _yearOptions.first,
-      isDense: true,
-      dropdownColor: cardBg,
-      style: TextStyle(color: titleColor, fontSize: 13.5),
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: cardBg,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: border),
-        ),
-      ),
+      showSearch: false,
+      isDark: isDark,
+      height: 42,
+      minPanelWidth: 130,
       items: _yearOptions
-          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+          .map((y) => AppDropdownItem<int>(value: y, label: '$y'))
           .toList(),
       onChanged: (v) {
         if (v != null && v != _selectedYear) {
@@ -165,31 +155,20 @@ class _EmployeeReportScreenState extends State<EmployeeReportScreen> {
       },
     );
 
-    final monthDropdown = DropdownButtonFormField<String>(
+    final monthDropdown = AppDropdown<String>(
+      icon: Icons.calendar_month_rounded,
       value: _selectedMonth,
-      isDense: true,
-      dropdownColor: cardBg,
-      style: TextStyle(color: titleColor, fontSize: 13.5),
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: cardBg,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: border),
-        ),
-      ),
+      showSearch: false,
+      isDark: isDark,
+      height: 42,
+      minPanelWidth: 170,
       items: [
-        const DropdownMenuItem(value: 'all', child: Text('All months')),
+        const AppDropdownItem<String>(value: 'all', label: 'All months'),
         ...List.generate(
           12,
-          (i) => DropdownMenuItem(
+          (i) => AppDropdownItem<String>(
             value: '${i + 1}',
-            child: Text(_monthNames[i]),
+            label: _monthNames[i],
           ),
         ),
       ],

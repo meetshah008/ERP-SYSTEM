@@ -5,7 +5,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/session_manager.dart';
-import '../../core/widgets/searchable_employee_dropdown.dart';
+// import '../../core/widgets/searchable_employee_dropdown.dart'; // replaced with AppDropdown
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/network/api_client.dart';
 
 String _dateOnly(DateTime date) =>
@@ -420,14 +421,27 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                   children: [
                     // Employee Selection (Admin/Manager chooses staff, Regular Employee applies for self)
                     if (isApproverOrAdmin) ...[
-                      Text('Select Employee', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      SearchableEmployeeDropdown(
-                        employees: _employees,
-                        selectedEmployeeId: selectedEmpId,
-                        onChanged: (emp) {
+                      AppDropdown<dynamic>(
+                        label: 'Select Employee',
+                        hint: 'Select Employee',
+                        searchHint: 'Search employee by name or ID...',
+                        icon: Icons.person_outline_rounded,
+                        value: selectedEmpId,
+                        showSearch: true,
+                        isDark: isDark,
+                        items: _employees.map((e) {
+                          final id = e['employee_id'];
+                          final name = e['full_name']?.toString() ?? 'Unknown';
+                          final code = e['employee_code']?.toString() ?? '';
+                          return AppDropdownItem<dynamic>(
+                            value: id,
+                            label: code.isNotEmpty ? '$name ($code)' : name,
+                            searchText: '$name $code $id',
+                          );
+                        }).toList(),
+                        onChanged: (val) {
                           setModalState(() {
-                            selectedEmpId = emp['employee_id'];
+                            selectedEmpId = val;
                           });
                         },
                       ),
@@ -457,30 +471,16 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     ],
 
                     // Leave Type Dropdown
-                    Text('Leave Type', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: inputBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: inputBorder),
-                      ),
-                      child: DropdownButton<String>(
-                        value: selectedType,
-                        isExpanded: true,
-                        dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        iconEnabledColor: textTitle,
-                        underline: const SizedBox(),
-                        style: TextStyle(color: textTitle, fontSize: 13),
-                        items: ['Casual Leave', 'Sick Leave', 'Paid Leave', 'Unpaid Leave'].map((t) {
-                          return DropdownMenuItem<String>(
-                            value: t,
-                            child: Text(t, style: TextStyle(color: textTitle)),
-                          );
-                        }).toList(),
-                        onChanged: (val) => setModalState(() => selectedType = val ?? selectedType),
-                      ),
+                    AppDropdown<String>(
+                      label: 'Leave Type',
+                      icon: Icons.event_note_rounded,
+                      value: selectedType,
+                      showSearch: false,
+                      isDark: isDark,
+                      items: ['Casual Leave', 'Sick Leave', 'Paid Leave', 'Unpaid Leave']
+                          .map((t) => AppDropdownItem<String>(value: t, label: t))
+                          .toList(),
+                      onChanged: (val) => setModalState(() => selectedType = val ?? selectedType),
                     ),
                     const SizedBox(height: 14),
 
@@ -1262,29 +1262,34 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                       ),
                     ],
                   ),
-                  DropdownButton<String>(
-                    value: _leavePeriod,
-                    dropdownColor: isDark ? const Color(0xFF0B1712) : Colors.white,
-                    style: TextStyle(color: textTitle, fontSize: 12),
-                    underline: const SizedBox(),
-                    items: const [
-                      DropdownMenuItem(value: 'all', child: Text('All time')),
-                      DropdownMenuItem(value: 'current_month', child: Text('This month')),
-                      DropdownMenuItem(value: 'last_30_days', child: Text('Last 30 days')),
-                      DropdownMenuItem(value: 'custom', child: Text('Custom range...')),
-                    ],
-                    onChanged: (value) async {
-                      if (value == null) return;
-                      if (value == 'custom') {
-                        await _pickCustomRange();
-                        return;
-                      }
-                      setState(() {
-                        _leavePeriod = value;
-                        _leaveCustomRange = null;
-                      });
-                      _fetchLeaves();
-                    },
+                  SizedBox(
+                    width: 175,
+                    child: AppDropdown<String>(
+                      icon: Icons.date_range_rounded,
+                      height: 36,
+                      minPanelWidth: 195,
+                      value: _leavePeriod,
+                      showSearch: false,
+                      isDark: isDark,
+                      items: const [
+                        AppDropdownItem(value: 'all', label: 'All time'),
+                        AppDropdownItem(value: 'current_month', label: 'This month'),
+                        AppDropdownItem(value: 'last_30_days', label: 'Last 30 days'),
+                        AppDropdownItem(value: 'custom', label: 'Custom range...'),
+                      ],
+                      onChanged: (value) async {
+                        if (value == null) return;
+                        if (value == 'custom') {
+                          await _pickCustomRange();
+                          return;
+                        }
+                        setState(() {
+                          _leavePeriod = value;
+                          _leaveCustomRange = null;
+                        });
+                        _fetchLeaves();
+                      },
+                    ),
                   ),
                   if (_leavePeriod == 'custom' && _leaveCustomRange != null)
                     TextButton.icon(

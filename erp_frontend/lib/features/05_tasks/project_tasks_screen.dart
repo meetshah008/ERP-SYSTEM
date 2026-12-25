@@ -15,6 +15,7 @@ import 'widgets/projects_tasks_board.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../../core/utils/task_status_flow.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 /// Desktop-only Projects / General Tasks switcher visibility.
 ///
@@ -1371,27 +1372,17 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                                   const SizedBox(width: 10),
                                   Expanded(
                                     flex: 1,
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Unit', style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.bold)),
-                                        const SizedBox(height: 6),
-                                        DropdownButtonFormField<String>(
-                                          value: selectedUnit,
-                                          dropdownColor: dialogBg,
-                                          decoration: InputDecoration(
-                                            filled: true,
-                                            fillColor: inputBg,
-                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: inputBorder)),
-                                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: inputBorder)),
-                                          ),
-                                          items: ['PCS', 'KG', 'MTR', 'LTR', 'SET', 'BOX', 'NOS'].map((u) {
-                                            return DropdownMenuItem(value: u, child: Text(u, style: TextStyle(color: titleColor, fontSize: 12)));
-                                          }).toList(),
-                                          onChanged: (val) => setModalState(() => selectedUnit = val ?? 'PCS'),
-                                        ),
-                                      ],
+                                    child: AppDropdown<String>(
+                                      label: 'Unit',
+                                      icon: Icons.straighten_rounded,
+                                      value: selectedUnit,
+                                      showSearch: false,
+                                      isDark: isDark,
+                                      height: 44,
+                                      items: ['PCS', 'KG', 'MTR', 'LTR', 'SET', 'BOX', 'NOS']
+                                          .map((u) => AppDropdownItem<String>(value: u, label: u))
+                                          .toList(),
+                                      onChanged: (val) => setModalState(() => selectedUnit = val ?? 'PCS'),
                                     ),
                                   ),
                                 ],
@@ -1399,21 +1390,16 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
                               const SizedBox(height: 14),
 
                               // Status Dropdown
-                              Text('Initial Status', style: TextStyle(color: titleColor, fontSize: 12, fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
+                              AppDropdown<String>(
+                                label: 'Initial Status',
+                                icon: Icons.flag_outlined,
                                 value: selectedStatus,
-                                dropdownColor: dialogBg,
-                                decoration: InputDecoration(
-                                  filled: true,
-                                  fillColor: inputBg,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: inputBorder)),
-                                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: inputBorder)),
-                                ),
-                                items: ['Required', 'Issued', 'Consumed', 'Returned'].map((s) {
-                                  return DropdownMenuItem(value: s, child: Text(s, style: TextStyle(color: titleColor, fontSize: 12)));
-                                }).toList(),
+                                showSearch: false,
+                                isDark: isDark,
+                                height: 44,
+                                items: ['Required', 'Issued', 'Consumed', 'Returned']
+                                    .map((s) => AppDropdownItem<String>(value: s, label: s))
+                                    .toList(),
                                 onChanged: (val) => setModalState(() => selectedStatus = val ?? 'Required'),
                               ),
                               const SizedBox(height: 20),

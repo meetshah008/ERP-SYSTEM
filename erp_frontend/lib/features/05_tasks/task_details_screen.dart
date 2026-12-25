@@ -10,6 +10,7 @@ import 'task_form_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../core/utils/web_open_helper.dart';
 import '../../core/utils/task_status_flow.dart';
+import '../../core/widgets/app_dropdown.dart';
 
 class TaskDetailsScreen extends StatefulWidget {
   final dynamic taskId;
@@ -2809,24 +2810,22 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     final safeLogWorkerValue = hasWorker ? _logWorkerId : (validLogWorkers.isNotEmpty ? int.tryParse(validLogWorkers.first['employee_id'].toString()) : null);
     final isMobileLog = MediaQuery.sizeOf(context).width < 700;
 
-    final workerDropdown = DropdownButtonFormField<int>(
+    final workerDropdown = AppDropdown<int>(
+      hint: 'Worker',
+      searchHint: 'Search worker...',
+      icon: Icons.person_outline_rounded,
       value: safeLogWorkerValue,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Worker',
-        labelStyle: TextStyle(color: textSub, fontSize: 12),
-        filled: true,
-        fillColor: inputBg,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-      ),
-      dropdownColor: cardBg,
-      style: TextStyle(color: textTitle, fontSize: 12.5),
-      items: validLogWorkers.map<DropdownMenuItem<int>>((e) {
+      showSearch: true,
+      isDark: isDark,
+      height: 44,
+      minPanelWidth: 220,
+      items: validLogWorkers.map((e) {
         final empId = int.tryParse(e['employee_id'].toString()) ?? 0;
-        return DropdownMenuItem<int>(
+        final name = e['full_name']?.toString() ?? 'Staff';
+        return AppDropdownItem<int>(
           value: empId,
-          child: Text(e['full_name']?.toString() ?? 'Staff', overflow: TextOverflow.ellipsis),
+          label: name,
+          searchText: '$name $empId',
         );
       }).toList(),
       onChanged: (val) => setState(() => _logWorkerId = val),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/enterprise_theme.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/app_dropdown.dart';
 import 'attendance_master_screen.dart';
 
 class AttendanceSettingsScreen extends StatefulWidget {
@@ -194,7 +195,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     return ValueListenableBuilder<bool>(
       valueListenable: ThemeController.isDarkMode,
       builder: (context, isDark, _) {
-        final bg = isDark ? const Color(0xFF0B1120) : EnterpriseColors.canvas;
+        final bg = isDark ? const Color(0xFF0B1120) : Colors.white;
         final cardBg = isDark ? const Color(0xFF111827) : EnterpriseColors.surface;
         final borderColor = isDark ? Colors.white12 : EnterpriseColors.border;
         final textTitle = isDark ? Colors.white : EnterpriseColors.textPrimary;
@@ -539,28 +540,26 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                           ),
                           const SizedBox(height: 20),
 
-                          DropdownButtonFormField<String>(
+                          AppDropdown<String>(
+                            label: 'Apply Rule Changes To',
+                            icon: Icons.rule_rounded,
                             value: _recalcScope,
-                            decoration: const InputDecoration(
-                              labelText: 'Apply Rule Changes To',
-                              border: OutlineInputBorder(),
-                            ),
+                            showSearch: false,
+                            isDark: Theme.of(context).brightness == Brightness.dark,
                             items: [
-                              const DropdownMenuItem(
+                              const AppDropdownItem(
                                 value: 'current_month',
-                                child: Text('Current Month Only (Recommended)'),
+                                label: 'Current Month Only (Recommended)',
                               ),
-                              const DropdownMenuItem(
+                              const AppDropdownItem(
                                 value: 'future_only',
-                                child: Text('Future Uploads Only (No Past Recalculation)'),
+                                label: 'Future Uploads Only (No Past Recalculation)',
                               ),
-                              DropdownMenuItem(
+                              AppDropdownItem(
                                 value: 'custom_date',
-                                child: Text(
-                                  _recalcScope == 'custom_date'
-                                      ? 'From Specific Date (${_recalcFromDate.year}-${_recalcFromDate.month.toString().padLeft(2, '0')}-${_recalcFromDate.day.toString().padLeft(2, '0')})'
-                                      : 'From Specific Date...',
-                                ),
+                                label: _recalcScope == 'custom_date'
+                                    ? 'From Specific Date (${_recalcFromDate.year}-${_recalcFromDate.month.toString().padLeft(2, '0')}-${_recalcFromDate.day.toString().padLeft(2, '0')})'
+                                    : 'From Specific Date...',
                               ),
                             ],
                             onChanged: (v) async {
@@ -739,30 +738,15 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     bool isMobile = false,
   }) {
     final safeValue = items.contains(value) ? value : items.first;
-    final radius = isMobile ? 14.0 : EnterpriseRadius.md;
-    return DropdownButtonFormField<String>(
-      initialValue: safeValue,
-      isExpanded: true,
-      dropdownColor: cardBg,
-      style: TextStyle(color: textTitle, fontSize: 14),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: textSub),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: borderColor),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
-        ),
-      ),
+    return AppDropdown<String>(
+      label: label,
+      icon: Icons.tune_rounded,
+      value: safeValue,
+      showSearch: false,
+      isDark: Theme.of(context).brightness == Brightness.dark,
+      height: isMobile ? 48 : 46,
       items: items
-          .map((e) => DropdownMenuItem(
-                value: e,
-                child: Text(e, overflow: TextOverflow.ellipsis),
-              ))
+          .map((e) => AppDropdownItem<String>(value: e, label: e))
           .toList(),
       onChanged: onChanged,
     );
@@ -776,23 +760,48 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     bool isNumber = false,
     bool isMobile = false,
   }) {
-    final radius = isMobile ? 14.0 : EnterpriseRadius.md;
-    return TextField(
-      controller: ctrl,
-      keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-      style: TextStyle(color: textColor, fontSize: 14),
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: borderColor),
+    final radius = isMobile ? 14.0 : 12.0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final labelColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
+    final fillColor = isDark ? const Color(0xFF0F172A) : Colors.white;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: labelColor,
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radius),
-          borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: isMobile ? 48 : 46,
+          child: TextField(
+            controller: ctrl,
+            keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+            style: TextStyle(color: textColor, fontSize: 14),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: fillColor,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(radius)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(radius),
+                borderSide: BorderSide(color: borderColor),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(radius),
+                borderSide: BorderSide(color: isMobile ? const Color(0xFF16A34A) : EnterpriseColors.emerald, width: 1.5),
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -810,6 +819,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
     const maxPerRow = 3;
     if (children.length <= 4) {
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (int i = 0; i < children.length; i++) ...[
             if (i > 0) const SizedBox(width: 12),

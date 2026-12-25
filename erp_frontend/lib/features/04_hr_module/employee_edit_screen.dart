@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/phone_country_codes.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/api_client.dart';
 import 'widgets/custom_role_permissions_dialog.dart';
@@ -2242,22 +2243,22 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
             textTitle: textTitle,
             isMobile: isMobile,
             children: [
-              DropdownButtonFormField<int?>(
+              AppDropdown<int?>(
                 key: ValueKey('edit_tpl_$_selectedTemplateId'),
-                initialValue: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
+                label: 'Select Salary Template',
+                icon: Icons.layers_outlined,
+                hint: 'Select Salary Template',
+                searchHint: 'Search salary template...',
+                value: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
                     ? _selectedTemplateId
                     : null,
-                decoration: InputDecoration(
-                  labelText: 'Select Salary Template',
-                  filled: true,
-                  fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
+                isDark: isDark,
                 items: _salaryTemplates
-                    .map<DropdownMenuItem<int?>>(
-                      (t) => DropdownMenuItem<int?>(
+                    .map<AppDropdownItem<int?>>(
+                      (t) => AppDropdownItem<int?>(
                         value: int.tryParse('${t['template_id']}'),
-                        child: Text('${t['template_name']}'),
+                        label: '${t['template_name']}',
+                        searchText: '${t['template_id']} ${t['template_name']}',
                       ),
                     )
                     .toList(),
@@ -2630,27 +2631,19 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 108,
-              child: DropdownButtonFormField<String>(
-                initialValue: _selectedPhoneCountryCode,
-                isExpanded: true,
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black87,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: fill,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: borderSide),
-                ),
+              width: 118,
+              child: AppDropdown<String>(
+                icon: Icons.public_rounded,
+                hint: 'Code',
+                searchHint: 'Search country or code...',
+                value: _selectedPhoneCountryCode,
+                minPanelWidth: 230,
+                isDark: isDark,
                 items: kPhoneCountryCodes
-                    .map((c) => DropdownMenuItem<String>(
+                    .map((c) => AppDropdownItem<String>(
                           value: c.code,
-                          child: Text(c.shortLabel, overflow: TextOverflow.ellipsis),
+                          label: c.shortLabel,
+                          searchText: '${c.code} ${c.shortLabel}',
                         ))
                     .toList(),
                 onChanged: (val) {
@@ -2814,34 +2807,23 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.04)
-                : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<T>(
-              value: value,
-              items: items,
-              onChanged: onChanged,
-              isExpanded: true,
-              dropdownColor:
-              isDark ? const Color(0xFF0F172A) : Colors.white,
-              icon: const Icon(Icons.arrow_drop_down_rounded),
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black87,
-                fontSize: 13,
-              ),
-            ),
-          ),
+        AppDropdown<T>(
+          icon: icon,
+          hint: label,
+          value: value,
+          showSearch: items.length > 8,
+          isDark: isDark,
+          items: items.map((item) {
+            final itemLabel = item.child is Text
+                ? ((item.child as Text).data ?? '${item.value}')
+                : '${item.value}';
+            return AppDropdownItem<T>(
+              value: item.value as T,
+              label: itemLabel,
+              searchText: '${item.value} $itemLabel',
+            );
+          }).toList(),
+          onChanged: onChanged,
         ),
       ],
     );

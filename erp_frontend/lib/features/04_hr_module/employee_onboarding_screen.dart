@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/email_validator.dart';
 import '../../core/utils/phone_country_codes.dart';
+import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/botanical_background.dart';
 import '../../core/network/session_manager.dart';
 import '../../core/network/api_client.dart';
@@ -1938,29 +1939,27 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               const SizedBox(height: 14),
               _buildLabel('Assign Manager (Reporting To)', isDark),
               const SizedBox(height: 6),
-              DropdownButtonFormField<int?>(
+              AppDropdown<int?>(
                 key: ValueKey('onboard_mgr_$_selectedReportingManagerId'),
-                initialValue: _managers.any((m) => m['employee_id'] == _selectedReportingManagerId)
+                icon: Icons.supervisor_account_outlined,
+                hint: 'Select Reporting Manager',
+                searchHint: 'Search manager by name or ID...',
+                value: _managers.any((m) => m['employee_id'] == _selectedReportingManagerId)
                     ? _selectedReportingManagerId
                     : null,
-                decoration: _inputDecoration('Select Reporting Manager', Icons.supervisor_account_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 13),
-                items: [
-                  const DropdownMenuItem<int?>(value: null, child: Text('None')),
-                  ..._managers.map<DropdownMenuItem<int?>>((m) {
-                    final id = int.tryParse(m['employee_id']?.toString() ?? '');
-                    final name = (m['full_name'] ?? 'Employee').toString();
-                    final code = (m['emp_code'] ?? '').toString();
-                    return DropdownMenuItem<int?>(
-                      value: id,
-                      child: Text(
-                        code.isNotEmpty ? '$name ($code)' : name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  }),
-                ],
+                items: _managers.map<AppDropdownItem<int?>>((m) {
+                  final id = int.tryParse(m['employee_id']?.toString() ?? '');
+                  final name = (m['full_name'] ?? 'Employee').toString();
+                  final code = (m['emp_code'] ?? '').toString();
+                  return AppDropdownItem<int?>(
+                    value: id,
+                    label: code.isNotEmpty ? '$name ($code)' : name,
+                    searchText: '$id $code $name',
+                  );
+                }).toList(),
+                allowNone: true,
+                noneLabel: 'None',
+                isDark: isDark,
                 onChanged: (val) => setState(() => _selectedReportingManagerId = val),
               ),
               /* HR Category disabled
@@ -2015,23 +2014,17 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('System Role *', isDark),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedRole,
-                isExpanded: true,
-                decoration: _inputDecoration(
-                    'Assign Role', Icons.shield_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
+              AppDropdown<String>(
+                icon: Icons.shield_outlined,
+                hint: 'Assign Role',
+                value: _selectedRole,
+                showSearch: false,
+                isDark: isDark,
                 items: const [
-                  DropdownMenuItem(value: 'Employee',
-                      child: Text('Employee (Standard Staff)', overflow: TextOverflow.ellipsis)),
-                  DropdownMenuItem(value: 'Module Manager',
-                      child: Text('Module Manager (Supervisor)', overflow: TextOverflow.ellipsis)),
-                  DropdownMenuItem(value: 'Super Admin',
-                      child: Text('Super Admin (Executive)', overflow: TextOverflow.ellipsis)),
-                  DropdownMenuItem(value: 'Custom Role',
-                      child: Text('Custom Role (Define Name & Permissions)', overflow: TextOverflow.ellipsis)),
+                  AppDropdownItem(value: 'Employee', label: 'Employee (Standard Staff)'),
+                  AppDropdownItem(value: 'Module Manager', label: 'Module Manager (Supervisor)'),
+                  AppDropdownItem(value: 'Super Admin', label: 'Super Admin (Executive)'),
+                  AppDropdownItem(value: 'Custom Role', label: 'Custom Role (Define Name & Permissions)'),
                 ],
                 onChanged: (val) {
                   if (val != null) {
@@ -2222,26 +2215,22 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Employment Type', isDark),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedEmploymentType,
-                decoration: _inputDecoration(
-                    'Type', Icons.assignment_ind_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
+              AppDropdown<String>(
+                icon: Icons.assignment_ind_outlined,
+                hint: 'Type',
+                value: _selectedEmploymentType,
+                showSearch: false,
+                isDark: isDark,
                 items: const [
-                  DropdownMenuItem(
-                      value: 'Permanent', child: Text('Permanent (Full Time)')),
-                  DropdownMenuItem(
-                      value: 'Probation', child: Text('Probation (Trial)')),
-                  DropdownMenuItem(
-                      value: 'Contractual', child: Text('Contractual')),
-                  DropdownMenuItem(
-                      value: 'Intern', child: Text('Intern / Trainee')),
+                  AppDropdownItem(value: 'Permanent', label: 'Permanent (Full Time)'),
+                  AppDropdownItem(value: 'Probation', label: 'Probation (Trial)'),
+                  AppDropdownItem(value: 'Contractual', label: 'Contractual'),
+                  AppDropdownItem(value: 'Intern', label: 'Intern / Trainee'),
                 ],
                 onChanged: (val) {
-                  if (val != null) setState(() =>
-                  _selectedEmploymentType = val);
+                  if (val != null) {
+                    setState(() => _selectedEmploymentType = val);
+                  }
                 },
               ),
             ],
@@ -2250,21 +2239,18 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Weekly Off Day', isDark),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedWeeklyOff,
-                decoration: _inputDecoration(
-                    'Off Day', Icons.weekend_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                style: TextStyle(color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
+              AppDropdown<String>(
+                icon: Icons.weekend_outlined,
+                hint: 'Off Day',
+                value: _selectedWeeklyOff,
+                showSearch: false,
+                isDark: isDark,
                 items: const [
-                  DropdownMenuItem(value: 'Sunday', child: Text('Sunday')),
-                  DropdownMenuItem(value: 'Saturday & Sunday',
-                      child: Text('Saturday & Sunday')),
-                  DropdownMenuItem(value: 'Monday', child: Text('Monday')),
-                  DropdownMenuItem(value: 'Friday', child: Text('Friday')),
-                  DropdownMenuItem(
-                      value: 'Rotational', child: Text('Rotational')),
+                  AppDropdownItem(value: 'Sunday', label: 'Sunday'),
+                  AppDropdownItem(value: 'Saturday & Sunday', label: 'Saturday & Sunday'),
+                  AppDropdownItem(value: 'Monday', label: 'Monday'),
+                  AppDropdownItem(value: 'Friday', label: 'Friday'),
+                  AppDropdownItem(value: 'Rotational', label: 'Rotational'),
                 ],
                 onChanged: (val) {
                   if (val != null) setState(() => _selectedWeeklyOff = val);
@@ -2410,27 +2396,20 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 112,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _selectedPhoneCountryCode,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
-                      ),
-                    ),
-                    dropdownColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                    style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A), fontSize: 12.5, fontWeight: FontWeight.w600),
+                  width: 122,
+                  child: AppDropdown<String>(
+                    icon: Icons.public_rounded,
+                    hint: 'Code',
+                    searchHint: 'Search country or code...',
+                    value: _selectedPhoneCountryCode,
+                    minPanelWidth: 230,
+                    isDark: isDark,
                     items: kPhoneCountryCodes
-                        .map((c) => DropdownMenuItem<String>(value: c.code, child: Text(c.shortLabel, overflow: TextOverflow.ellipsis)))
+                        .map((c) => AppDropdownItem<String>(
+                              value: c.code,
+                              label: c.shortLabel,
+                              searchText: '${c.code} ${c.shortLabel}',
+                            ))
                         .toList(),
                     onChanged: (val) {
                       if (val != null) {
@@ -2578,19 +2557,16 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildLabel('Gender', isDark),
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedGender,
-                    decoration: _inputDecoration(
-                        'Gender', Icons.wc_outlined, isDark),
-                    dropdownColor: isDark ? const Color(0xFF0F172A) : Colors
-                        .white,
-                    style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF0F172A),
-                        fontSize: 13.5),
+                  AppDropdown<String>(
+                    icon: Icons.wc_outlined,
+                    hint: 'Gender',
+                    value: _selectedGender,
+                    showSearch: false,
+                    isDark: isDark,
                     items: const [
-                      DropdownMenuItem(value: 'Male', child: Text('Male')),
-                      DropdownMenuItem(value: 'Female', child: Text('Female')),
-                      DropdownMenuItem(value: 'Other', child: Text('Other')),
+                      AppDropdownItem(value: 'Male', label: 'Male'),
+                      AppDropdownItem(value: 'Female', label: 'Female'),
+                      AppDropdownItem(value: 'Other', label: 'Other'),
                     ],
                     onChanged: (val) {
                       if (val != null) setState(() => _selectedGender = val);
@@ -3314,22 +3290,22 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             const SizedBox(height: 16),
           ],
           */
-          DropdownButtonFormField<int?>(
+          AppDropdown<int?>(
             key: ValueKey('onboard_tpl_$_selectedTemplateId'),
-            initialValue: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
+            label: 'Select Salary Template',
+            icon: Icons.layers_outlined,
+            hint: 'Select Salary Template',
+            searchHint: 'Search salary template...',
+            value: _salaryTemplates.any((t) => int.tryParse('${t['template_id']}') == _selectedTemplateId)
                 ? _selectedTemplateId
                 : null,
-            decoration: InputDecoration(
-              labelText: 'Select Salary Template',
-              filled: true,
-              fillColor: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
+            isDark: isDark,
             items: _salaryTemplates
-                .map<DropdownMenuItem<int?>>(
-                  (t) => DropdownMenuItem<int?>(
+                .map<AppDropdownItem<int?>>(
+                  (t) => AppDropdownItem<int?>(
                     value: int.tryParse('${t['template_id']}'),
-                    child: Text('${t['template_name']}'),
+                    label: '${t['template_name']}',
+                    searchText: '${t['template_id']} ${t['template_name']}',
                   ),
                 )
                 .toList(),
@@ -3602,22 +3578,16 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLabel('Account Status *', isDark),
-              DropdownButtonFormField<String>(
+              AppDropdown<String>(
+                icon: Icons.toggle_on_outlined,
+                hint: 'Select Status',
                 value: _selectedLoginStatus,
-                decoration: _inputDecoration(
-                    'Select Status', Icons.toggle_on_outlined, isDark),
-                dropdownColor: isDark ? const Color(0xFF0F172A) : Colors
-                    .white,
-                style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black87,
-                    fontSize: 13),
+                showSearch: false,
+                isDark: isDark,
                 items: const [
-                  DropdownMenuItem(value: 'Active',
-                      child: Text('Active (Can login immediately)')),
-                  DropdownMenuItem(value: 'Frozen',
-                      child: Text('Frozen (Temporary hold)')),
-                  DropdownMenuItem(value: 'Banned',
-                      child: Text('Banned (Access blocked)')),
+                  AppDropdownItem(value: 'Active', label: 'Active (Can login immediately)'),
+                  AppDropdownItem(value: 'Frozen', label: 'Frozen (Temporary hold)'),
+                  AppDropdownItem(value: 'Banned', label: 'Banned (Access blocked)'),
                 ],
                 onChanged: (val) {
                   if (val != null) setState(() => _selectedLoginStatus = val);

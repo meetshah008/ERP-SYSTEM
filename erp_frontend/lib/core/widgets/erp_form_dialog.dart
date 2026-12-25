@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_dropdown.dart';
 
 InputDecoration erpFieldDeco(String hint, {bool hasError = false}) {
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
@@ -141,23 +142,29 @@ Future<DateTime?> showErpDatePicker({
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<int>(
+                    child: AppDropdown<int>(
+                      hint: 'Month',
+                      icon: Icons.calendar_month_rounded,
                       value: viewMonth,
-                      decoration: erpFieldDeco('Month'),
+                      showSearch: false,
+                      minPanelWidth: 160,
                       items: List.generate(
                         12,
-                            (i) => DropdownMenuItem(value: i + 1, child: Text(months[i])),
+                        (i) => AppDropdownItem<int>(value: i + 1, label: months[i]),
                       ),
                       onChanged: (m) => setD(() => viewMonth = m ?? viewMonth),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: DropdownButtonFormField<int>(
+                    child: AppDropdown<int>(
+                      hint: 'Year',
+                      icon: Icons.date_range_rounded,
                       value: years.contains(viewYear) ? viewYear : years.first,
-                      decoration: erpFieldDeco('Year'),
+                      showSearch: false,
+                      minPanelWidth: 120,
                       items: years
-                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .map((y) => AppDropdownItem<int>(value: y, label: '$y'))
                           .toList(),
                       onChanged: (y) => setD(() => viewYear = y ?? viewYear),
                     ),
