@@ -93,7 +93,7 @@ function getDefaultPermissions(roleName = 'Employee', deptName = '', managerModu
     return {
       // General Common Base for Managers
       leaves_apply: true,
-      tasks_create_self: isHR,
+      tasks_create_self: false,
       tasks_log_timesheet: true,
 
       // HR Module:
