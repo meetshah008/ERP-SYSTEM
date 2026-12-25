@@ -209,7 +209,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
         return DefaultTabController(
           length: 2,
           child: Scaffold(
-            backgroundColor: isMobile && !isDark ? const Color(0xFFF1F5F9) : bg,
+            backgroundColor: isMobile && !isDark ? Colors.white : bg,
             appBar: AppBar(
               title: Text(
                 isMobile ? 'Attendance Settings' : 'Attendance Setting & Rules',

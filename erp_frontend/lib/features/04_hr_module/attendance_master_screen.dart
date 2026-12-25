@@ -592,11 +592,11 @@ class _AttendanceMasterScreenState extends State<AttendanceMasterScreen> {
                 );
 
         if (widget.embedded) {
-          return Container(color: bg, child: bodyContent);
+          return Container(color: isMobile && !isDark ? Colors.white : bg, child: bodyContent);
         }
 
         return Scaffold(
-          backgroundColor: bg,
+          backgroundColor: isMobile && !isDark ? Colors.white : bg,
           appBar: AppBar(
             title: Text(
               'Attendance Master • Holiday Calendar',

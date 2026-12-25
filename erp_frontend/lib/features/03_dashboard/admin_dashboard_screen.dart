@@ -3138,7 +3138,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           }
         },
         itemBuilder: (context) => [
-          if (_hasPermission('tasks_create_self'))
+          if (widget.role != 'Super Admin' && _hasPermission('tasks_create_self'))
             const PopupMenuItem(
               value: 'personal_tasks',
               child: Row(
@@ -6078,9 +6078,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       );
     }
 
-    if (_hasPermission('salary_templates_manage') ||
-        _hasPermission('salary_manage_increment') ||
-        _hasPermission('hr_manage_staff')) {
+    if (_hasPermission('salary_templates_manage')) {
       tiles.add(
         _buildMobileHrTile(
           isDark: isDark,
@@ -6745,7 +6743,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     isDark: isDark,
                   ),
                 // 7. Salary Templates Card (Shared with Accounts & Finance)
-                if (_hasPermission('salary_templates_manage') || _hasPermission('salary_manage_increment') || _hasPermission('hr_manage_staff'))
+                if (_hasPermission('salary_templates_manage'))
                   _buildHrFeatureCard(
                     title: 'Salary Templates',
                     badgeText: 'HR & Accounts',

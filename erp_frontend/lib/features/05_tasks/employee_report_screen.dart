@@ -182,9 +182,11 @@ class _EmployeeReportScreenState extends State<EmployeeReportScreen> {
 
     return Scaffold(
       backgroundColor: bg,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, isMobile ? 12 : 20, 20, isMobile ? 96 : 20),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -439,6 +441,7 @@ class _EmployeeReportScreenState extends State<EmployeeReportScreen> {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

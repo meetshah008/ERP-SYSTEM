@@ -381,7 +381,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'APEX ERP',
+                    'ERP',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -444,7 +444,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(width: 10),
             const Text(
-              'APEX ERP',
+              'ERP',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

@@ -367,6 +367,190 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
                 .where((n) => n.isNotEmpty)
                 .join(', ');
 
+            Future<void> openTaskDetails() async {
+              final changed = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TaskDetailsScreen(
+                    taskId: taskId,
+                    onTaskUpdated: () {
+                      _loadReviewTasks();
+                      widget.onReviewChanged?.call();
+                    },
+                  ),
+                ),
+              );
+              if (changed == true) {
+                _loadReviewTasks();
+                widget.onReviewChanged?.call();
+              }
+            }
+
+            if (isMobile) {
+              return InkWell(
+                onTap: openTaskDetails,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '#$taskId',
+                              style: const TextStyle(color: Color(0xFF0284C7), fontSize: 10.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: priColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              pri,
+                              style: TextStyle(color: priColor, fontSize: 10.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: prjName.isNotEmpty
+                                      ? const Color(0xFF059669).withValues(alpha: 0.1)
+                                      : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  prjName.isNotEmpty
+                                      ? (prjCode.isNotEmpty ? '$prjCode • $prjName' : prjName)
+                                      : 'General Task',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: prjName.isNotEmpty ? const Color(0xFF059669) : const Color(0xFF475569),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (due.isNotEmpty && due != 'null') ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              due.length >= 10 ? due.substring(0, 10) : due,
+                              style: TextStyle(color: textSub, fontSize: 11),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${t['title'] ?? 'Untitled Task'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textTitle, fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                      if (desc.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          desc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: textSub, fontSize: 11.5),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Text(
+                        reviewers.isNotEmpty
+                            ? 'By: $worker  •  Rev: $reviewers'
+                            : 'By: $worker',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textSub, fontSize: 11.5, fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          SizedBox(
+                            height: 34,
+                            width: 38,
+                            child: OutlinedButton(
+                              onPressed: openTaskDetails,
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                              ),
+                              child: const Icon(Icons.visibility_outlined, size: 16),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 34,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFFD97706),
+                                  side: const BorderSide(color: Color(0xFFF59E0B)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                ),
+                                onPressed: busy ? null : () => _handleReviewAction(t, approve: false),
+                                icon: const Icon(Icons.reply_rounded, size: 15),
+                                label: const Text('Send Back', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SizedBox(
+                              height: 34,
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF059669),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                ),
+                                onPressed: busy ? null : () => _handleReviewAction(t, approve: true),
+                                icon: busy
+                                    ? const SizedBox(
+                                        width: 13,
+                                        height: 13,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Icon(Icons.check_circle_outline_rounded, size: 15),
+                                label: const Text('Approve', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
@@ -482,24 +666,7 @@ class _TaskReviewScreenState extends State<TaskReviewScreen> {
                     alignment: WrapAlignment.end,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: () async {
-                          final changed = await Navigator.push<bool>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TaskDetailsScreen(
-                                taskId: taskId,
-                                onTaskUpdated: () {
-                                  _loadReviewTasks();
-                                  widget.onReviewChanged?.call();
-                                },
-                              ),
-                            ),
-                          );
-                          if (changed == true) {
-                            _loadReviewTasks();
-                            widget.onReviewChanged?.call();
-                          }
-                        },
+                        onPressed: openTaskDetails,
                         icon: const Icon(Icons.visibility_outlined, size: 16),
                         label: const Text('Open Details', style: TextStyle(fontSize: 12.5)),
                       ),

@@ -256,7 +256,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
                       ),
                       const SizedBox(width: 8),
                       const Text(
-                        'APEX ERP',
+                        'ERP',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, letterSpacing: 1.4, color: Color(0xFF10B981)),
                       ),
                     ],
@@ -300,7 +300,7 @@ class _CompanySetupScreenState extends State<CompanySetupScreen> {
             ),
             const SizedBox(width: 10),
             const Text(
-              'APEX ERP',
+              'ERP',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

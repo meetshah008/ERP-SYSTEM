@@ -1708,7 +1708,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
       final workspace = _buildProjectWorkspaceView(cardBg, cardBorder, textTitle, textSub, isDark);
       if (!cleanDesktop) {
         return Scaffold(
-          backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+          backgroundColor: isDark ? const Color(0xFF09090B) : Colors.white,
           body: SafeArea(
             bottom: false,
             child: SingleChildScrollView(
@@ -1954,7 +1954,7 @@ class _ProjectTasksScreenState extends State<ProjectTasksScreen> with SingleTick
 
     if (isMobileScreen) {
       return Scaffold(
-        backgroundColor: isDark ? const Color(0xFF09090B) : const Color(0xFFF1F5F9),
+        backgroundColor: isDark ? const Color(0xFF09090B) : Colors.white,
         body: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
