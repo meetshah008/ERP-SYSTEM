@@ -14,11 +14,13 @@ import '../../core/widgets/erp_form_dialog.dart';
 
 class EmployeeOnboardingScreen extends StatefulWidget {
   final List<dynamic>? departments;
+  final Map<String, dynamic>? draftEmployee;
   final VoidCallback? onEmployeeAdded;
 
   const EmployeeOnboardingScreen({
     super.key,
     this.departments,
+    this.draftEmployee,
     this.onEmployeeAdded,
   });
 
@@ -37,6 +39,15 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
 
   // Active top tab: 0 = Company Details, 1 = Employee Details, 2 = Leaves & Deductions
   int _activeTabIndex = 0;
+  final ScrollController _scrollController = ScrollController();
+
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    });
+  }
 
   // ================= 1. COMPANY DETAILS =================
   int? _selectedDepartmentId;
@@ -134,6 +145,101 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
       _recalcDeduction(30);
     });
     _officialEmailController.addListener(_syncOfficialToLoginEmail);
+    if (widget.draftEmployee != null) {
+      _prefillDraft(widget.draftEmployee!);
+    }
+  }
+
+  void _prefillDraft(Map<String, dynamic> emp) {
+    String str(dynamic v) => (v ?? '').toString().trim();
+
+    // 1. Personal & Identity
+    _fullNameController.text = str(emp['full_name']);
+    final phoneParts = splitPhoneWithCountryCode(str(emp['phone']));
+    _selectedPhoneCountryCode = phoneParts.code;
+    _phoneController.text = phoneParts.number;
+    _emergencyContactController.text = str(emp['emergency_contact']);
+    _aadharController.text = str(emp['aadhar_number']);
+    _panController.text = str(emp['pan_number']);
+    _bankNameController.text = str(emp['bank_name']);
+    _bankAccountController.text = str(emp['bank_account_no']);
+    _bankIfscController.text = str(emp['bank_ifsc']);
+    _cityController.text = str(emp['city']);
+    _stateController.text = str(emp['state']);
+    _addressController.text = str(emp['address']);
+
+    final rawGender = str(emp['gender']);
+    if (['Male', 'Female', 'Other'].contains(rawGender)) {
+      _selectedGender = rawGender;
+    }
+    final rawDob = DateTime.tryParse(str(emp['dob']));
+    if (rawDob != null) {
+      _dob = rawDob;
+      _ageController.text = calculateAgeFromDob(rawDob).toString();
+    } else if (emp['age'] != null) {
+      _ageController.text = str(emp['age']);
+    }
+
+    // 2. Company Details
+    final rawCode = str(emp['emp_code']);
+    final hasRealCode = rawCode.isNotEmpty && !rawCode.toUpperCase().startsWith('DRAFT-');
+    if (hasRealCode) {
+      _empCodeController.text = rawCode;
+    }
+    _officialEmailController.text = str(emp['email']);
+    _designationController.text = str(emp['designation']);
+    if (emp['department_id'] != null) {
+      _selectedDepartmentId = int.tryParse(str(emp['department_id'])) ?? _selectedDepartmentId;
+    }
+    if (emp['reporting_manager_id'] != null) {
+      _selectedReportingManagerId = int.tryParse(str(emp['reporting_manager_id']));
+    }
+    final rawRole = str(emp['role']);
+    if (['Employee', 'Module Manager', 'Super Admin', 'Custom Role'].contains(rawRole)) {
+      _selectedRole = rawRole;
+    }
+    final rawEmpType = str(emp['employment_type']);
+    if (rawEmpType.isNotEmpty) {
+      _selectedEmploymentType = rawEmpType;
+    }
+    final rawOff = str(emp['weekly_off']);
+    if (rawOff.isNotEmpty) {
+      _selectedWeeklyOff = rawOff;
+    }
+    final rawJoin = DateTime.tryParse(str(emp['join_date']));
+    if (rawJoin != null) {
+      _joinDate = rawJoin;
+    }
+    if (emp['salary_base'] != null) {
+      _salaryBaseController.text = str(emp['salary_base']);
+      _recalcDeduction(30);
+    }
+
+    // 3. Leaves
+    if (emp['leave_balance_casual'] != null) {
+      _casualLeaveController.text = str(emp['leave_balance_casual']);
+    }
+    if (emp['leave_balance_sick'] != null) {
+      _sickLeaveController.text = str(emp['leave_balance_sick']);
+    }
+    if (emp['leave_balance_paid'] != null) {
+      _paidLeaveController.text = str(emp['leave_balance_paid']);
+    }
+    if (emp['unpaid_leave_per_day_deduction'] != null) {
+      _unpaidDeductionController.text = str(emp['unpaid_leave_per_day_deduction']);
+    }
+
+    // 4. Open from the first incomplete step
+    if (_fullNameController.text.trim().isEmpty || _phoneController.text.trim().isEmpty) {
+      _activeTabIndex = 0;
+    } else if (!hasRealCode ||
+        _designationController.text.trim().isEmpty ||
+        _officialEmailController.text.trim().isEmpty ||
+        _selectedDepartmentId == null) {
+      _activeTabIndex = 1;
+    } else {
+      _activeTabIndex = 3;
+    }
   }
 
   void _syncOfficialToLoginEmail() {
@@ -204,6 +310,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
 
     _loginEmailController.dispose();
     _loginPasswordController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -547,18 +654,42 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         if (_selectedRole == 'Custom Role') 'custom_permissions': _customRolePermissions,
       };
 
-      final res = await ApiClient.post(
-        Uri.parse('${ApiClient.apiHost}/api/hr/employees'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(payload),
-      );
+      final draftId = widget.draftEmployee?['employee_id'];
+      final res = draftId != null
+          ? await ApiClient.put(
+              Uri.parse('${ApiClient.apiHost}/api/hr/employees/$draftId/lifecycle'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode(payload),
+            )
+          : await ApiClient.post(
+              Uri.parse('${ApiClient.apiHost}/api/hr/employees'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode(payload),
+            );
 
       final resData = jsonDecode(res.body);
 
       if (!mounted) return;
 
-      if (res.statusCode == 201 || resData['success'] == true) {
-        final newEmpId = resData['employee_id'];
+      if (res.statusCode == 200 || res.statusCode == 201 || resData['success'] == true) {
+        final newEmpId = resData['employee_id'] ?? draftId;
+        if (draftId != null &&
+            !isDraft &&
+            _enableLoginAccount &&
+            widget.draftEmployee?['user_id'] == null) {
+          try {
+            await ApiClient.post(
+              Uri.parse('${ApiClient.apiHost}/api/hr/employees/$draftId/create-login'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'email': _loginEmailController.text.trim(),
+                'password': _loginPasswordController.text.trim(),
+                'role': effectiveRole,
+                'status': _selectedLoginStatus,
+              }),
+            );
+          } catch (_) {}
+        }
         if (newEmpId != null && _selectedTemplateId != null) {
           try {
             await ApiClient.post(
@@ -641,6 +772,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               key: _formKey,
               autovalidateMode: _hasSubmitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
               child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: EdgeInsets.symmetric(
                   horizontal: isMobile ? 14 : 24,
                   vertical: isMobile ? 14 : 20,
@@ -764,7 +896,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Onboard Employee',
+                  widget.draftEmployee != null ? 'Complete Draft Onboarding' : 'Onboard Employee',
                   style: TextStyle(
                     color: textColor,
                     fontSize: isMobile ? 16 : 19,
@@ -1346,6 +1478,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
               onPressed: () {
                 if (_activeTabIndex > 0) {
                   setState(() => _activeTabIndex--);
+                  _scrollToTop();
                 } else {
                   Navigator.pop(context);
                 }
@@ -1438,6 +1571,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                     }
                   }
                   setState(() => _activeTabIndex++);
+                  _scrollToTop();
                 } else {
                   _submitOnboarding();
                 }
@@ -3695,7 +3829,10 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
         // Left Action Button
         if (_activeTabIndex > 0)
           OutlinedButton.icon(
-            onPressed: () => setState(() => _activeTabIndex--),
+            onPressed: () {
+              setState(() => _activeTabIndex--);
+              _scrollToTop();
+            },
             style: OutlinedButton.styleFrom(
               padding: EdgeInsets.symmetric(
                   horizontal: isMobile ? 12 : 20, vertical: isMobile ? 10 : 13),
@@ -3800,6 +3937,7 @@ class _EmployeeOnboardingScreenState extends State<EmployeeOnboardingScreen> {
                 }
               }
               setState(() => _activeTabIndex++);
+              _scrollToTop();
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2563EB),

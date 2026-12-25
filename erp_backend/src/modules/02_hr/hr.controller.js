@@ -1586,16 +1586,17 @@ exports.updateEmployeeStatus = async (req, res) => {
         return res.status(404).json({ success: false, message: 'Employee not found.' });
       }
 
-      const emp = empRows[0];
-      if (String(emp.status || '').toLowerCase() === 'draft' && status === 'active') {
-        const codeStr = String(emp.emp_code || '').trim().toUpperCase();
-        if (!codeStr || codeStr.startsWith('DRAFT-') || !emp.department_id) {
-          return res.status(400).json({
-            success: false,
-            message: 'Please open Edit Employee, assign a real Employee Code & Department, and save as Active.'
-          });
-        }
-      }
+      // old draft Edit Employee guard disabled — drafts now complete via Onboard Employee (/lifecycle)
+      // const emp = empRows[0];
+      // if (String(emp.status || '').toLowerCase() === 'draft' && status === 'active') {
+      //   const codeStr = String(emp.emp_code || '').trim().toUpperCase();
+      //   if (!codeStr || codeStr.startsWith('DRAFT-') || !emp.department_id) {
+      //     return res.status(400).json({
+      //       success: false,
+      //       message: 'Please open Edit Employee, assign a real Employee Code & Department, and save as Active.'
+      //     });
+      //   }
+      // }
 
       // B. Update Employee status & exit info
       if (status === 'terminated') {

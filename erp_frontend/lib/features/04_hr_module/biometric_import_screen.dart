@@ -322,7 +322,7 @@ class _BiometricImportScreenState extends State<BiometricImportScreen> {
                 ),
                 child: Row(
                   children: [
-                    if (MediaQuery.sizeOf(context).width < 700 && Navigator.canPop(context)) ...[
+                    if (Navigator.canPop(context)) ...[
                       IconButton(
                         icon: Icon(Icons.arrow_back_rounded, color: textTitle),
                         onPressed: () => Navigator.pop(context, _lastImportResult),

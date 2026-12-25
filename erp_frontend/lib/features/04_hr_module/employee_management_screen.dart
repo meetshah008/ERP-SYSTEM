@@ -220,12 +220,15 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
   }
 
   // 3. Open Add Employee Full Screen (Zero Popups)
-  void _openAddEmployeeScreen() async {
+  void _openAddEmployeeScreen({dynamic draftEmployee}) async {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => EmployeeOnboardingScreen(
           departments: _departments,
+          draftEmployee: draftEmployee is Map<String, dynamic>
+              ? draftEmployee
+              : (draftEmployee is Map ? Map<String, dynamic>.from(draftEmployee) : null),
           onEmployeeAdded: _fetchEmployees,
         ),
       ),
@@ -1826,6 +1829,22 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
                               borderRadius: BorderRadius.circular(16),
                               // 👈 Member card click - Ab Permission Protected hai!
                               onTap: () {
+                                final isDraft = (emp['status'] ?? '').toString().toLowerCase() == 'draft';
+                                if (isDraft) {
+                                  if (_canManageStaff) {
+                                    _openAddEmployeeScreen(draftEmployee: emp);
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Access Denied: You can not have access'),
+                                        backgroundColor: Colors.redAccent,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                  return;
+                                }
+
                                 final isOwnProfile =
                                     _currentUserId != null &&
                                     _currentUserId == emp['user_id'];
@@ -2638,6 +2657,22 @@ class _EmployeeManagementScreenState extends State<EmployeeManagementScreen> {
               color: rowBg,
               child: InkWell(
                 onTap: () {
+                  final isDraft = (emp['status'] ?? '').toString().toLowerCase() == 'draft';
+                  if (isDraft) {
+                    if (_canManageStaff) {
+                      _openAddEmployeeScreen(draftEmployee: emp);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Access Denied: You can not have access'),
+                          backgroundColor: Colors.redAccent,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
                   final isOwnProfile =
                       _currentUserId != null &&
                       _currentUserId == emp['user_id'];

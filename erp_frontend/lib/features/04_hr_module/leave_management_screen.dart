@@ -385,6 +385,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
     DateTime startDate = DateTime.now();
     DateTime endDate = DateTime.now();
     bool isSubmitting = false;
+    String? reasonError;
 
     showDialog(
       context: context,
@@ -696,15 +697,21 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     const SizedBox(height: 14),
 
                     // Reason Text
-                    Text('Reason', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text('Reason *', style: TextStyle(color: textSub, fontSize: 12, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     TextField(
                       controller: reasonCtrl,
                       maxLines: 2,
                       style: TextStyle(color: textTitle, fontSize: 13),
+                      onChanged: (_) {
+                        if (reasonError != null) {
+                          setModalState(() => reasonError = null);
+                        }
+                      },
                       decoration: InputDecoration(
                         hintText: 'e.g. Urgent family matter / Fever',
                         hintStyle: TextStyle(color: textSub.withValues(alpha: 0.6), fontSize: 12),
+                        errorText: reasonError,
                         filled: true,
                         fillColor: inputBg,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: inputBorder)),
@@ -735,6 +742,10 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                 onPressed: (selectedEmpId == null || isSubmitting)
                     ? null
                     : () async {
+                  if (reasonCtrl.text.trim().isEmpty) {
+                    setModalState(() => reasonError = 'Please enter a reason for leave');
+                    return;
+                  }
                   setModalState(() => isSubmitting = true);
                   final payload = {
                     'company_id': 1,
@@ -743,7 +754,7 @@ class _LeaveManagementScreenState extends State<LeaveManagementScreen> {
                     'start_date': startDate.toIso8601String().split('T')[0],
                     'end_date': endDate.toIso8601String().split('T')[0],
                     'total_days': totalDays,
-                    'reason': reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : 'Personal Leave',
+                    'reason': reasonCtrl.text.trim(),
                   };
 
                   try {

@@ -872,7 +872,13 @@ exports.deleteProjectMaterial = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
-function buildDueDateFilter(col, year, monthNum) {
+function buildDueDateFilter(col, year, monthNum, startDate, endDate) {
+  if (startDate && endDate) {
+    return {
+      sql: ` AND ${col} IS NOT NULL AND DATE(${col}) BETWEEN ? AND ?`,
+      params: [startDate, endDate],
+    };
+  }
   if (monthNum) {
     return {
       sql: ` AND ${col} IS NOT NULL AND YEAR(${col}) = ? AND MONTH(${col}) = ?`,
@@ -893,7 +899,9 @@ exports.getEmployeeProjectReport = async (req, res) => {
     const year = parseInt(req.query.year, 10) || now.getFullYear();
     const rawMonth = String(req.query.month ?? (now.getMonth() + 1)).trim().toLowerCase();
     const monthNum = rawMonth === 'all' ? null : (parseInt(rawMonth, 10) || (now.getMonth() + 1));
-    const projFilter = buildDueDateFilter('p.created_at', year, monthNum);
+    const startDate = req.query.start_date ? String(req.query.start_date).slice(0, 10) : null;
+    const endDate = req.query.end_date ? String(req.query.end_date).slice(0, 10) : null;
+    const projFilter = buildDueDateFilter('p.created_at', year, monthNum, startDate, endDate);
 
     const [rows] = await db.query(
       `SELECT e.employee_id, e.emp_code, e.full_name, e.designation,
@@ -943,6 +951,8 @@ exports.getEmployeeReportDetails = async (req, res) => {
     const year = parseInt(req.query.year, 10) || now.getFullYear();
     const rawMonth = String(req.query.month ?? (now.getMonth() + 1)).trim().toLowerCase();
     const monthNum = rawMonth === 'all' ? null : (parseInt(rawMonth, 10) || (now.getMonth() + 1));
+    const startDate = req.query.start_date ? String(req.query.start_date).slice(0, 10) : null;
+    const endDate = req.query.end_date ? String(req.query.end_date).slice(0, 10) : null;
 
     const [empRows] = await db.query(
       `SELECT e.employee_id, e.emp_code, e.full_name, e.designation,
@@ -960,7 +970,7 @@ exports.getEmployeeReportDetails = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Employee not found.' });
     }
 
-    const taskFilter = buildDueDateFilter('t.created_at', year, monthNum);
+    const taskFilter = buildDueDateFilter('t.created_at', year, monthNum, startDate, endDate);
     const [taskRows] = await db.query(
       `SELECT DISTINCT t.task_id, UPPER(TRIM(COALESCE(t.status, 'TODO'))) AS status,
               DATE(t.due_date) AS due_d
@@ -988,7 +998,7 @@ exports.getEmployeeReportDetails = async (req, res) => {
       }
     }
     
-    const projFilter = buildDueDateFilter('p.created_at', year, monthNum);
+    const projFilter = buildDueDateFilter('p.created_at', year, monthNum, startDate, endDate);
     const [projRows] = await db.query(
       `SELECT DISTINCT p.project_id, UPPER(TRIM(COALESCE(p.status, 'ACTIVE'))) AS status,
               DATE(p.target_end_date) AS due_d

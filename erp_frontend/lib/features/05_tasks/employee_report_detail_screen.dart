@@ -11,6 +11,7 @@ class EmployeeReportDetailScreen extends StatefulWidget {
   final Map<String, dynamic> initialEmployee;
   final int initialYear;
   final String initialMonth; // 'all' or '1'..'12'
+  final DateTimeRange? initialCustomRange;
 
   const EmployeeReportDetailScreen({
     super.key,
@@ -18,6 +19,7 @@ class EmployeeReportDetailScreen extends StatefulWidget {
     required this.initialEmployee,
     required this.initialYear,
     required this.initialMonth,
+    this.initialCustomRange,
   });
 
   @override
@@ -31,6 +33,7 @@ class _EmployeeReportDetailScreenState
 
   late int _selectedYear;
   late String _selectedMonth;
+  DateTimeRange? _customRange;
   bool _loading = true;
   String? _error;
 
@@ -53,8 +56,30 @@ class _EmployeeReportDetailScreenState
     super.initState();
     _selectedYear = widget.initialYear;
     _selectedMonth = widget.initialMonth;
+    _customRange = widget.initialCustomRange;
     _employee = Map<String, dynamic>.from(widget.initialEmployee);
     _fetchDetails();
+  }
+
+  String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange: _customRange ??
+          DateTimeRange(
+            start: DateTime(now.year, now.month, 1),
+            end: now,
+          ),
+    );
+    if (picked != null) {
+      setState(() => _customRange = picked);
+      _fetchDetails();
+    }
   }
 
   Future<void> _fetchDetails() async {
@@ -63,9 +88,12 @@ class _EmployeeReportDetailScreenState
       _error = null;
     });
     try {
+      final query = _customRange != null
+          ? 'start_date=${_fmtDate(_customRange!.start)}&end_date=${_fmtDate(_customRange!.end)}'
+          : 'year=$_selectedYear&month=$_selectedMonth';
       final res = await ApiClient.get(
         Uri.parse(
-          '${ApiClient.baseUrl}/projects/reports/employees/${widget.employeeId}?year=$_selectedYear&month=$_selectedMonth',
+          '${ApiClient.baseUrl}/projects/reports/employees/${widget.employeeId}?$query',
         ),
       );
       final body = jsonDecode(res.body);
@@ -113,6 +141,9 @@ class _EmployeeReportDetailScreenState
     final monthLabel = _selectedMonth == 'all'
         ? 'All Months'
         : _monthNames[(int.tryParse(_selectedMonth) ?? 1) - 1];
+    final periodLabel = _customRange != null
+        ? '${_fmtDate(_customRange!.start)} to ${_fmtDate(_customRange!.end)}'
+        : '$monthLabel $_selectedYear';
 
     final doc = pw.Document();
     doc.addPage(
@@ -126,7 +157,7 @@ class _EmployeeReportDetailScreenState
             pw.SizedBox(height: 6),
             pw.Text(name, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
             pw.Text('$code  |  $role  |  $dept', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
-            pw.Text('Period: $monthLabel $_selectedYear', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.Text('Period: $periodLabel', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
             pw.Divider(height: 24),
             pw.Text('Tasks', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
@@ -159,7 +190,10 @@ class _EmployeeReportDetailScreenState
     );
 
     final safeName = name.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final fileName = 'employee_report_${safeName}_${_selectedYear}_${monthLabel.replaceAll(' ', '_')}.pdf';
+    final fileSuffix = _customRange != null
+        ? '${_fmtDate(_customRange!.start)}_to_${_fmtDate(_customRange!.end)}'
+        : '${_selectedYear}_${monthLabel.replaceAll(' ', '_')}';
+    final fileName = 'employee_report_${safeName}_$fileSuffix.pdf';
     await Printing.sharePdf(bytes: await doc.save(), filename: fileName);
   }
 
@@ -223,8 +257,11 @@ class _EmployeeReportDetailScreenState
           .map((y) => AppDropdownItem<int>(value: y, label: '$y'))
           .toList(),
       onChanged: (v) {
-        if (v != null && v != _selectedYear) {
-          setState(() => _selectedYear = v);
+        if (v != null && (v != _selectedYear || _customRange != null)) {
+          setState(() {
+            _selectedYear = v;
+            _customRange = null;
+          });
           _fetchDetails();
         }
       },
@@ -248,11 +285,75 @@ class _EmployeeReportDetailScreenState
         ),
       ],
       onChanged: (v) {
-        if (v != null && v != _selectedMonth) {
-          setState(() => _selectedMonth = v);
+        if (v != null && (v != _selectedMonth || _customRange != null)) {
+          setState(() {
+            _selectedMonth = v;
+            _customRange = null;
+          });
           _fetchDetails();
         }
       },
+    );
+
+    final customRangeBtn = InkWell(
+      onTap: _pickCustomRange,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: _customRange != null
+              ? const Color(0xFF059669).withValues(alpha: 0.08)
+              : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _customRange != null
+                ? const Color(0xFF059669)
+                : (isDark ? Colors.white12 : const Color(0xFFCBD5E1)),
+            width: _customRange != null ? 1.5 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.date_range_outlined,
+              size: 18,
+              color: Color(0xFF059669),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              _customRange != null
+                  ? '${_fmtDate(_customRange!.start)} -> ${_fmtDate(_customRange!.end)}'
+                  : 'Custom Range',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: _customRange != null ? const Color(0xFF059669) : titleColor,
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (_customRange != null)
+              GestureDetector(
+                onTap: () {
+                  setState(() => _customRange = null);
+                  _fetchDetails();
+                },
+                child: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: Color(0xFF059669),
+                ),
+              )
+            else
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: subColor,
+              ),
+          ],
+        ),
+      ),
     );
 
     final taskInProgress = _toInt(_tasks['in_progress']);
@@ -314,14 +415,14 @@ class _EmployeeReportDetailScreenState
                 ],
               ),
               const SizedBox(height: 14),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SizedBox(width: isMobile ? 110 : 130, child: yearDropdown),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: isMobile ? 1 : 0,
-                    child: SizedBox(width: 170, child: monthDropdown),
-                  ),
+                  SizedBox(width: isMobile ? 160 : 170, child: monthDropdown),
+                  customRangeBtn,
                 ],
               ),
               const SizedBox(height: 20),

@@ -59,7 +59,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   ];
   static const List<String> _statusOptions = [
     'active',
-    'draft',
+    // 'draft', // old draft handling disabled — drafts now complete via Onboard Employee
     'suspended',
     'terminated',
   ];
@@ -93,7 +93,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
   String _selectedEmploymentType = 'Permanent';
   String _selectedWeeklyOff = 'Sunday';
   String _selectedStatus = 'active';
-  bool _isDraftEmployee = false;
+  // bool _isDraftEmployee = false; // old draft handling disabled
   DateTime? _joinDate;
 
   final _empCodeController = TextEditingController();
@@ -246,7 +246,7 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
       'Sunday',
     );
     _selectedStatus = _oneOf(_statusOptions, emp['status'], 'active');
-    _isDraftEmployee = (emp['status'] ?? '').toString().toLowerCase() == 'draft';
+    // _isDraftEmployee = (emp['status'] ?? '').toString().toLowerCase() == 'draft'; // old draft handling disabled
 
     _selectedDepartmentId = _departmentIdOf(emp);
     _selectedReportingManagerId = int.tryParse(emp['reporting_manager_id']?.toString() ?? '');
@@ -449,8 +449,8 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
         'employment_type': _selectedEmploymentType,
         'weekly_off': _selectedWeeklyOff,
         'status': _selectedStatus,
-        if (_isDraftEmployee && _empCodeController.text.trim().isNotEmpty)
-          'emp_code': _empCodeController.text.trim().toUpperCase(),
+        // if (_isDraftEmployee && _empCodeController.text.trim().isNotEmpty) // old draft handling disabled
+        //   'emp_code': _empCodeController.text.trim().toUpperCase(),
         'email': _officialEmailController.text.trim().isEmpty
             ? null
             : _officialEmailController.text.trim(),
@@ -1881,10 +1881,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           value: 'active',
                           child: Text('Active'),
                         ),
-                        DropdownMenuItem(
-                          value: 'draft',
-                          child: Text('Draft'),
-                        ),
+                        // DropdownMenuItem( // old draft handling disabled
+                        //   value: 'draft',
+                        //   child: Text('Draft'),
+                        // ),
                         DropdownMenuItem(
                           value: 'suspended',
                           child: Text('Banned'),
@@ -1960,10 +1960,10 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                           value: 'active',
                           child: Text('Active (Normal Operational)'),
                         ),
-                        DropdownMenuItem(
-                          value: 'draft',
-                          child: Text('Draft (Incomplete Onboarding)'),
-                        ),
+                        // DropdownMenuItem( // old draft handling disabled
+                        //   value: 'draft',
+                        //   child: Text('Draft (Incomplete Onboarding)'),
+                        // ),
                         DropdownMenuItem(
                           value: 'suspended',
                           child: Text('Access Banned (Suspended)'),
@@ -1988,13 +1988,11 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      label: _isDraftEmployee
-                          ? 'Emp Code *'
-                          : 'Emp Code',
+                      label: 'Emp Code',
                       controller: _empCodeController,
                       icon: Icons.qr_code_rounded,
                       isDark: isDark,
-                      enabled: _isDraftEmployee,
+                      enabled: false, // old draft handling disabled: was _isDraftEmployee
                     ),
                   ),
                 ],
@@ -2027,13 +2025,11 @@ class _EmployeeEditScreenState extends State<EmployeeEditScreen> {
                 children: [
                   Expanded(
                     child: _buildTextField(
-                      label: _isDraftEmployee
-                          ? 'Employee Code *'
-                          : 'Employee Code (Fixed ID)',
+                      label: 'Employee Code (Fixed ID)',
                       controller: _empCodeController,
                       icon: Icons.qr_code_rounded,
                       isDark: isDark,
-                      enabled: _isDraftEmployee,
+                      enabled: false, // old draft handling disabled: was _isDraftEmployee
                     ),
                   ),
                   const SizedBox(width: 14),
